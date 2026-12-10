@@ -96,6 +96,12 @@ Pinia chỉ giữ identity/company trong bộ nhớ; password chỉ tồn tại 
 
 ## Kiểm tra
 
+Workflow [CI](.github/workflows/ci.yml) chạy hai job song song **Backend CI** và **Frontend CI** trên Ubuntu 24.04 khi PR (kể cả Draft) vào `main`, push `main` hoặc chạy thủ công. Hai tên job này là status checks dự kiến cho ruleset; workflow không lọc đường dẫn. Run cũ của cùng PR/ref được hủy khi có run mới. Chưa cấu hình ruleset hoặc deployment.
+
+Backend dùng PHP 8.2 (`pdo_mysql`, `mbstring`, `session`, `fileinfo`), Node 22 cho HTTP tests và MySQL 8.0 service riêng. Credentials `ci-only-password` chỉ dành cho service dùng một lần; root cần tạo các DB test ngẫu nhiên. Workflow chờ query MySQL thành công, tạo `hrm_ci`, import schema/seed, chạy syntax/config/database/login tests, rồi chạy HTTP tests với hai PHP server: health 200 ở8000 và DB unavailable503 ở8001. Có timeout, log khi lỗi và cleanup server luôn chạy. Frontend dùng Node 22, npm cache theo lockfile, `npm ci`, lint, format check, `npm test`, token/contrast tests và build; không tự sửa lỗi. Browser checks vẫn chạy thủ công.
+
+Để chạy các checks tương ứng ở local, dùng các lệnh dưới đây và đặt `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` trỏ **database kiểm thử riêng**; tài khoản MySQL cần quyền CREATE DATABASE. Tạo DB trống/import schema và seed như hướng dẫn backend. Không cần `config.local.php`/`.env.local` khi đã cung cấp env. `PHP_BIN` chọn PHP executable cho login tests; `API_TEST_URL`/`API_DOWN_TEST_URL` chọn hai server cho HTTP tests. Trong Bash có thể kiểm tra syntax bằng `find final-api tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l`. CI chỉ được xác nhận chạy remote sau khi workflow được push và GitHub Actions thực thi.
+
 Từ gốc repo:
 
 ```sh

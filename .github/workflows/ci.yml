@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backend:
+    name: Backend CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: hrm_ci
+      DB_USER: root
+      # Disposable service credentials; never connect CI to a developer/production DB.
+      DB_PASSWORD: ci-only-password
+      MYSQL_PWD: ci-only-password
+      PHP_BIN: php
+      API_TEST_URL: http://127.0.0.1:8000
+      API_DOWN_TEST_URL: http://127.0.0.1:8001
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+          --health-start-period=10s
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, session, fileinfo
+          coverage: none
+          ini-values: log_errors=On, error_log=${{ runner.temp }}/php-errors.log
+      - name: Set up Node.js 22 for HTTP tests
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Wait for MySQL and import schema/seed
+        run: |
+          php <<'PHP'
+          <?php
+          $deadline = time() + 60;
+          while (true) {
+              try {
+                  $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';port=' . getenv('DB_PORT'), getenv('DB_USER'), getenv('DB_PASSWORD'), [PDO::ATTR_TIMEOUT => 3]);
+                  $pdo->query('SELECT 1');
+                  break;
+              } catch (PDOException $error) {
+                  if (time() >= $deadline) {
+                      file_put_contents('php://stderr', "MySQL did not accept a query within 60 seconds\n");
+                      exit(1);
+                  }
+                  usleep(500000);
+              }
+          }
+          PHP
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" \
+            --execute="CREATE DATABASE hrm_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" "$DB_NAME" < database/schema.sql
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" "$DB_NAME" < database/seed.sql
+      - name: PHP syntax
+        run: find final-api tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
+      - name: Configuration tests
+        run: php tests/config.php
+      - name: Database tests
+        run: php tests/database.php
+      - name: Authentication/login integration tests
+        run: node --test tests/login-http.test.mjs
+      - name: Start PHP servers and wait for health checks
+        run: |
+          mkdir -p .local/ci/sessions
+          php -d session.save_path=.local/ci/sessions -S 127.0.0.1:8000 -t final-api/web > .local/ci/php.log 2>&1 &
+          echo "$!" > .local/ci/php.pid
+          DB_PORT=1 php -S 127.0.0.1:8001 -t final-api/web > .local/ci/php-down.log 2>&1 &
+          echo "$!" > .local/ci/php-down.pid
+          wait_for_health() {
+            local base="$1" expected="$2" pid_file="$3" status
+            local deadline=$((SECONDS + 60))
+            until [[ $SECONDS -ge $deadline ]]; do
+              kill -0 "$(cat "$pid_file")"
+              status=$(curl --silent --max-time 3 --output /dev/null --write-out '%{http_code}' "$base/index.php?route=health") || status=000
+              if [[ "$status" == "$expected" ]]; then return 0; fi
+              sleep 1
+            done
+            echo "Health check timed out: $base (expected $expected, received $status)" >&2
+            return 1
+          }
+          wait_for_health "$API_TEST_URL" 200 .local/ci/php.pid
+          wait_for_health "$API_DOWN_TEST_URL" 503 .local/ci/php-down.pid
+      - name: HTTP integration tests
+        run: node --test tests/api-http.test.mjs
+      - name: Show PHP logs on failure
+        if: ${{ failure() }}
+        run: |
+          if [[ -d .local/ci ]]; then
+            find .local/ci -type f -name '*.log' -print -exec tail -n 100 {} \;
+          fi
+          if [[ -f "$RUNNER_TEMP/php-errors.log" ]]; then
+            tail -n 100 "$RUNNER_TEMP/php-errors.log"
+          fi
+      - name: Stop PHP test servers
+        if: ${{ always() }}
+        run: |
+          for file in .local/ci/php.pid .local/ci/php-down.pid; do
+            if [[ -f "$file" ]]; then
+              pid=$(cat "$file")
+              if kill -0 "$pid" 2>/dev/null; then kill "$pid"; fi
+            fi
+          done
+
+  frontend:
+    name: Frontend CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: final-frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: final-frontend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: Prettier
+        run: npm run format:check
+      - name: Frontend automated tests
+        run: npm test
+      - name: UI design-token and contrast tests
+        working-directory: .
+        run: node --test tests/ui-tokens.test.mjs
+      - name: Production build
+        run: npm run build
