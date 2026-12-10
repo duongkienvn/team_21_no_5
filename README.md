@@ -1,6 +1,6 @@
 # Team 21 · No5 HRM
 
-Nền tảng đồ án HRM SaaS nhiều công ty. **Phase 0** có health-check, schema/seed; **Phase 0.1** áp dụng UI Foundation Quiet Workspace. **Issue #2** bổ sung đăng nhập chung Admin/HR/Nhân viên qua PHP Session và MySQL thật; chưa có CRUD nghiệp vụ.
+Nền tảng đồ án HRM SaaS nhiều công ty. **Phase 0** có health-check, schema/seed; **Phase 0.1** áp dụng UI Foundation Quiet Workspace. **Issue #2/#3** có login chung, session/CSRF, logout và authorization/tenant helpers qua PHP Session/MySQL thật; chưa có CRUD nghiệp vụ.
 
 PHP thuần + PDO/MySQL; Vue 3.5, JavaScript, Vite, Vue Router, Pinia, Tailwind CSS 4 và Fetch. Không cần Composer ở Phase 0.
 
@@ -35,11 +35,11 @@ PHP/Node bản mốc chưa có trên máy; chưa xác nhận chạy đúng hai b
    php -S 127.0.0.1:8000 -t final-api/web
    ```
 
-5. Kiểm tra `http://127.0.0.1:8000/index.php?route=health`: 200 khi PHP/DB kết nối, 503 nếu DB không khả dụng. JSON giữ starter `{success,code,message,data,errors}`. Có thêm `POST index.php?route=login`; các route khác 404, chưa public API announcement mẫu.
+5. Kiểm tra `http://127.0.0.1:8000/index.php?route=health`: 200 khi PHP/DB kết nối, 503 nếu DB không khả dụng. JSON giữ starter `{success,code,message,data,errors}`. Auth allowlist gồm `POST login`, `GET session`, `POST logout` qua `index.php?route=...`; các route khác 404, chưa public API announcement mẫu.
 
 Document root luôn là `final-api/web`, kể cả Apache/Nginx; không chạy server ở gốc repo hay `final-api`. Bốn file starter `api.php`, hai controller và model announcement giữ nguyên; `db.php` chỉ đổi cấu hình kết nối và timezone. Không tạo bảng announcements vì No5 chỉ có 9 bảng.
 
-`CORS_ORIGINS` là danh sách origin cụ thể, ngăn bằng dấu phẩy, mặc định localhost/127.0.0.1:5173, có credentials. Dùng nhất quán `127.0.0.1` hoặc `localhost` cho cả hai server để cookie SameSite hoạt động. Production đặt origin thật, HTTPS và `SESSION_SECURE=true`; session strict/only-cookie/HttpOnly/SameSite=Lax. Issue #3 sẽ bổ sung CSRF và kiểm tra quyền dùng chung.
+`CORS_ORIGINS` là danh sách origin cụ thể, ngăn bằng dấu phẩy, mặc định localhost/127.0.0.1:5173, có credentials. Dùng nhất quán `127.0.0.1` hoặc `localhost` cho cả hai server để cookie SameSite hoạt động. Production đặt origin thật, HTTPS và `SESSION_SECURE=true`; session strict/only-cookie/HttpOnly/SameSite=Lax. CSRF token độc lập với CORS/SameSite, gửi bằng `X-CSRF-Token`.
 
 ## Frontend
 
@@ -76,11 +76,11 @@ TechNova: 08:30–17:30, nghỉ12:00–13:00, T2–T6. CodeWave: 09:00–18:00, 
 
 Điều chỉnh kỹ thuật duy nhất ở cột từ Phase 0: thêm `admins.last_login` nullable vì luồng login yêu cầu. Issue #2 giữ bcrypt hiện tại cho Admin và dùng `password_verify`, vì starter không cung cấp thuật toán cũ; không đoán hoặc chuyển đổi hash cũ. Composite FK chặn tham chiếu chéo tenant; RESTRICT giữ lịch sử, chỉ `employee_skills` cascade khi xóa NV hợp lệ.
 
-## Đăng nhập và contract bàn giao Issue #3
+## Auth contract dùng chung — Issue #2/#3
 
-`POST /index.php?route=login`, JSON `{ "company_code": "", "username": "admin", "password": "Demo@123" }`. Mã công ty tùy chọn, tối đa 20 ký tự; username bắt buộc tối thiểu 4, password bắt buộc tối thiểu 6. Có mã công ty chỉ thử nhân viên trong tenant đó, yêu cầu NV đang làm/đã đặt password và HR hoạt động. Bỏ trống mã: tìm HR trước; chỉ thử Admin khi không tìm thấy HR, không fallback khi HR sai password hoặc trạng thái.
+Trước login gọi `GET /index.php?route=session` với credentials để lấy cookie HttpOnly và `data.csrf_token`. Sau đó `POST /index.php?route=login`, header `X-CSRF-Token`, JSON `{ "company_code": "", "username": "admin", "password": "Demo@123" }`. Mã công ty tùy chọn, tối đa 20 ký tự; username bắt buộc tối thiểu 4, password bắt buộc tối thiểu 6. Có mã công ty chỉ thử nhân viên trong tenant đó, yêu cầu NV đang làm/đã đặt password và HR hoạt động. Bỏ trống mã: tìm HR trước; chỉ thử Admin khi không tìm thấy HR, không fallback khi HR sai password hoặc trạng thái.
 
-Thành công 200: envelope starter, `data: { identity, company }`. `company` là `null` với Admin, hoặc `{id, code, name}` từ DB với HR/NV. Session ID được tái sinh; chỉ một trong ba khóa dưới đây tồn tại, `identity` trả về đúng cấu trúc khóa đó. Không trả password/hash/token/session ID trong JSON.
+Login thành công và GET session đều trả envelope starter với `data: { authenticated, role, identity, company, display_name, avatar, employee_code, logged_in_at, csrf_token }`. `company` là `null` với Admin, hoặc `{id, code, name}` từ DB với HR/NV. Metadata tên/avatar/mã NV lấy từ DB; `avatar` là tên file hoặc null, không tự ghép URL vào SQL. Identity giữ cấu trúc Issue #2 dưới đây; NV có avatar ở metadata ngoài identity. Không trả password/hash, activation/reset/password token hoặc session ID. CSRF token là token duy nhất được trả, chỉ giữ trong bộ nhớ frontend.
 
 | Khóa PHP Session | Identity |
 |---|---|
@@ -88,9 +88,70 @@ Thành công 200: envelope starter, `data: { identity, company }`. `company` là
 | `user` | `id, company_id, email, name, avatar, role: hr, logged_in_at` |
 | `employee` | `id, company_id, code, name, role: employee, logged_in_at` |
 
-`logged_in_at` và DB `last_login` cùng mốc `Y-m-d H:i:s`, timezone +07:00. Lỗi: 422 validation (`errors` theo tên trường), 401 sai thông tin/nhân viên không hợp lệ, 403 HR chưa kích hoạt/bị khóa sau khi xác minh password, 405 sai method; JSON lỗi không tạo ngữ cảnh xác thực mới. Các lỗi xác thực employee dùng chung thông báo để không lộ tình trạng tenant/tài khoản.
+`logged_in_at` và DB `last_login` cùng mốc `Y-m-d H:i:s`, timezone +07:00. Mỗi browser giữ thời điểm login riêng, không thay bằng `last_login` của browser khác. Login tái sinh session ID, xóa toàn bộ pre-session/context cũ và tạo CSRF token mới từ `random_bytes(32)`. Token ổn định trong phiên, kiểm tra bằng `hash_equals`; không nhận token qua query/body hoặc ghi vào logs. GET session chưa đăng nhập trả 200, `authenticated:false`, identity/company/metadata null và token của pre-session để chống login CSRF. Đây là bootstrap công khai, không cấp quyền nghiệp vụ. Session hợp lệ từ Issue #2 có thể nhận token khi restore; session sai cấu trúc/nhiều role bị hủy.
 
-Pinia chỉ giữ identity/company trong bộ nhớ; password chỉ tồn tại trong form/request và bị xóa sau lần gửi, không lưu credential hoặc session ID vào browser storage. `/login/result/:role` chỉ hiển thị kết quả thật vừa nhận; reload quay lại login. Foundation vẫn ở `/`. Khôi phục session, logout, revalidate trạng thái, authorization/tenant helpers và CSRF thuộc Issue #3; Home/navigation đầy đủ thuộc Issue #4. Đăng ký/quên password hiển thị chưa khả dụng (T4), chưa nối nghiệp vụ.
+`POST /index.php?route=logout`, header `X-CSRF-Token`, JSON `{}`: revalidate và kiểm tra CSRF trước khi xóa context/token, hủy session file và expire cookie cùng policy; 200 với `data:null`. Chỉ phiên hiện tại bị hủy; cookie/token cũ không cấp lại quyền. Health/preflight không mở hoặc đọc session.
+
+| HTTP / `errors.auth` | Frontend xử lý |
+|---|---|
+| 403 `unauthenticated` | API bảo vệ chưa có tài khoản; về login |
+| 403 `invalid_session` | Context sai, account mất/khóa/nghỉ hoặc tenant không hợp lệ; hủy phiên, về login |
+| 403 `forbidden` | Đúng phiên nhưng sai role; giữ identity, hiển thị thiếu quyền; role guard đưa về login theo No1 |
+| 403 `csrf` | Thiếu/sai/token phiên khác; giữ identity, refresh token trước lần thử lại, không tự retry thao tác ghi |
+| 401 / 403 lỗi login | Giữ thông báo Issue #2; sai credentials không tạo ngữ cảnh mới, không xóa phiên đang có |
+| 422 / 405 / 404 | Validation theo field / sai method / resource không tồn tại hoặc ngoài tenant |
+| Network / 5xx | Hiển thị lỗi và cho retry; giữ identity gần nhất, không coi là logout |
+
+Nhân viên sai công ty/email/password/trạng thái vẫn dùng một thông báo chung. JSON lỗi giữ `{success:false,code,message,data:null,errors}`.
+
+### PHP helpers cho B/C
+
+Mọi endpoint đi qua allowlist và policy trong `final-api/web/index.php`. Include `app/common/auth.php`; không tự gọi session hoặc đọc actor/tenant từ request. Helpers có tham số PDO tùy chọn để dùng cùng connection/transaction; mặc định `db()`.
+
+| Helper | Kết quả / lỗi |
+|---|---|
+| `auth_start(): void` | Mở session với cookie policy hiện có |
+| `auth_current(?PDO): ?array` | `{identity,company,avatar}` đã đọc lại DB; null nếu anonymous; invalid thì hủy và ném 403 |
+| `auth_is_authenticated(?PDO): bool` | Kiểm tra account bằng revalidation; invalid vẫn ném 403 |
+| `require_auth(?PDO): array` | Yêu cầu account hợp lệ, tự kiểm tra CSRF khi method thay đổi trạng thái |
+| `require_role(string\|array, ?PDO): array` | Như trên và role phải thuộc allowlist; sai role403 |
+| `auth_company_id(?PDO): int` | Tenant đã xác minh của HR/NV; Admin403 |
+| `auth_employee_id(?PDO): int` | ID chính NV; HR/Admin403 |
+| `auth_require_csrf(): void` | Kiểm tra header với token phiên; login gọi trực tiếp, API bảo vệ được `require_auth/role` gọi tự động |
+| `auth_csrf_token(): string` | Sinh/lấy nonce của session; chỉ auth controller dùng để bootstrap/trả metadata |
+| `auth_destroy(): void` | Xóa phiên/cookie hiện tại; chỉ gọi sau kiểm tra quyền/CSRF phù hợp |
+
+Mỗi lần gọi helper bảo vệ đều đọc lại account từ DB: Admin active, HR status1, NV status1/đã đặt password/HR cùng công ty status1. Không cache trạng thái account giữa các request. DB lỗi không hủy một session đang hợp lệ. `auth_login`, `auth_payload`, validator và cookie configurator là phần nội bộ của auth controller; không gọi với dữ liệu client.
+
+Ví dụ endpoint **chỉ HR**, nhận resource ID làm mục tiêu nhưng không nhận tenant làm quyền:
+
+```php
+require_method(['GET']);
+require_role('hr');
+$query = db()->prepare('SELECT id, name FROM employees WHERE company_id=:cid AND id=:id');
+$query->execute(['cid' => auth_company_id(), 'id' => $requestedId]);
+$employee = $query->fetch();
+if (!$employee) { throw new ApiException(404, 'Not found.'); }
+```
+
+Với endpoint **chỉ NV**, luôn scope theo cả tenant và chính NV:
+
+```php
+require_method(['GET']);
+require_role('employee');
+$query = db()->prepare('SELECT id, name FROM employees WHERE company_id=:cid AND id=:eid');
+$query->execute(['cid' => auth_company_id(), 'eid' => auth_employee_id()]);
+```
+
+POST/PUT/PATCH/DELETE: gọi `require_method` rồi `require_role` trước validation/model/write; helper tự kiểm tra CSRF. Scope SELECT/UPDATE/DELETE, cả JOIN và ownership bằng `:cid`/`:eid` từ helpers; resource ngoài tenant trả404, không suy ra quyền từ composite FK. Admin chỉ gọi nghiệp vụ tài khoản công ty với `require_role('admin')`, không được dùng tenant helper để xem HR/NV. Các ví dụ trên là contract để B/C tích hợp, chưa tạo endpoint nghiệp vụ.
+
+### Vue store và guard
+
+`main.js` nối một lần `auth.connect()` vào API client hiện có. Dùng `useAuthStore()` và `api` từ `src/services/api.js`: `await auth.initialize()` (dedup/memoize), `auth.initialize({force:true})` để revalidate, `auth.login(credentials)`, `auth.logout()`. State: identity/company/avatar/CSRF trong bộ nhớ, initialized/initializing/loading; getters authenticated/role/status. Password chỉ ở form/request và bị xóa sau gửi; không dùng localStorage/sessionStorage. API tự gửi credentials và CSRF cho request ghi; lỗi invalid session xóa auth state, 403 forbidden và network/5xx không xóa. Request cũ không ghi đè phiên mới hoặc phục hồi identity sau logout.
+
+Route nghiệp vụ đăng ký `meta: {requiresAuth:true, roles:['hr']}` hoặc `roles:['employee']`/`['admin']`; bỏ `roles` khi mọi tài khoản được phép. Guard chờ restore trước khi điều hướng; chưa login về `/login?redirect=...`, sai role về login với reason `forbidden`; network/5xx tới `/auth/unavailable` có retry. Return path chỉ nhận đường dẫn nội bộ. Route kiểm chứng hiện tại `/login/result/:role` dùng thêm `roleParam:'role'`, restore được khi refresh, có kiểm tra phiên/logout thật; chưa phải Home.
+
+B/C gọi `await api.post('route-cua-minh', form)` hoặc `api.put/delete` sau guard; bắt `ApiError` để hiện validation/forbidden/network bằng component sẵn có. Header Issue #4 lấy tên từ identity.name/login_id, avatar từ `auth.avatar`, mã NV từ identity.code, company từ auth.company và thời gian từ identity.logged_in_at. Foundation vẫn ở `/`; Home/sidebar/navigation do Issue #4 tích hợp. Đăng ký/quên password chưa khả dụng (T4).
 
 Ảnh review login: [desktop 1440](docs/ui/review/login-desktop.png), [laptop 1024](docs/ui/review/login-laptop.png), [mobile 390](docs/ui/review/login-mobile.png).
 
@@ -123,6 +184,8 @@ npm run build
 HTTP integration: chạy backend bình thường ở8000, một backend riêng ở8001 với env `DB_PORT` trỏ cổng không có MySQL (ví dụ1), rồi từ gốc repo chạy `node --test tests/api-http.test.mjs`. Test không ghi DB; kiểm tra200/503, JSON, CORS/preflight/credentials,405/404 và file private. Có thể đổi `API_TEST_URL` / `API_DOWN_TEST_URL`. Không đổi cấu hình server8000 để mô phỏng lỗi.
 
 Login integration: `node --test tests/login-http.test.mjs` (đặt `PHP_BIN` nếu PHP ngoài PATH). Test tự tạo DB `hrm_login_test_*`, session directory riêng và PHP server trên cổng trống; không sửa DB demo, không tự xóa DB kiểm thử. Bao phủ cả 3 vai trò/2 tenant, trạng thái, collision HR/Admin, validation, session regeneration/identity và `last_login`. `tests/login-fixture.php` chỉ chạy CLI và chỉ cho phép tên DB kiểm thử. Browser: với Vite dev trỏ backend dùng DB login test riêng, chạy hàm `loginBrowserTest` trong `tests/login-browser.js`; test gọi PHP thật và xác minh 5 tài khoản, lỗi/loading/focus/visibility và đích đến theo role.
+
+Session/authorization: `node --test tests/session-http.test.mjs`. Test tạo DB/session/server riêng, kiểm tra restore/logout, metadata, malformed/multiple contexts, CSRF lifecycle, role matrix, khóa/xóa/nghỉ việc, ảnh hưởng theo tenant và DB lỗi. Role/tenant SQL được thử qua CLI-only fixture gọi chính helpers, không cài test endpoint/bypass vào app. CI chạy cả hai HTTP auth suites; `npm test` cũng chạy session store và router guard tests. Các business API của B/C cần bổ sung ca ID chéo tenant khi được triển khai.
 
 UI smoke: trên trang Foundation, dán hàm trong `tests/browser-smoke.js` vào DevTools Console rồi chạy `await foundationSmokeTest()`. Kiểm tra focus modal (Tab/Shift+Tab/cancel/backdrop), input lỗi, tìm kiếm/empty, phân trang và tràn ngang; không cần thêm test framework.
 

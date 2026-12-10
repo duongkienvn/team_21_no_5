@@ -95,11 +95,11 @@ jobs:
       - name: Database tests
         run: php tests/database.php
       - name: Authentication/login integration tests
-        run: node --test tests/login-http.test.mjs
+        run: node --test tests/login-http.test.mjs tests/session-http.test.mjs
       - name: Start PHP servers and wait for health checks
         run: |
           mkdir -p .local/ci/sessions
-          php -d session.save_path=.local/ci/sessions -S 127.0.0.1:8000 -t final-api/web > .local/ci/php.log 2>&1 &
+          php -d "session.save_path=$PWD/.local/ci/sessions" -S 127.0.0.1:8000 -t final-api/web > .local/ci/php.log 2>&1 &
           echo "$!" > .local/ci/php.pid
           DB_PORT=1 php -S 127.0.0.1:8001 -t final-api/web > .local/ci/php-down.log 2>&1 &
           echo "$!" > .local/ci/php-down.pid

@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { safeAuthRedirect } from '@/router/auth-guard'
 import { useAuthStore } from '@/stores/auth'
 import { validateLogin } from '@/utils/login'
 import AuthLayout from '@/layouts/AuthLayout.vue'
@@ -10,6 +11,7 @@ import BaseAlert from '@/components/common/BaseAlert.vue'
 import BaseIcon from '@/components/common/BaseIcon.vue'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const companyCode = ref('')
 const username = ref('')
@@ -18,6 +20,20 @@ const visible = ref(false)
 const localErrors = ref({})
 const errorAlert = ref(null)
 const errors = computed(() => ({ ...auth.fieldErrors, ...localErrors.value }))
+const notice = computed(
+  () =>
+    ({
+      forbidden: 'Bạn không có quyền truy cập chức năng này. Hãy đăng nhập bằng tài khoản phù hợp.',
+      expired: 'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.',
+    })[route.query.reason],
+)
+onMounted(async () => {
+  try {
+    await auth.initialize()
+  } catch {
+    /* Auth store exposes the retryable network error. */
+  }
+})
 
 async function focusErrors() {
   await nextTick()
@@ -26,7 +42,7 @@ async function focusErrors() {
   else errorAlert.value?.$el.focus()
 }
 async function submit() {
-  if (auth.loading) return
+  if (auth.loading || auth.initializing) return
   auth.error = ''
   auth.fieldErrors = {}
   localErrors.value = validateLogin({
@@ -47,7 +63,9 @@ async function submit() {
       password: password.value,
     })
     if (result)
-      await router.replace({ name: 'login-result', params: { role: result.identity.role } })
+      await router.replace(
+        safeAuthRedirect(route.query.redirect, `/login/result/${result.identity.role}`),
+      )
   } catch {
     await focusErrors()
   } finally {
@@ -62,11 +80,14 @@ async function submit() {
     <p class="login-eyebrow">Chào mừng trở lại</p>
     <h1>Đăng nhập</h1>
     <p class="subtitle">Nhập thông tin tài khoản để vào hệ thống.</p>
+    <BaseAlert v-if="notice && !auth.error" variant="warning" class="login-notice">{{
+      notice
+    }}</BaseAlert>
     <form
       class="login-form"
       method="post"
       novalidate
-      :aria-busy="auth.loading"
+      :aria-busy="auth.loading || auth.initializing"
       @submit.prevent="submit"
     >
       <BaseAlert
@@ -77,7 +98,7 @@ async function submit() {
         tabindex="-1"
         >{{ auth.error }}</BaseAlert
       >
-      <fieldset :disabled="auth.loading" class="login-fields">
+      <fieldset :disabled="auth.loading || auth.initializing" class="login-fields">
         <BaseInput
           id="login-company_code"
           v-model="companyCode"
@@ -127,9 +148,15 @@ async function submit() {
             ><BaseIcon :name="visible ? 'eye-off' : 'eye'"
           /></BaseButton>
         </div>
-        <BaseButton type="submit" class="login-submit" :loading="auth.loading"
+        <BaseButton type="submit" class="login-submit" :loading="auth.loading || auth.initializing"
           ><template #icon><BaseIcon name="arrow" /></template
-          >{{ auth.loading ? 'Đang đăng nhập…' : 'Đăng nhập' }}</BaseButton
+          >{{
+            auth.initializing
+              ? 'Đang kiểm tra phiên…'
+              : auth.loading
+                ? 'Đang đăng nhập…'
+                : 'Đăng nhập'
+          }}</BaseButton
         >
       </fieldset>
       <div class="login-future">

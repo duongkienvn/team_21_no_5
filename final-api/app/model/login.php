@@ -15,7 +15,7 @@ class LoginModel
     public function employee(int $companyId, string $email): ?array
     {
         $query = $this->db->prepare(
-            'SELECT e.id, e.company_id, e.code, e.name, e.password, e.status, u.status AS hr_status '
+            'SELECT e.id, e.company_id, e.code, e.name, e.avatar, e.password, e.status, u.status AS hr_status '
             . 'FROM employees e LEFT JOIN users u ON u.company_id = e.company_id '
             . 'WHERE e.company_id = :company_id AND e.email = :email'
         );

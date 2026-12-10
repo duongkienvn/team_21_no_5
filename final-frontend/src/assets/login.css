@@ -26,6 +26,14 @@ html:has(.auth-layout):not(:has(.app-shell)) {
 .login-error {
   margin-bottom: 18px;
 }
+.login-notice {
+  margin-top: 20px;
+}
+.login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
 .login-password {
   position: relative;
 }

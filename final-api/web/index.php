@@ -5,27 +5,26 @@ require_once __DIR__ . '/../app/common/api.php';
 require_once __DIR__ . '/../app/common/config.php';
 require_once __DIR__ . '/../app/common/db.php';
 require_once __DIR__ . '/../app/controller/common.php';
+require_once __DIR__ . '/../app/common/auth.php';
 
 // Prepare cookie policy without opening an anonymous session for the health probe.
-ini_set('session.use_strict_mode', '1');
-ini_set('session.use_only_cookies', '1');
-session_name('hrm_session');
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => filter_var(config('SESSION_SECURE', false), FILTER_VALIDATE_BOOLEAN),
-    'httponly' => true,
-    'samesite' => 'Lax',
-]);
+auth_configure_session();
 
 api_init(array_values(array_filter(array_map('trim', explode(',', (string) config(
     'CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'
 ))))));
 
 // Explicit allowlist; never include a file derived from request input.
+if (in_array($_GET['route'] ?? '', ['session', 'logout'], true)) {
+    require_once __DIR__ . '/../app/controller/session.php';
+    $controller = new SessionController();
+    if ($_GET['route'] === 'session') { $controller->show(); }
+    $controller->destroy();
+}
 if (($_GET['route'] ?? '') === 'login') {
     require_method(['POST']);
     $input = read_json_body();
+    auth_require_csrf();
     require_once __DIR__ . '/../app/controller/login.php';
     (new LoginController(new LoginModel(db())))->store($input);
 }
