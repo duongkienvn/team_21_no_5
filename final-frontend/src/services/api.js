@@ -1,0 +1,75 @@
+export class ApiError extends Error {
+  constructor(message, status = 0, errors = {}, options = {}) {
+    super(message, options)
+    this.name = 'ApiError'
+    this.status = status
+    this.errors = errors
+  }
+}
+
+/** Hooks are reserved for the session/CSRF owner in the authentication phase. */
+export function createApi(baseUrl, { getCsrfToken, onUnauthorized } = {}) {
+  async function request(route, { method = 'GET', body, params = {}, headers, signal } = {}) {
+    method = method.toUpperCase()
+    const requestHeaders = new Headers(headers)
+    requestHeaders.set('Accept', 'application/json')
+    const isFormData = body instanceof FormData
+    if (body !== undefined && !isFormData) requestHeaders.set('Content-Type', 'application/json')
+    const token = !['GET', 'HEAD', 'OPTIONS'].includes(method) ? getCsrfToken?.() : null
+    if (token) requestHeaders.set('X-CSRF-Token', token)
+    const query = new URLSearchParams({ ...params, route })
+    let response
+    try {
+      response = await fetch(`${baseUrl.replace(/\/$/, '')}/index.php?${query}`, {
+        method,
+        credentials: 'include',
+        headers: requestHeaders,
+        body: body === undefined || isFormData ? body : JSON.stringify(body),
+        signal,
+      })
+    } catch (cause) {
+      if (cause.name === 'AbortError') throw cause
+      throw new ApiError(
+        'Không thể kết nối máy chủ. Hãy kiểm tra kết nối và thử lại.',
+        0,
+        {},
+        { cause },
+      )
+    }
+    if (response.status === 401) onUnauthorized?.()
+    if (response.status === 204 && response.ok) return null
+    let payload
+    try {
+      payload = await response.json()
+    } catch (cause) {
+      throw new ApiError('Máy chủ trả về nội dung không hợp lệ.', response.status, {}, { cause })
+    }
+    if (
+      !payload ||
+      typeof payload.success !== 'boolean' ||
+      typeof payload.message !== 'string' ||
+      !Number.isInteger(payload.code) ||
+      !payload.errors ||
+      typeof payload.errors !== 'object' ||
+      Array.isArray(payload.errors) ||
+      !Object.hasOwn(payload, 'data')
+    ) {
+      throw new ApiError('Phản hồi không đúng định dạng API.', response.status)
+    }
+    if (!response.ok || !payload.success) {
+      const error = new ApiError(payload.message, response.status, payload.errors)
+      error.data = payload.data
+      throw error
+    }
+    return payload
+  }
+  return {
+    request,
+    get: (route, options) => request(route, options),
+    post: (route, body, options) => request(route, { ...options, method: 'POST', body }),
+    put: (route, body, options) => request(route, { ...options, method: 'PUT', body }),
+    delete: (route, options) => request(route, { ...options, method: 'DELETE' }),
+  }
+}
+
+export const api = createApi(import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000')
