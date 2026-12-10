@@ -89,6 +89,14 @@ export async function runLayoutTests() {
       !!host.querySelector('#auth-slot-test') && !host.querySelector('form'),
       'AuthLayout provides slots without mock login',
     )
+    if (innerWidth <= 760)
+      check(
+        host.querySelector('.auth-side').getBoundingClientRect().height < 120,
+        'mobile auth panel keeps only compact brand',
+      )
+    const illustration = host.querySelector('.auth-visual')
+    await illustration.decode()
+    check(illustration.naturalWidth > 0, 'auth illustration loads as a standalone SVG asset')
 
     const choices = ref([])
     const radio = ref('first')

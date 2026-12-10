@@ -217,6 +217,10 @@ code {
   }
   .auth-layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .auth-layout--embedded {
+    min-height: 0;
   }
   .auth-side,
   .auth-layout--embedded .auth-side {

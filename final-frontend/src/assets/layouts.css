@@ -1,4 +1,5 @@
 .app-shell {
+  background: var(--sidebar);
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   min-height: 100dvh;
@@ -120,6 +121,7 @@
   display: block;
 }
 .workspace {
+  background: var(--bg);
   min-width: 0;
   display: flex;
   flex-direction: column;
