@@ -1,0 +1,342 @@
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 26px 14px 18px;
+  color: var(--sidebar-text);
+  background: var(--sidebar);
+  overflow-y: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--surface);
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  padding: 0 10px;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  background: var(--brand);
+  color: var(--surface);
+}
+.brand-mark .icon {
+  width: 22px;
+  height: 22px;
+}
+.brand-dot {
+  color: var(--sidebar-active-edge);
+}
+.brand small {
+  display: block;
+  color: var(--sidebar-text);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.tenant {
+  margin: 30px 3px 24px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--surface) 13%, transparent);
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: color-mix(in srgb, var(--surface) 3%, transparent);
+}
+.tenant-symbol {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--surface);
+  background: color-mix(in srgb, var(--surface) 8%, transparent);
+}
+.tenant strong {
+  display: block;
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tenant small {
+  color: var(--sidebar-subtle);
+  font-size: 11px;
+}
+.nav-label {
+  padding: 0 12px;
+  margin-bottom: 10px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: var(--sidebar-subtle);
+  font-weight: 700;
+}
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  margin: 3px 0;
+  border-radius: var(--radius-sm);
+  min-height: 43px;
+  color: var(--sidebar-text);
+  font-size: 13px;
+  text-decoration: none !important;
+}
+.nav-link:hover {
+  background: color-mix(in srgb, var(--surface) 7%, transparent);
+}
+.nav-link.is-active {
+  background: var(--sidebar-active);
+  box-shadow: inset 3px 0 var(--sidebar-active-edge);
+  color: var(--surface);
+  font-weight: 600;
+}
+.sidebar-footer {
+  margin-top: auto;
+  padding: 25px 12px 0;
+  font-size: 11px;
+  color: var(--sidebar-subtle);
+}
+.sidebar-footer span {
+  display: block;
+}
+.workspace {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-header {
+  height: var(--header-h);
+  min-height: var(--header-h);
+  padding: 0 30px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+}
+.crumb strong {
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumb > .icon {
+  width: 14px;
+  height: 14px;
+}
+.account {
+  position: relative;
+  flex: none;
+}
+.account-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.user-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  max-width: 180px;
+  overflow-wrap: anywhere;
+}
+.user-role {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.account-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 10;
+  width: 240px;
+  max-width: calc(100vw - 28px);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.account-dropdown p {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.account-dropdown a,
+.account-dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font-size: 13px;
+}
+.account-dropdown a:hover,
+.account-dropdown button:hover {
+  background: var(--bg);
+  text-decoration: none;
+}
+main.content {
+  max-width: var(--content-max);
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 30px 42px;
+}
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.eyebrow {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 700;
+  letter-spacing: 1.15px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.subtitle {
+  color: var(--muted);
+  margin-top: 7px;
+  font-size: 14px;
+  max-width: 720px;
+}
+.page-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.auth-layout {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  min-height: 100dvh;
+  background: var(--surface);
+}
+.auth-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 36px;
+  padding: 48px 54px;
+  background: var(--sidebar);
+  color: var(--surface);
+  min-height: 760px;
+}
+.auth-side .brand {
+  padding: 0;
+}
+.auth-side h2 {
+  font-size: 43px;
+  line-height: 1.18;
+  letter-spacing: -1.7px;
+  max-width: 510px;
+}
+.auth-side .eyebrow {
+  color: var(--sidebar-active-edge);
+}
+.auth-lead {
+  color: var(--sidebar-text);
+  font-size: 16px;
+  max-width: 410px;
+  margin: 18px 0 26px;
+}
+.auth-visual {
+  max-width: 460px;
+  width: 100%;
+}
+.auth-foot {
+  font-size: 11px;
+  letter-spacing: 0.7px;
+  color: var(--sidebar-subtle);
+}
+.auth-main {
+  display: grid;
+  place-items: center;
+  padding: 44px 24px;
+}
+.auth-form {
+  width: min(100%, 400px);
+}
+.auth-layout--embedded {
+  min-height: 560px;
+}
+.auth-layout--embedded .auth-side {
+  min-height: 560px;
+  padding: 32px;
+}
+.auth-layout--embedded .auth-side h2 {
+  font-size: 30px;
+}
+.modal--wide {
+  width: min(1080px, calc(100vw - 32px));
+}
+.mobile-menu {
+  display: none;
+}
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background: var(--surface);
+  padding: 12px;
+}
+.skip-link:focus {
+  top: 16px;
+}
+.app-footer {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 30px 18px;
+  color: var(--muted);
+  font-size: 11px;
+}

@@ -1,9 +1,13 @@
 <script setup>
-defineProps({ title: { type: String, required: true }, description: { type: String, default: '' } })
+defineProps({
+  title: { type: String, required: true },
+  description: { type: String, default: '' },
+  flush: Boolean,
+})
 </script>
 
 <template>
-  <section class="card">
+  <section class="card" :class="{ 'card--flush': flush }">
     <div class="card-heading">
       <div>
         <h2>{{ title }}</h2>
@@ -11,6 +15,6 @@ defineProps({ title: { type: String, required: true }, description: { type: Stri
       </div>
       <slot name="actions" />
     </div>
-    <slot />
+    <div class="card-body"><slot /></div>
   </section>
 </template>
