@@ -18,12 +18,26 @@ check(count($connection->query('SHOW TABLES')->fetchAll()) === 9, 'exactly nine 
 foreach (['admins' => 1, 'companies' => 2, 'users' => 2, 'departments' => 8, 'employees' => 40, 'skills' => 11, 'leave_requests' => 16] as $table => $count) {
     check((int) $connection->query("SELECT COUNT(*) FROM `$table`")->fetchColumn() === $count, "$table: $count records");
 }
-check((int) $connection->query('SELECT COUNT(*) FROM attendances')->fetchColumn() > 1500, 'two months of attendance');
-check((int) $connection->query('SELECT COUNT(*) FROM employee_skills')->fetchColumn() >= 80, 'employee skill links');
+check((int) $connection->query('SELECT COUNT(*) FROM attendances')->fetchColumn() === 1608, '1608 attendance records across two months');
+check((int) $connection->query('SELECT COUNT(*) FROM employee_skills')->fetchColumn() === 80, '80 employee skill links');
+foreach ([1, 2] as $tenant) {
+    foreach (['users' => 1, 'departments' => 4, 'employees' => 20] as $table => $count) {
+        check((int) $connection->query("SELECT COUNT(*) FROM $table WHERE company_id=$tenant")->fetchColumn() === $count, "tenant $tenant has $count $table");
+    }
+}
+check($connection->query('SELECT code FROM skills ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) === ['PHP', 'JAVA', 'JS', 'PY', 'NET', 'FE', 'MOBILE', 'SQL', 'AWS', 'JP', 'EN'], 'all eleven official skill codes');
+check((int) $connection->query('SELECT COUNT(DISTINCT status) FROM leave_requests')->fetchColumn() === 4, 'all four leave states');
+check((int) $connection->query('SELECT COUNT(DISTINCT leave_type) FROM leave_requests')->fetchColumn() === 4, 'all four leave types');
+check((int) $connection->query('SELECT COUNT(*) FROM attendances WHERE check_out IS NULL')->fetchColumn() === 2, 'missing checkout in each company');
+check((int) $connection->query('SELECT COUNT(*) FROM users u JOIN companies c ON c.id=u.company_id WHERE u.created<c.created')->fetchColumn() === 0, 'companies exist before HR accounts');
+check((int) $connection->query('SELECT COUNT(*) FROM attendances a JOIN employees e ON e.id=a.employee_id WHERE a.created<e.created')->fetchColumn() === 0, 'employees exist before attendance');
 foreach (['admins', 'users', 'employees'] as $table) {
     foreach ($connection->query("SELECT password FROM `$table` WHERE password IS NOT NULL") as $row) {
-        check(password_verify('Demo@123', $row['password']), "$table demo bcrypt verifies");
+        if (!password_verify('Demo@123', $row['password']) || password_get_info($row['password'])['algoName'] !== 'bcrypt') {
+            throw new RuntimeException("Invalid $table demo bcrypt");
+        }
     }
+    echo "PASS all $table demo bcrypt hashes verify\n";
 }
 // Each failing mutation must be rejected by the actual database, not an application guard.
 $invalid = [
@@ -43,6 +57,7 @@ $invalid = [
     "UPDATE leave_requests SET company_id = 2 WHERE employee_id = 1 LIMIT 1",
     "UPDATE attendances SET edited_by = 2 WHERE company_id = 1 LIMIT 1",
     "UPDATE leave_requests SET approved_by = 2 WHERE company_id = 1 LIMIT 1",
+    "UPDATE employee_skills SET skill_code = 'UNKNOWN' WHERE employee_id = 1 LIMIT 1",
     "DELETE FROM employees WHERE id = 1",
     "DELETE FROM departments WHERE id = 1",
 ];
@@ -56,9 +71,14 @@ foreach ($invalid as $sql) {
     check($rejected, 'constraint rejects: ' . $sql);
 }
 check((int) $connection->query("SELECT COUNT(*) FROM employees WHERE code = 'NV0001' AND email = 'employee01@example.test'")->fetchColumn() === 2, 'same employee code/email allowed across tenants');
-$sql = 'SELECT a.*, c.work_start, c.work_end, c.break_start, c.break_end, c.late_grace_minutes, e.join_date, e.resign_date FROM attendances a JOIN companies c ON c.id=a.company_id JOIN employees e ON e.id=a.employee_id';
+$connection->beginTransaction();
+$connection->exec('DELETE FROM employees WHERE id=20');
+check((int) $connection->query('SELECT COUNT(*) FROM employee_skills WHERE employee_id=20')->fetchColumn() === 0, 'dependent skills cascade on permitted employee deletion');
+$connection->rollBack();
+$sql = 'SELECT a.*, c.work_start, c.work_end, c.break_start, c.break_end, c.work_days, c.late_grace_minutes, e.join_date, e.resign_date FROM attendances a JOIN companies c ON c.id=a.company_id JOIN employees e ON e.id=a.employee_id';
 foreach ($connection->query($sql) as $row) {
     $date = $row['work_date'];
+    if (!in_array(date('N', strtotime($date)), explode(',', $row['work_days']), true)) { throw new RuntimeException('Seed attendance outside configured workdays'); }
     if ($date < $row['join_date'] || ($row['resign_date'] !== null && $date > $row['resign_date'])) { throw new RuntimeException('Attendance outside employment'); }
     $in = strtotime($row['check_in']);
     $out = $row['check_out'] === null ? null : strtotime($row['check_out']);
@@ -72,3 +92,12 @@ foreach ($connection->query($sql) as $row) {
     if ($work !== (int) $row['work_minutes'] || $early !== (int) $row['early_minutes']) { throw new RuntimeException('Incorrect work/early minutes'); }
 }
 echo "PASS seeded attendance calculations and employment dates\n";
+foreach ($connection->query('SELECT l.*,c.work_days FROM leave_requests l JOIN companies c ON c.id=l.company_id') as $row) {
+    $days = 0;
+    for ($day = new DateTimeImmutable($row['start_date']); $day <= new DateTimeImmutable($row['end_date']); $day = $day->modify('+1 day')) {
+        if (in_array($day->format('N'), explode(',', $row['work_days']), true)) { $days += $row['half_day'] ? 0.5 : 1; }
+    }
+    if ((float) $row['days'] !== (float) $days) { throw new RuntimeException('Incorrect seeded leave duration'); }
+}
+check((int) $connection->query('SELECT COUNT(*) FROM attendances a JOIN leave_requests l ON l.employee_id=a.employee_id AND a.work_date BETWEEN l.start_date AND l.end_date WHERE l.status=2 AND l.half_day=0')->fetchColumn() === 0, 'no attendance during approved full-day leave');
+echo "PASS leave durations follow each company calendar\n";

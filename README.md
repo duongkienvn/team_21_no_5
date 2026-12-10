@@ -68,7 +68,7 @@ Mật khẩu demo chung: **`Demo@123`** (DB chỉ lưu bcrypt; tài khoản chư
 | NV TechNova | `technova` | `employee01@example.test` |
 | NV CodeWave | `codewave` | `employee01@example.test` |
 
-Seed: 1 Admin, 2 HR hoạt động, 2 công ty, 8 phòng, 40 NV, 11 skills, 80 liên kết kỹ năng, **1.608 công tháng 10–11/2026**, 16 đơn đủ 4 trạng thái/4 loại, nửa ngày. Mỗi công ty có NV0019 đã nghỉ (mã thực `NV0019`), NV0020 chưa đặt password và vào làm 01/12; dữ liệu công dừng đúng ngày nghỉ, không công khi nghỉ cả ngày đã duyệt. Tất cả dữ liệu là giả, ngày cố định để đối chiếu được.
+Seed: 1 Admin, 2 HR hoạt động, 2 công ty, 8 phòng, 40 NV, 11 skills, 80 liên kết kỹ năng, **1.608 công tháng 10–11/2026**, 16 đơn đủ 4 trạng thái/4 loại, nửa ngày. Mỗi công ty có `NV0019` đã nghỉ, `NV0020` chưa đặt password và vào làm 01/12; công dừng đúng ngày nghỉ, không công khi nghỉ cả ngày đã duyệt. Tất cả dữ liệu là giả, ngày cố định để đối chiếu được.
 
 TechNova: 08:30–17:30, nghỉ12:00–13:00, T2–T6. CodeWave: 09:00–18:00, nghỉ12:30–13:15, T3–T7. Ngày nghỉ/nửa ngày được phản ánh trong seed. Công ngày thường đủ giờ là 480/495 phút tương ứng; muộn tính từ đầu ca khi vượt grace5 phút. Nửa ngày nghỉ vẫn có thể ghi muộn/sớm theo công thức công gốc, ưu tiên ký hiệu phép khi hiển thị. Có công thiếu check-out và HR sửa.
 
@@ -96,6 +96,8 @@ npm run build
 
 HTTP integration: chạy backend bình thường ở8000, một backend riêng ở8001 với env `DB_PORT` trỏ cổng không có MySQL (ví dụ1), rồi từ gốc repo chạy `node --test tests/api-http.test.mjs`. Test không ghi DB; kiểm tra200/503, JSON, CORS/preflight/credentials,405/404 và file private. Có thể đổi `API_TEST_URL` / `API_DOWN_TEST_URL`. Không đổi cấu hình server8000 để mô phỏng lỗi.
 
-Đã kiểm chứng trên máy: PHP syntax/config, import MySQL thật/constraints/hash, API client, HTTP integration, lint/format/build và health200 qua trình duyệt. Runtime bản mốc PHP8.6/Node26 chưa được kiểm chứng. Phân quyền nghiệp vụ/session/CSRF/mail/upload sẽ được kiểm thử ở phase tương ứng.
+UI smoke: trên trang Foundation, dán hàm trong `tests/browser-smoke.js` vào DevTools Console rồi chạy `await foundationSmokeTest()`. Kiểm tra focus modal (Tab/Shift+Tab/cancel/backdrop), input lỗi, tìm kiếm/empty, phân trang và tràn ngang; không cần thêm test framework.
+
+Đã kiểm chứng: PHP syntax/config, import MySQL thật/constraints/hash, 5 API client tests, 4 HTTP integration tests, lint/format/build, health200 và lỗi DB503/phục hồi qua Vue. UI smoke pass; đã xem desktop1440/mobile390 và đo không tràn ở320/768/1024/1440, console sạch sau phục hồi. Runtime PHP8.6/Node26 chưa được kiểm chứng. Quyền nghiệp vụ/session/CSRF/mail/upload kiểm thử ở phase tương ứng.
 
 [Phân công chi tiết A/B/C và checklist T2/T4/T5](docs/assignments.md) · [Đặc tả No5](docs/specifications/No5_quan_ly_nhan_su_hrm.md) · [Yêu cầu chung](docs/specifications/assigne_list.md)

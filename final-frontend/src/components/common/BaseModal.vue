@@ -22,6 +22,22 @@ watch(
 function close() {
   open.value = false
 }
+function trapFocus(event) {
+  const elements = [
+    ...dialog.value.querySelectorAll(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((element) => element.getClientRects().length)
+  const first = elements[0]
+  const last = elements.at(-1)
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 </script>
 
 <template>
@@ -31,6 +47,7 @@ function close() {
     :aria-label="props.title"
     @cancel.prevent="close"
     @close="close"
+    @keydown.tab="trapFocus"
     @click="
       (event) => {
         if (event.target === dialog) close()
