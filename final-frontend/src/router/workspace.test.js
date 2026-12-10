@@ -96,7 +96,7 @@ test('navigation is role-specific and unavailable features never create dead lin
     employee: ['attendance', 'leave', 'leave-create', 'profile'],
   }
   for (const role of Object.keys(expected)) {
-    const router = routerFor(role)
+    const router = routerFor(role, {})
     assert.deepEqual(
       workspaceFeatures(role).map((f) => f.id),
       expected[role],
@@ -112,6 +112,21 @@ test('navigation is role-specific and unavailable features never create dead lin
     }
   }
 })
+test('the registered attendance view opens from HR navigation and blocks other roles', async () => {
+  const hr = routerFor('hr')
+  const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'attendance')
+  assert.deepEqual(item.to, { name: 'hr-attendance' })
+  await hr.push(item.to)
+  assert.equal(hr.currentRoute.value.fullPath, '/hr/attendance')
+  assert.equal(hr.currentRoute.value.meta.navId, 'attendance')
+  assert.deepEqual(hr.currentRoute.value.meta.roles, ['hr'])
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/attendance')
+    assert.equal(router.currentRoute.value.name, 'login')
+  }
+})
+
 test('registering B/C components enables their navigation and keeps role/active metadata', async () => {
   const features = {
     hr: [

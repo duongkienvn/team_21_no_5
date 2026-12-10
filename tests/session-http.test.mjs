@@ -104,6 +104,98 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
         assert.equal((await a.request('session')).payload.data.authenticated, true, 'forbidden/CSRF do not destroy session')
       }
     })
+    await t.test('attendance permits only HR, and a locked HR loses access on the next request', async () => {
+      const anonymous = client(), admin = client(), employee = client(), hr = client(), otherHr = client()
+      await admin.login()
+      await employee.login('employee01@example.test', 'technova')
+      await hr.login('hr@technova.test')
+      await otherHr.login('hr@codewave.test')
+      failure(await anonymous.request('attendance&month=bad'), 'unauthenticated')
+      failure(await admin.request('attendance&month=bad'), 'forbidden')
+      failure(await employee.request('attendance&month=bad'), 'forbidden')
+      const { response, payload } = await hr.request('attendance', { method: 'POST', body: {} })
+      assert.equal(response.status, 405)
+      assert.equal(response.headers.get('allow'), 'GET')
+      assert.equal(payload.success, false)
+      runFixture('login-fixture', 'hr-locked')
+      try {
+        failure(await hr.request('attendance'), 'invalid_session')
+        assert.equal((await otherHr.request('attendance')).response.status, 200)
+      } finally {
+        runFixture('login-fixture', 'reset')
+      }
+    })
+
+    await t.test('attendance matches both tenants’ seeded records across every page without writing', async () => {
+      const originalData = mutate('attendance-snapshot')
+      for (const [companyId, email, totals] of [
+        [1, 'hr@technova.test', { '2026-10': 417, '2026-11': 387 }],
+        [2, 'hr@codewave.test', { '2026-10': 436, '2026-11': 368 }],
+      ]) {
+        const hr = client()
+        await hr.login(email)
+        for (const [month, total] of Object.entries(totals)) {
+          const expected = mutate('attendance-expected', companyId, month)
+          const rows = []
+          const perPage = 37
+          const totalPages = Math.ceil(total / perPage)
+          for (let page = 1; page <= totalPages; page++) {
+            const { response, payload } = await hr.request(
+              `attendance&month=${month}&page=${page}&per_page=${perPage}&company_id=${3 - companyId}`,
+            )
+            assert.equal(response.status, 200)
+            assert.equal(payload.success, true)
+            assert.equal(payload.code, 200)
+            assert.deepEqual(payload.errors, {})
+            assert.equal(payload.data.month, month)
+            assert.deepEqual(payload.data.pagination, { page, per_page: perPage, total, total_pages: totalPages })
+            rows.push(...payload.data.items)
+          }
+          assert.deepEqual(rows, expected)
+          if (month === '2026-11') assert.ok(rows.some((row) => row.check_out === null))
+        }
+      }
+      assert.equal(mutate('attendance-snapshot'), originalData)
+    })
+
+    await t.test('attendance validates months and page inputs and respects calendar boundaries', async () => {
+      const hr = client()
+      await hr.login('hr@technova.test')
+      const currentMonth = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit',
+      }).format()
+      assert.equal((await hr.request('attendance')).payload.data.month, currentMonth)
+      for (const params of ['month=', 'month=2026-2', 'month=2026-13', 'month=2026-01-01', 'month=9999-01', 'month[]=2026-10', 'month=0000-01']) {
+        const { response, payload } = await hr.request(`attendance&${params}`)
+        assert.equal(response.status, 422)
+        assert.ok(payload.errors.month)
+        assert.equal(payload.data, null)
+      }
+      for (const [params, field] of [['page=0', 'page'], ['per_page[]=20', 'per_page'], ['per_page=101', 'pagination']]) {
+        const { response, payload } = await hr.request(`attendance&${params}`)
+        assert.equal(response.status, 422)
+        assert.ok(payload.errors[field])
+      }
+      mutate('attendance-boundaries')
+      for (const [month, day, minutes] of [
+        ['2023-02', 28, 12], ['2024-02', 29, 56], ['2024-04', 30, 90], ['2024-12', 31, 34],
+      ]) {
+        const { response, payload } = await hr.request(`attendance&month=${month}`)
+        assert.equal(response.status, 200)
+        assert.equal(payload.data.pagination.total, 1)
+        assert.equal(payload.data.items.length, 1)
+        assert.equal(payload.data.items[0].work_date, `${month}-${day}`)
+        assert.equal(payload.data.items[0].employee_code, 'NV0019', 'resigned employee keeps historical records')
+        assert.equal(payload.data.items[0].work_minutes, minutes)
+      }
+      const empty = (await hr.request('attendance&month=2023-01')).payload.data
+      assert.deepEqual(empty.items, [])
+      assert.deepEqual(empty.pagination, { page: 1, per_page: 20, total: 0, total_pages: 1 })
+      const pastLastPage = (await hr.request('attendance&month=2024-02&page=2')).payload.data
+      assert.deepEqual(pastLastPage.items, [])
+      assert.equal(pastLastPage.pagination.total, 1)
+    })
+
     await t.test('relogin replaces the prior role and rejects the previous authenticated CSRF token', async () => {
       const a = client(); await a.login('hr@technova.test')
       const oldToken = a.token, oldId = a.id
@@ -122,6 +214,13 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
         for (let i=0;i<50;i++) { try { if ((await fetch(`http://127.0.0.1:${downPort}/index.php?route=health`)).status === 503) break } catch { /* owned server starting */ } await delay(100) }
         const response = await fetch(`http://127.0.0.1:${downPort}/index.php?route=session`, { headers: { Cookie: `hrm_session=${a.id}` } })
         assert.equal(response.status, 500); assert.equal((await response.json()).data, null)
+        const attendance = await fetch(`http://127.0.0.1:${downPort}/index.php?route=attendance`, {
+          headers: { Cookie: `hrm_session=${a.id}` },
+        })
+        assert.equal(attendance.status, 500)
+        const failureBody = await attendance.json()
+        assert.equal(failureBody.data, null)
+        assert.doesNotMatch(failureBody.message, /SQLSTATE|PDO|stack trace/i)
         assert.equal(existsSync(resolve(directory, `sess_${a.id}`)), true)
         assert.equal((await a.request('session')).payload.data.authenticated, true)
       } finally { down.kill() }

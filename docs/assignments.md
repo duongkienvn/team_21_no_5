@@ -10,7 +10,7 @@
 - Tham chiếu UI Phase 0.1: [Quiet Workspace, audit component và contracts layout](ui/ui-guidelines.md), [screen specs + 6 ảnh mẫu](ui/screen-specs.md), [design tokens](ui/design-tokens.json). Giữ nguyên ownership A/B/C, BB/NC và checklist nghiệp vụ dưới đây; dùng Foundation để thử component, chưa triển khai sáu màn mẫu.
 - Bảng phân công cập nhật xác định popup No7, popup sửa công No11 và export CSV là NC, dù đặc tả màn hình mô tả popup. BB được dùng route Vue riêng có đủ chức năng.
 - T2/T4 là hạn cộng dồn, không yêu cầu hoàn thành toàn chức năng ở T2. Mọi mục đến hạn phải chạy Vue → PHP → DB và kiểm tra quyền server.
-- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Issue #2/#3 có login, session/logout/quyền/CSRF và tenant helpers; Issue #4 hoàn thành Home/navigation của A ở No1/T2. T2 của toàn nhóm vẫn chờ No7/No8 của B và No11 của C; chưa có CRUD.
+- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Issue #2/#3 có login, session/logout/quyền/CSRF và tenant helpers; Issue #4 hoàn thành Home/navigation của A ở No1/T2. Issue #12 hoàn thành bảng công mẫu No11/T2 của C. T2 của toàn nhóm vẫn chờ No7/No8 của B.
 
 ## Tổng quan phạm vi
 
@@ -199,7 +199,8 @@
 
 ### No11 — HR bảng công tháng · BB T2/T4; NC T5
 
-- [ ] **Mục tiêu/quyền:** T2 HR xem dữ liệu công mẫu thực từ DB; T4 lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
+- [x] **T2 — bảng công mẫu:** HR xem dữ liệu công theo tháng từ DB qua `/hr/attendance`. Tháng 10 và 11/2026 có dữ liệu mẫu ở cả hai công ty.
+- [ ] **Mục tiêu/quyền T4:** HR xem lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
 - [ ] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
 - [ ] **Frontend:** tháng hiện tại mặc định, phòng/keyword mã-tên; cột ngày/thứ/ngày nghỉ, tooltip giờ; tổng Công/Muộn/Sớm/Phép/KL/Vắng, chú giải. Công đủ vào/ra, 0,5 nếu nửa ngày phép và làm nửa còn lại; phép có lương gồm loại1/2/4.
 - [ ] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
@@ -288,7 +289,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 
 - [x] **A:** chốt phân công; môi trường, PHP/Vue, SQL mẫu; No1 login/logout 3 vai trò, quyền server và khung Home bằng demo DB; bàn giao auth/routes cho B/C qua [tài liệu tích hợp](development.md), đã kiểm thử Issue #2/#3/#4. Chưa yêu cầu đăng ký/email/quên password/hồ sơ.
 - [ ] **B:** No7 danh sách + thêm phòng (BB, route riêng được); No8 danh sách NV cơ bản; truy cập qua session/tenant đúng, dữ liệu lấy từ DB.
-- [ ] **C:** No11 xem dữ liệu công mẫu qua Vue/PHP/DB, kiểm tra quyền HR/tenant. Chưa yêu cầu lưới/sửa công hoàn chỉnh.
+- [x] **C:** No11 xem dữ liệu công mẫu qua Vue/PHP/DB, kiểm tra quyền HR/tenant. Chưa yêu cầu lưới/sửa công hoàn chỉnh.
 - [ ] **Hồ sơ chung:** mã nguồn, SQL mẫu, bảng phân công, demo đúng chức năng T2.
 
 ### T4 — cuối tuần 4, thêm khoảng 55%, hạn cộng dồn
@@ -308,4 +309,4 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - [ ] **C NC tùy chọn:** popup sửa công No11 và export CSV.
 - [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.
 
-Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Phần A/T2 được đánh dấu theo kiểm thử Issue #2/#3/#4; T2 toàn nhóm vẫn chưa hoàn tất khi B/C còn thiếu. Không dùng riêng kết quả Phase 0 để đánh dấu xong nghiệp vụ.
+Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Phần A/T2 và C/T2 được đánh dấu theo kiểm thử Issue #2/#3/#4 và #12; T2 toàn nhóm vẫn chờ B. Không dùng riêng kết quả Phase 0 để đánh dấu xong nghiệp vụ.

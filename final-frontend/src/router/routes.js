@@ -1,7 +1,17 @@
 import { workspaceRoles, workspaceFeatures, homeForRole } from '../navigation/workspace.js'
 
 // B/C register real view components here. Missing implementations have no routes or links.
-export const featureRoutes = { admin: [], hr: [], employee: [] }
+export const featureRoutes = {
+  admin: [],
+  hr: [
+    {
+      path: 'attendance',
+      name: 'hr-attendance',
+      component: () => import('../views/AttendanceView.vue'),
+    },
+  ],
+  employee: [],
+}
 
 export function createAppRoutes({
   features = featureRoutes,
