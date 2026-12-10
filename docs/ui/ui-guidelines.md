@@ -79,7 +79,7 @@ Trạng thái: invalid/error có lỗi text cụ thể của đề; loading, emp
 
 ## 7. Ownership & scope
 
-A — Kiên: nền tảng UI, API client/router, Login/No1, Admin/No2 và các màn tài khoản; B — Nguyễn Trung Hiếu: Header/Avatar/menu con, No6–10, No17; C — Vũ Viết Tấn: Table/Pagination, No11–12/14–16, khối chấm công nhanh. Đây là phân công kỹ thuật nội bộ đã trao đổi; nếu `docs/assignments.md` trong repo có chi tiết khác, giữ nguyên ownership đã chốt tại đó và phối hợp trước khi sửa file chung.
+A — Dương Công Kiên: nền tảng UI, API client/router, Login/No1, Admin/No2 và các màn tài khoản; B — Phạm Trung Hiếu: Header/Avatar/menu con, No6–10, No17; C — Vũ Viết Tấn: Table/Pagination, No11–12/14–16, khối chấm công nhanh. Đây là phân công kỹ thuật nội bộ đã trao đổi; nếu [assignments](../assignments.md) có chi tiết khác, giữ nguyên ownership đã chốt tại đó và phối hợp trước khi sửa file chung.
 
 Phase 0 chỉ làm nền tảng và style guide. Sáu màn hình trong kit là mẫu tham khảo, không phải yêu cầu phải dựng route nghiệp vụ mới trong Phase 0. Đọc [screen-specs.md](screen-specs.md) để biết ánh xạ chính xác. Không đưa dữ liệu mock, thanh UI LAB, link demo hoặc logic giả lập của kit vào production.
 
@@ -111,12 +111,8 @@ Tokens runtime tập trung trong `final-frontend/src/assets/tokens.css`, map Tai
 
 ## 9. Kiểm chứng Phase 0.1
 
-- Lint, Prettier, production build, 5 API client tests, 4 HTTP integration tests, PHP syntax/config và kiểm thử import MySQL/seed/FK/UNIQUE/bcrypt đều pass. Không sửa backend, schema, seed, API client hoặc dependency.
-- 3 kiểm thử UI tokens: khớp toàn bộ JSON gốc; CSS dùng một nguồn màu; các cặp text/nền dùng trong app đạt contrast AA 4,5:1. Không thay token `subtle`; placeholder dùng `muted` vì `subtle` trên trắng chỉ đạt khoảng4,45:1.
-- Component/layout browser tests: 20 checks desktop, thêm 1 check Auth Layout gọn trên mobile. Bao gồm menu/header ba role, Admin không có Profile, account Escape, href RouterLink, slots auth không có login giả, ảnh SVG decode, choices v-model, table loading, avatar fallback, confirm chờ caller. Fixture không có trong build.
-- 10 kiểm tra smoke Phase 0 được giữ lại (điều chỉnh selector dialog đang mở và số trang theo catalog19 mục): modal focus/Tab/Shift+Tab/cancel/backdrop/restore, field error, search/empty/reset, pagination, overflow. Pass trên bản production.
-- Đã kiểm tra Chromium tại1440×900,1024×768,390×844; bổ sung320px,720×450 (reflow tương đương vùng nội dung ở zoom200%) và844×390 landscape. Không tràn ngang body; bảng trang2 cuộn nội bộ bằng ArrowRight. Skip link là điểm Tab đầu tiên; focus tới main, drawer đóng bằng Escape/chuyển hash; form required/hint/disabled/readonly, đổi page size về trang1, avatar preview và Auth Layout đã được kiểm tra.
-- Kết nối Vue → PHP → MySQL trả200 trên bản build; console không có lỗi ở trạng thái bình thường. Kiểm thử lỗi ảnh dùng fixture riêng và được dọn sau test. Chưa audit screen reader/cross-browser đầy đủ; kiểm tra720px là reflow, không chứng nhận browser zoom native.
-- Ảnh review: [overview](review/foundation-overview.png), [desktop](review/foundation-desktop.png), [laptop](review/foundation-laptop.png), [mobile](review/foundation-mobile.png). Sáu ảnh trong [screen specs](screen-specs.md) là tài liệu tham chiếu, không là chức năng đã hoàn thành.
+Hướng dẫn chạy, phạm vi kiểm tra, kết quả lịch sử và giới hạn xác minh được tập trung tại
+[Testing and CI](../testing.md#recorded-verification); xem [ảnh review hiện có](../testing.md#existing-review-screenshots).
+Sáu ảnh trong [screen specs](screen-specs.md) là tài liệu tham chiếu, không là chức năng đã hoàn thành.
 
 Sai khác có chủ đích: Foundation giữ menu tài liệu và không gán tài khoản/công ty giả; không có UI LAB, form login hoặc sáu route nghiệp vụ. Header mobile64px theo guidelines (prototype60px), target mobile44px. Auth panel dùng fallback font hệ thống nếu máy không có Inter, không tải CDN. SVG minh họa tách từ kit được thêm namespace để dùng như asset độc lập. Không tạo AttendancePanel cho tới khi C cung cấp dữ liệu giờ server và nghiệp vụ thật.
