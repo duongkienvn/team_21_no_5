@@ -1,0 +1,88 @@
+.login-form .field > label {
+  font-weight: 600;
+}
+html:has(.auth-layout):not(:has(.app-shell)) {
+  scrollbar-gutter: auto;
+}
+.login-eyebrow {
+  font-size: var(--font-caption);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.auth-form > h1 {
+  font-size: 31px;
+  margin-bottom: 8px;
+}
+.login-form {
+  margin-top: 28px;
+}
+.login-fields {
+  display: grid;
+  gap: 17px;
+}
+.login-error {
+  margin-bottom: 18px;
+}
+.login-password {
+  position: relative;
+}
+.login-password .control {
+  padding-right: 46px;
+}
+.password-toggle {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+  color: var(--muted);
+}
+.login-submit {
+  width: 100%;
+  min-height: 44px;
+}
+.login-future {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.login-future small {
+  font-size: var(--font-caption);
+}
+.login-footer {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--font-helper);
+}
+.login-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 20px;
+  font-size: 13px;
+}
+.login-identity dt {
+  color: var(--muted);
+}
+.login-identity dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .auth-form > h1 {
+    font-size: 28px;
+  }
+  .password-toggle {
+    width: 38px;
+    min-height: 38px;
+  }
+}
