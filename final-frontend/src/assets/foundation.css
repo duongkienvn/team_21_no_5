@@ -1,0 +1,88 @@
+.foundation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.full-width {
+  grid-column: 1 / -1;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.swatch {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.swatch-color {
+  height: 56px;
+  background: var(--swatch-color);
+}
+.swatch-label {
+  padding: 9px;
+  font-size: 12px;
+}
+.swatch-label strong {
+  display: block;
+  font-weight: 600;
+}
+.swatch-label span {
+  color: var(--muted);
+  font:
+    11px/1.5 Consolas,
+    monospace;
+}
+.type-samples {
+  display: grid;
+  gap: 16px;
+}
+.type-page {
+  font-size: var(--font-h1);
+  line-height: 1.25;
+  letter-spacing: -0.65px;
+  font-weight: 700;
+}
+.type-section {
+  font-size: var(--font-h2);
+  font-weight: 700;
+}
+.type-small {
+  font-size: var(--font-h3);
+  font-weight: 600;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px 20px;
+}
+.sandbox {
+  display: grid;
+  gap: 16px;
+}
+.component-toolbar {
+  padding: 18px 22px;
+  max-width: 400px;
+}
+.pattern-tools {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.section-number {
+  color: var(--subtle);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.connection-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.state-preview {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+}

@@ -1,0 +1,306 @@
+# Phân công chính thức — Team 21
+
+## Thông tin nhóm và nguồn yêu cầu
+
+- Đề No5 — Quản lý nhân sự (HRM), SaaS multi-tenant cho công ty IT.
+- Repository: `duongkienvn/team_21_no_5`; nhánh chính: `main`.
+- A: **Kiên**; B: **Nguyễn Trung Hiếu**; C: **Vũ Viết Tấn**.
+- Backend: PHP thuần, MySQL/InnoDB, PDO, Model–Controller theo starter; PHP Session ở phase authentication. Frontend: Vue 3, JavaScript, Vite, Vue Router, Pinia, Tailwind CSS, Fetch API.
+- Nguồn chính thức: [phân công và checkpoint](specifications/assigne_list.md), [đặc tả No5](specifications/No5_quan_ly_nhan_su_hrm.md). [HTML](specifications/No5_quan_ly_nhan_su_hrm.html) chỉ tham khảo giao diện, không sao chép nguyên mẫu.
+- Tham chiếu UI Phase 0.1: [Quiet Workspace, audit component và contracts layout](ui/ui-guidelines.md), [screen specs + 6 ảnh mẫu](ui/screen-specs.md), [design tokens](ui/design-tokens.json). Giữ nguyên ownership A/B/C, BB/NC và checklist nghiệp vụ dưới đây; dùng Foundation để thử component, chưa triển khai sáu màn mẫu.
+- Bảng phân công cập nhật xác định popup No7, popup sửa công No11 và export CSV là NC, dù đặc tả màn hình mô tả popup. BB được dùng route Vue riêng có đủ chức năng.
+- T2/T4 là hạn cộng dồn, không yêu cầu hoàn thành toàn chức năng ở T2. Mọi mục đến hạn phải chạy Vue → PHP → DB và kiểm tra quyền server.
+- Phase 0 chỉ khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Các checklist nghiệp vụ dưới đây **chưa hoàn thành**, kể cả mục T2; chưa có login hoặc CRUD.
+
+## Tổng quan phạm vi
+
+### A — Kiên: Foundation, tài khoản và phân quyền
+
+| Chức năng | BB | NC | Checkpoint |
+|---|---:|---:|---|
+| No1 — Login + Home, 3 vai trò, phân quyền, logout, quên mật khẩu | 3 | 0 | T2/T4 |
+| No2 — Admin quản lý tài khoản công ty | 2 | 0 | T4 |
+| No3 — HR đăng ký công ty, email kích hoạt | 2 | 0 | T4 |
+| No4 — HR kích hoạt email | 1 | 0 | T4 |
+| No5 — Hồ sơ HR | 2 | 0 | T5 |
+| No13 — Nhân viên đặt mật khẩu qua link | 2 | 0 | T4 |
+| Batch xóa tài khoản chưa kích hoạt | 0 | 1 | T5, tùy chọn |
+| **Tổng** | **12** | **1** | |
+
+### B — Nguyễn Trung Hiếu: tổ chức và hồ sơ nhân sự
+
+| Chức năng | BB | NC | Checkpoint |
+|---|---:|---:|---|
+| No6 — Cấu hình công ty | 2 | 0 | T4 |
+| No7 — Phòng ban | 1 | 1 | BB: T2/T4; NC: T5 |
+| No8 — Tìm kiếm nhân viên | 2 | 0 | T2/T4 |
+| No9 — Đăng ký nhân viên, email mời | 3 | 0 | T4 |
+| No10 — Sửa nhân viên, gửi lại email đặt mật khẩu | 2 | 0 | T4 |
+| No17 — Hồ sơ cá nhân nhân viên | 1 | 0 | T5 |
+| **Tổng** | **11** | **1** | |
+
+### C — Vũ Viết Tấn: chấm công và nghỉ phép
+
+| Chức năng | BB | NC | Checkpoint |
+|---|---:|---:|---|
+| No14 — Chấm công, lịch sử và khối chấm công nhanh trên Home | 3 | 0 | T4 |
+| No11 — HR quản lý bảng công tháng | 2 | 1 | BB: T2/T4; NC: T5 |
+| No16 — Nhân viên tạo đơn nghỉ phép | 3 | 0 | T4 |
+| No15 — Đơn nghỉ cá nhân, hủy đơn | 2 | 0 | T5 |
+| No12 — HR duyệt/từ chối đơn, gửi email | 2 | 0 | T4 |
+| **Tổng** | **12** | **1** | |
+
+35 BB + 3 NC = 38 điểm khối lượng. Mỗi người làm full-stack trong phạm vi của mình.
+
+## Checklist chi tiết A
+
+### No1 — Login + Home · BB · T2/T4
+
+- [ ] **Mục tiêu/quyền:** một form đăng nhập, ba Home theo Admin/HR/NV và logout. Mã công ty có nhập thì chỉ thử employee; bỏ trống thử users trước, rồi admins. Admin chỉ quản lý tài khoản công ty.
+- [ ] **DB:** đọc companies, users, admins, employees; cập nhật `last_login`; kiểm tra HR hoạt động và NV đang làm, đã đặt mật khẩu. `admins.last_login` nullable là bổ sung kỹ thuật Phase 0.
+- [ ] **Backend:** session riêng `admin`, `user`, `employee`; tái sinh session ID sau login; auth.php đọc lại trạng thái mỗi request, hủy session khi bị khóa; lấy tenant/employee từ session; logout xóa đúng session. Chuẩn bị session cookie và CSRF cho các thao tác ghi.
+- [ ] **Frontend:** form giữ dữ liệu/lỗi từng trường; menu/Home đúng vai trò; phối hợp header của B và khối chấm công nhanh của C. T2 chỉ khung Home, T4 gắn chấm công và thông tin phép theo API C.
+- [ ] **Validation/quy tắc:** login ID bắt buộc, ≥4 ký tự; password bắt buộc, ≥6; company code ≤20. NV sai công ty/email/password/trạng thái dùng cùng lỗi chung. Không cho chuyển sang thử HR khi đã nhập mã công ty.
+- [ ] **T4 quên mật khẩu HR:** validate email; chỉ đặt `reset_requested=1`, cập nhật thời điểm nếu users.status=1; không tự gửi email; cùng thông báo dù email không tồn tại; quá 5 lần/10 phút/cùng phiên thì chặn. NV liên hệ HR.
+- [ ] **Nghiệm thu/kiểm thử:** T2 login/logout ba tài khoản mẫu, trực tiếp gọi API sai vai trò bị 403; khóa HR làm cả công ty mất quyền ở request kế tiếp; NV nghỉ việc bị chặn; tenant/email giống nhau vẫn đăng nhập đúng. T4 kiểm thử giới hạn gửi yêu cầu, email không tồn tại và cờ không bị nhân đôi.
+- [ ] **Phụ thuộc:** B cung cấp dữ liệu tổ chức/header; C cung cấp khối Home nghiệp vụ. A phải giao login, session và authorization cho B/C ngay T2. Không có NC ở No1.
+
+### No2 — Admin quản lý tài khoản công ty · BB · T4
+
+- [ ] **Mục tiêu/quyền:** chỉ Admin tìm tài khoản HR, khóa/mở, xóa có điều kiện và reset khi HR đã yêu cầu; không đọc hồ sơ nhân sự.
+- [ ] **DB:** users + companies; chỉ kiểm tra tồn tại employees để chặn xóa; tìm status, email/name LIKE, reset_requested; created giảm dần, phân trang 10/20.
+- [ ] **Backend:** khóa/mở có điều kiện status cũ để chống xử lý lặp. Có employees thì không xóa; chưa có thì xóa users, departments, companies trong transaction, dọn avatar sau thành công.
+- [ ] **Reset:** chỉ `reset_requested=1`; dùng random_int sinh 10 ký tự hoa/thường/số; transaction UPDATE có điều kiện cờ, hash mật khẩu, gửi mail thật; thành công commit/tắt cờ, lỗi rollback giữ mật khẩu và cờ; không hiện/log mật khẩu gốc.
+- [ ] **Frontend:** bộ lọc, tổng kết quả, bảng avatar/email/tên/status/ngày đăng ký; xác nhận thao tác; chỉ hiện nút theo trạng thái/cờ. Xem ảnh theo mức BB/NC của tài liệu phân công chung.
+- [ ] **Validation/quy tắc:** ID hợp lệ, trạng thái chuyển hợp lệ; kiểm tra số dòng UPDATE; người khác xử lý rồi phải báo lỗi, không gửi lặp.
+- [ ] **Nghiệm thu/kiểm thử:** HR/NV gọi API bị chặn; xóa công ty có nhân viên bị từ chối; mail lỗi giữ hash/cờ cũ; reset hai lần chỉ lần đầu có hiệu lực; khóa HR chặn NV.
+- [ ] **Phụ thuộc:** auth/mail của A, upload/header của B. Không có NC riêng No2.
+
+### No3 — HR đăng ký công ty · BB · T4
+
+- [ ] **Mục tiêu/quyền:** không cần login; user đã đăng nhập chuyển Hồ sơ. Nhập → xác nhận → hoàn tất; tạo companies + users 1–1 và gửi email thật.
+- [ ] **DB/backend:** INSERT companies rồi users trong transaction; status=0, token `bin2hex(random_bytes(32))`, hạn 24 giờ; hash mật khẩu; cấu hình công ty dùng mặc định. Kiểm tra lại UNIQUE khi lưu. Email cũ chưa kích hoạt quá 1 ngày được dọn theo đặc tả rồi đăng ký lại.
+- [ ] **Frontend:** tên/mã công ty, email, password/nhập lại, tên hiển thị, avatar; giữ dữ liệu khi quay lại; xác nhận không làm lộ password gốc (che ký tự).
+- [ ] **Validation:** tên công ty ≤100; mã 3–20, chỉ a–z/số/gạch ngang, duy nhất và không sửa về sau; email hợp lệ ≤100, duy nhất; password 8–32 có chữ/số, nhập lại khớp; tên ≤50; avatar jpg/jpeg/png/gif ≤2MB, kiểm tra MIME thật phía server.
+- [ ] **Quy tắc:** DB chỉ giữ tên file avatar mới; gửi lỗi dọn dữ liệu vừa tạo và ảnh liên quan, log nội bộ, không lộ lỗi mail. Không để công ty mới mồ côi sau đăng ký thất bại.
+- [ ] **Nghiệm thu/kiểm thử:** trùng mã/email kể cả lưu đồng thời; tài khoản chưa kích hoạt không login; gửi lỗi không còn đăng ký dở; email cũ quá hạn được đăng ký lại; giả MIME bị chặn.
+- [ ] **Phụ thuộc:** mail A, upload B. Không có NC riêng.
+
+### No4 — Kích hoạt email HR · BB · T4
+
+- [ ] **Mục tiêu/quyền:** public bằng token; kích hoạt một lần.
+- [ ] **DB/backend:** tìm token prepared statement và status=0; còn hạn thì status=1, token rỗng, token_expired=NULL; cập nhật có điều kiện để tránh dùng lại.
+- [ ] **Frontend:** thành công + link login; thiếu/sai/đã dùng token cùng thông báo không hợp lệ; hết hạn có link đăng ký lại, không gửi lại link.
+- [ ] **Validation/quy tắc:** token phải tồn tại, chưa dùng, chưa hết hạn; không nhận account ID để kích hoạt tùy ý.
+- [ ] **Nghiệm thu/kiểm thử:** token đúng/sai/thiếu/hết hạn/đã dùng/bị batch xóa; chỉ đúng tài khoản được kích hoạt.
+- [ ] **Phụ thuộc:** No3 và mail A. Không có NC riêng.
+
+### No5 — Hồ sơ HR · BB · T5
+
+- [ ] **Mục tiêu/quyền:** HR hoạt động chỉ sửa hồ sơ mình; ID lấy từ session. Hai form thông tin và password gửi riêng.
+- [ ] **DB/backend:** chỉ UPDATE name/avatar hoặc password; email không đổi; giữ ảnh nếu không upload, thay ảnh thì dọn ảnh cũ; cập nhật session và header, đổi password thì regenerate ID.
+- [ ] **Frontend:** email chỉ đọc, tên, preview avatar; form current/new/confirm password; thông báo riêng từng form, lỗi tại ô.
+- [ ] **Validation:** tên bắt buộc ≤50; ảnh jpg/jpeg/png/gif ≤2MB/MIME; password hiện tại đúng, mới 8–32 có chữ/số, khác cũ, confirm khớp.
+- [ ] **Nghiệm thu/kiểm thử:** gửi thêm id/email/status bị bỏ qua; HR khác không bị sửa; ảnh rỗng giữ cũ; sai password không cập nhật.
+- [ ] **Phụ thuộc:** auth A, upload/header B. Không có NC riêng.
+
+### No13 — NV đặt mật khẩu · BB · T4
+
+- [ ] **Mục tiêu/quyền:** public qua `employee_password.php?token=…` trong email; hiển thị công ty/mã, mã NV/tên/email; không tự login nếu đang có phiên vai trò khác.
+- [ ] **DB/backend:** tìm employee token chưa hết hạn và status=1; khi lưu kiểm tra lại; hash password, xóa password_token và token_expired (NULL) trong cùng cập nhật.
+- [ ] **Frontend:** password/confirm và trạng thái hoàn tất; thông báo login bằng mã công ty/email; sai hoặc hết hạn dùng chung khối liên kết không hợp lệ.
+- [ ] **Validation/quy tắc:** password 8–32, chữ/số, confirm khớp; token một lần, 72 giờ; không nhận employee_id thay token.
+- [ ] **Nghiệm thu/kiểm thử:** token hết hạn, dùng lại, bị thay khi gửi lại, NV đã nghỉ; password cũ vẫn đúng đến khi đặt mới thành công.
+- [ ] **Phụ thuộc:** B No9/No10 sinh và gửi token; A/B thống nhất tham số `token`, hạn 72 giờ và URL Vue tương ứng, không thay nghiệp vụ link gốc. Không có NC riêng.
+
+### Batch xóa user chưa kích hoạt · NC · T5 tùy chọn
+
+- [ ] **Mục tiêu/quyền:** chỉ CLI, mỗi giờ phút 0; không làm trước khi BB ổn định.
+- [ ] **DB/backend:** users status=0, created < NOW()-1 ngày; SELECT + DELETE trong transaction, điều kiện status=0 trong DELETE; commit rồi dọn avatar. Không xóa employees. Theo đúng phạm vi batch gốc, không tự thêm xóa lịch sử công ty.
+- [ ] **Frontend:** không có màn hình; Windows Task Scheduler hoặc cron.
+- [ ] **Validation/quy tắc:** kiểm tra SAPI cli; lỗi rollback, log, exit 1; thành công log ngày giờ/số user, exit 0; không ghi secret.
+- [ ] **Nghiệm thu/kiểm thử:** user 25 giờ bị xóa, user mới/đã kích hoạt/bị khóa giữ lại; kích hoạt đồng thời không xóa nhầm; gọi HTTP bị chặn.
+- [ ] **Phụ thuộc:** No3/No4 và quy tắc file avatar B; A trao đổi với giảng viên nếu cần xử lý bản ghi companies sau batch vì phần xử lý gốc chỉ nêu xóa users.
+
+## Checklist chi tiết B
+
+### No6 — Cấu hình công ty · BB · T4
+
+- [ ] **Mục tiêu/quyền:** HR chỉ công ty từ session, không nhận id form/URL; mã công ty chỉ đọc. Nhập → xác nhận → hoàn tất.
+- [ ] **DB/backend:** đọc/update companies, chỉ các cột cấu hình; không tính lại số phút công đã lưu trước thay đổi.
+- [ ] **Frontend:** tên, giờ làm, hai đầu nghỉ trưa, số phút grace, checkbox ngày ISO 1–7, phép năm; giữ giá trị khi quay lại.
+- [ ] **Validation:** tên bắt buộc ≤100; giờ H:i, end>start; break tùy chọn, nếu có phải đủ hai đầu, trong giờ làm và end>start; grace nguyên 0–60; ≥1 ngày làm; phép 0–30 bước 0,5.
+- [ ] **Nghiệm thu/kiểm thử:** nghỉ trưa NULL, giờ sai thứ tự/ngoài khung, thiếu ngày; tenant khác không sửa được; cấu hình mới chỉ ảnh hưởng lần công mới.
+- [ ] **Phụ thuộc:** A auth; C thống nhất dữ liệu `work_time.php` và cách xử lý nghỉ trưa NULL. Không có NC riêng.
+
+### No7 — Phòng ban · BB T2/T4; NC T5
+
+- [ ] **Mục tiêu/quyền:** HR quản lý phòng ban cùng tenant. T2 danh sách/thêm; T4 sửa và hoàn chỉnh tìm/xóa/validation; popup thêm/sửa là NC.
+- [ ] **DB/backend:** departments + employees cùng công ty; keyword code/name LIKE, ID giảm dần, 10/20 dòng; số NV chỉ status=1; manager cho phép NULL, chọn NV đang làm của công ty (không bắt buộc thuộc chính phòng đó).
+- [ ] **Frontend:** bảng mã/tên/trưởng phòng/số NV; form thêm/sửa route riêng cho BB; NC chuyển thành popup trên danh sách, lỗi giữ popup mở; xác nhận xóa.
+- [ ] **Validation/quy tắc:** code bắt buộc ≤10, A–Z/số, UNIQUE trong công ty; tên bắt buộc ≤100; description ≤500; manager đang làm/cùng tenant; không xóa phòng còn NV kể cả đã nghỉ.
+- [ ] **Nghiệm thu/kiểm thử:** T2 thêm và xem phòng thật từ DB; trùng mã cùng công ty bị chặn nhưng công ty khác được; ID/manager khác tenant không tồn tại; phòng chưa có NV thêm được với manager=NULL.
+- [ ] **Phụ thuộc:** auth A; dữ liệu employees B; C dùng bộ lọc phòng. NC chỉ sau BB ghép ổn định.
+
+### No8 — Nhân viên tìm kiếm · BB · T2/T4
+
+- [ ] **Mục tiêu/quyền:** HR xem/sửa/xóa nhân viên của công ty. T2 danh sách cơ bản từ DB; T4 đầy đủ bộ lọc, thao tác, phân trang.
+- [ ] **DB/backend:** employees JOIN departments, employee_skills/skills; lọc tenant bắt buộc; keyword code/name/email/phone, department, job_title; kỹ năng EXISTS IN (ít nhất một kỹ năng chọn), status IN; mặc định đang làm; ID giảm dần, 10/20 dòng.
+- [ ] **Frontend:** tổng kết quả, bảng mã/tên/link sửa/phòng/chức danh/level/kỹ năng/hợp đồng/ngày vào/trạng thái, bộ lọc từ DB/define.php; không viết cứng dữ liệu nhân sự.
+- [ ] **Validation/quy tắc:** kiểm tra tham số lọc/ID, chỉ tenant mình; không xóa khi có attendance/leave. Nếu là manager và được xóa thì đặt manager_id=NULL trước DELETE trong transaction; kỹ năng phụ thuộc được cascade, lịch sử không cascade.
+- [ ] **Nghiệm thu/kiểm thử:** đủ AND giữa nhóm lọc, OR trong kỹ năng; NV đã nghỉ vẫn giữ lịch sử; cùng email/mã ở hai tenant vẫn tách; IDOR chi tiết/sửa/xóa bị chặn.
+- [ ] **Phụ thuộc:** A auth/API client, C bảng/phân trang. Không có NC riêng.
+
+### No9 — Đăng ký nhân viên · BB · T4
+
+- [ ] **Mục tiêu/quyền:** HR tạo NV trong tenant, gửi email mời đặt password; nhập → xác nhận → hoàn tất.
+- [ ] **DB/backend:** employees + employee_skills trong transaction; password=NULL, status=1, token random 64 ký tự/hạn72h. Code trống tự sinh NV+4 số theo max của công ty, trong transaction và xử lý UNIQUE khi đồng thời.
+- [ ] **Frontend:** đủ thông tin cá nhân/công việc/kỹ năng; phòng tenant từ DB, skills theo sort_order; phép mặc định của companies; bước xác nhận giữ dữ liệu khi sửa lại.
+- [ ] **Validation:** mã ≤10 A–Z/số/duy nhất tenant (tùy chọn khi thêm); tên bắt buộc ≤100; email đúng/duy nhất tenant và vừa cột100; phone tùy chọn 10–11 số bắt đầu0; birthday tùy chọn tuổi16–70; gender/job_title/level/contract_type theo mã cố định; department bắt buộc cùng tenant; skills có thật; join_date bắt buộc ≤hôm nay+60; phép0–30 bước0,5; ảnh jpg/jpeg/png ≤2MB/MIME.
+- [ ] **Quy tắc mail:** gửi sau commit, gồm mã công ty/email/token72h; gửi lỗi giữ NV và báo tạo thành công nhưng cần gửi lại ở No10; không rollback nhân viên vì mail lỗi.
+- [ ] **Nghiệm thu/kiểm thử:** trùng code/email tenant, phòng/skill giả, hai request tự sinh mã đồng thời; mail lỗi vẫn có NV; chưa đặt password không login; email mời dẫn tới No13.
+- [ ] **Phụ thuộc:** A auth/mail/No13; B upload/define; C sử dụng nhân viên. Không có NC riêng.
+
+### No10 — Sửa nhân viên · BB · T4
+
+- [ ] **Mục tiêu/quyền:** HR sửa đúng nhân viên tenant; ID không tồn tại/công ty khác xử lý không tồn tại. Nhập → xác nhận → hoàn tất.
+- [ ] **DB/backend:** cập nhật cột cho phép của employees, thay employee_skills trong transaction; không đổi company_id theo form; giữ password khi sửa thông tin.
+- [ ] **Frontend:** tái sử dụng form No9, bổ sung trạng thái/ngày nghỉ; ảnh cũ nếu không upload; nút gửi lại mời khi password=NULL, gửi đặt lại nếu đã có password; chỉ NV đang làm có nút.
+- [ ] **Validation/quy tắc:** như No9 nhưng code bắt buộc, kiểm tra trùng loại trừ chính ID; status đã nghỉ bắt buộc resign_date≥join_date; giữ dữ liệu công/nghỉ cũ, không cho NV nghỉ login.
+- [ ] **Gửi mail:** xác nhận, thay token mới/hạn72h, token cũ vô hiệu; password cũ vẫn dùng đến khi No13 hoàn tất. Không gửi password gốc.
+- [ ] **Nghiệm thu/kiểm thử:** không tự báo trùng khi giữ email/mã; ngày nghỉ trước ngày vào bị chặn; thay skill/ảnh đúng; token cũ không dùng được; đổi ID khác tenant bị chặn.
+- [ ] **Phụ thuộc:** A mail/No13/auth; C cần ngày nghỉ để lọc công tháng. Không có NC riêng.
+
+### No17 — Hồ sơ NV · BB · T5
+
+- [ ] **Mục tiêu/quyền:** NV đang làm, HR hoạt động; chỉ bản thân, tenant/eid từ session.
+- [ ] **DB/backend:** JOIN công ty/phòng/kỹ năng cho thông tin đọc; chỉ UPDATE phone/avatar; form password riêng, verify hiện tại/hash mới/regenerate session ID.
+- [ ] **Frontend:** công việc chỉ đọc; hai form phone/avatar và đổi mật khẩu, thông báo/lỗi riêng; không cho sửa email/mã/phòng/trạng thái.
+- [ ] **Validation/quy tắc:** phone tùy chọn 10–11 số đầu0; ảnh jpg/jpeg/png ≤2MB/MIME, không upload giữ cũ, thay ảnh dọn cũ; password8–32 chữ/số, khác cũ, confirm khớp.
+- [ ] **Nghiệm thu/kiểm thử:** gửi thêm salary/role/company_id/department_id không gây cập nhật; truy cập người khác bị chặn; khóa HR/cho nghỉ việc mất quyền ngay request kế tiếp.
+- [ ] **Phụ thuộc:** A auth, B upload/define, header. Không có NC riêng.
+
+## Checklist chi tiết C
+
+### No14 — Chấm công NV + khối nhanh Home · BB · T4
+
+- [ ] **Mục tiêu/quyền:** NV tự công, chỉ eid/cid từ session; HR còn hoạt động; C gắn cùng khối chấm công vào Home do A quản lý.
+- [ ] **DB/backend:** đọc cấu hình/hôm nay/lịch sử tháng; check-in NOW()/REMOTE_ADDR, UNIQUE employee/date chống trùng; check-out ghi giờ/IP server, được bấm lại có xác nhận; không gửi giờ từ browser.
+- [ ] **Tính công:** muộn chỉ khi vào>start+grace, số phút tính từ start (không trừ grace); sớm=max(0,end−out); work=out−in−phần giao nghỉ trưa, không trừ toàn bộ nếu không giao. Không checkout bù qua ngày; quên ra hiển thị T, HR sửa.
+- [ ] **Frontend:** đồng hồ khởi từ giờ server; status, nút check-in/out, giờ công ty, lưu ý ngoài ngày làm vẫn được công; lịch sử mỗi ngày tới hôm nay, thẻ ngày công/muộn/sớm/nghỉ/phép còn; ghi chú HR sửa.
+- [ ] **Validation/quy tắc:** tháng không tương lai; chặn check-in lần hai, checkout trước check-in; đổi cấu hình không tính lại phút cũ; đơn phép đã duyệt hiển thị đúng.
+- [ ] **Nghiệm thu/kiểm thử:** double click/concurrent check-in chỉ một dòng; đúng ngưỡng grace/qua ngưỡng; vào/ra trong và ngoài nghỉ trưa, không nghỉ trưa; ngoài work_days; thiếu checkout, checkout lại; tenant/eid giả bị bỏ qua.
+- [ ] **Phụ thuộc:** A login/Home/mail; B cấu hình/nhân viên; C sở hữu work_time.php. Không có NC riêng.
+
+### No11 — HR bảng công tháng · BB T2/T4; NC T5
+
+- [ ] **Mục tiêu/quyền:** T2 HR xem dữ liệu công mẫu thực từ DB; T4 lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
+- [ ] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
+- [ ] **Frontend:** tháng hiện tại mặc định, phòng/keyword mã-tên; cột ngày/thứ/ngày nghỉ, tooltip giờ; tổng Công/Muộn/Sớm/Phép/KL/Vắng, chú giải. Công đủ vào/ra, 0,5 nếu nửa ngày phép và làm nửa còn lại; phép có lương gồm loại1/2/4.
+- [ ] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
+- [ ] **Sửa công DB/backend:** cho INSERT hoặc UPDATE, reason bắt buộc ≤255; có out phải có in và out>in; ngày≤hôm nay; NV cùng tenant; tính lại theo cấu hình hiện tại, ghi edited_by/reason. Composite FK cùng công ty.
+- [ ] **Nghiệm thu/kiểm thử:** tháng tương lai bị chặn; NV nghỉ giữa tháng, ngày trước join/sau resign, nửa phép, thứ Bảy khác nhau giữa hai công ty; NV gọi sửa bị403; editor khác tenant bị chặn; tổng đối chiếu SQL.
+- [ ] **NC:** popup chi tiết/sửa; export toàn bộ kết quả lọc (không chỉ trang), `attendance_YYYY-mm.csv`, UTF-8 BOM/fputcsv, chống CSV injection. T5 tùy chọn sau BB.
+- [ ] **Phụ thuộc:** A auth, B cấu hình/phòng/NV; C work_time/table/pagination.
+
+### No16 — NV tạo đơn nghỉ · BB · T4
+
+- [ ] **Mục tiêu/quyền:** NV chính mình; nhập → xác nhận → hoàn tất, giữ giá trị khi sửa lại.
+- [ ] **DB/backend:** đọc companies.work_days, phép NV và đơn chờ/đã duyệt; server tính days, INSERT pending với eid/cid session; sau lưu gửi email thật cho HR (tên, loại, thời gian, ngày, lý do, link duyệt).
+- [ ] **Frontend:** loại nghỉ1–4, ngày bắt đầu/kết thúc, cả ngày/sáng/chiều, preview số ngày, lý do, phép còn; JS chỉ preview, không là nguồn tính chính.
+- [ ] **Validation:** từ ngày không trước hôm nay quá7 ngày; end≥start và cùng năm; half_day1/2 chỉ cùng một ngày; reason bắt buộc ≤500; phải có ngày làm (days>0); chỉ đếm work_days, nửa ngày0,5.
+- [ ] **Quy tắc:** không chồng pending/approved, hai nửa khác buổi cùng ngày được; annual remaining=entitlement−approved−pending trong năm, không trừ ốm/KL/việc riêng; không xin vượt. Kiểm tra lại khi lưu và bảo đảm hai request không cùng giữ vượt phép.
+- [ ] **Nghiệm thu/kiểm thử:** weekend khác nhau theo tenant, nửa ngày/nghỉ không lương, end sang năm, đơn trùng và hai buổi khác nhau, vượt phép kể cả pending, gửi song song, eid khác bị chặn.
+- [ ] **Phụ thuộc:** A auth/mail, B cấu hình/NV; C dùng chung công thức với No12/No15. Không có NC riêng.
+
+### No12 — HR duyệt/từ chối · BB · T4
+
+- [ ] **Mục tiêu/quyền:** HR chỉ đơn trong công ty; pending mặc định, created tăng dần, 10/20 dòng.
+- [ ] **DB/backend:** lọc status IN/type/phòng/keyword mã-tên/khoảng ngày giao nhau; kiểm tra tenant; approve/reject chỉ status1, UPDATE điều kiện trạng thái và kiểm tra affected rows; lưu approved_by/at, reject_reason khi từ chối; gửi email thật báo NV.
+- [ ] **Frontend:** bảng ngày gửi/NV/phòng/loại/thời gian/ngày/lý do/status/người duyệt; annual balance trước đơn này, thiếu tô cảnh báo; nút chỉ pending, xác nhận duyệt, nhập lý do từ chối.
+- [ ] **Validation/quy tắc:** filter from≤to; reject reason bắt buộc ≤255; duyệt annual phải kiểm tra lại balance không đếm trừ chính đơn thêm lần nữa; chống duyệt lặp/đồng thời và approve vượt phép.
+- [ ] **Nghiệm thu/kiểm thử:** đổi ID tenant khác như không tồn tại; NV gọi duyệt403; đã hủy/đã xử lý không duyệt lại; từ chối thiếu lý do; số ngày/phép đồng nhất No16/No15, mail đúng người nhận.
+- [ ] **Phụ thuộc:** A auth/mail, B phòng/NV/cấu hình. Không có NC riêng ở No12.
+
+### No15 — Đơn nghỉ của tôi · BB · T5
+
+- [ ] **Mục tiêu/quyền:** NV chỉ dữ liệu mình; năm từ năm join đến hiện tại; đơn có start_date trong năm, created giảm dần.
+- [ ] **DB/backend:** tính annual used (type1/status2), pending (type1/status1), remaining=leave_days_per_year−used−pending; hủy chỉ pending hoặc approved mà start_date>hôm nay, status4; điều kiện eid/cid và trạng thái trong UPDATE.
+- [ ] **Frontend:** thẻ quota/đã dùng/chờ/còn, bảng ngày gửi/loại/thời gian/ngày/lý do/trạng thái và lý do từ chối/người-ngày duyệt; chỉ hiện Hủy đủ điều kiện; link tạo đơn.
+- [ ] **Validation/quy tắc:** ID đúng người, năm hợp lệ; đã bắt đầu approved không hủy; hủy approved gửi email HR, trả lại phép; rejected/cancelled không trừ phép.
+- [ ] **Nghiệm thu/kiểm thử:** hủy người khác bị chặn; hủy đúng ngày bắt đầu không được với approved; hủy hai lần, approve/hủy đồng thời; số dư không âm/không hoàn hai lần.
+- [ ] **Phụ thuộc:** A auth/mail, C No12/No16/work_time; B ngày vào/phép NV. Không có NC riêng.
+
+## Quyền sở hữu và phối hợp
+
+| Thành phần | Owner |
+|---|---|
+| Foundation và cấu hình dự án | A |
+| `auth.php` | A |
+| `mail.php` | A |
+| `src/services/api.js` | A |
+| Router và auth store | A |
+| Header Vue, avatar, menu con | B |
+| `upload.php` | B |
+| `define.php` | B |
+| `work_time.php` | C |
+| Component bảng và phân trang | C |
+| Database schema và seed ban đầu | A, phối hợp B/C |
+
+Ownership áp dụng sau Foundation; A được khởi tạo component dùng chung ở Phase 0. Auth/mail/upload/define/work_time/auth store chưa được tạo placeholder vì chưa thuộc Phase 0. Muốn sửa file owner khác phải thống nhất trước, không tự ghi đè gây conflict.
+
+- A bàn giao login ba vai trò, session và authorization cho B/C ở T2; hàm mail dùng chung ở T4.
+- B cung cấp cấu hình công ty, phòng và nhân viên cho C. C dùng đúng work_days, break_start/end, grace và phép của B để tính công/nghỉ.
+- B gửi email mời No9/No10, A làm No13; cùng chốt `token`, URL link và hạn 72 giờ. Token HR kích hoạt riêng, hạn24 giờ.
+- C làm khối công nhanh Home NV, phối hợp tích hợp với A. Database/seed hai tenant giúp ba người phát triển độc lập.
+- Mỗi người làm DB → PHP → Vue trong phạm vi được giao; không chia người chỉ frontend/backend, không làm thay nghiệp vụ owner khác.
+- Giữ JSON contract starter `{success,code,message,data,errors}`, errors là object; tái dùng validation/pagination/exception; không tạo API contract riêng.
+- Không sửa tài liệu gốc. Không làm thừa yêu cầu; NC chỉ sau khi BB ổn định và đã ghép nhánh chung.
+- Nhánh tính năng riêng; review trước ghép main, không force push/đổi branch protection. Phase 0 ở `feat/project-foundation`.
+
+## Quy tắc bảo mật cho các phase tiếp theo
+
+- Auth và authorization kiểm tra phía backend đầu request; không tin role/company_id từ Vue. HR lấy cid từ session, NV lấy eid/cid từ session; mục tiêu record ID vẫn phải có điều kiện tenant/chính mình.
+- Đọc trạng thái DB mỗi request; HR khóa thì toàn công ty mất quyền; NV nghỉ việc không truy cập. Admin không xem dữ liệu nhân sự.
+- HR chỉ dữ liệu công ty mình, NV chỉ chính mình; ID khác công ty xử lý như không tồn tại. Ẩn menu không thay kiểm tra server.
+- Dùng PDO prepared statements, password_hash/password_verify; không commit secrets hay log password; không trả stack trace cho client.
+- Session strict/only cookie/HttpOnly/SameSite, Secure trên HTTPS, regenerate sau login/đổi password; triển khai CSRF khi có authentication và API ghi, không xem CORS là thay thế CSRF.
+- Validate extension, MIME, kích thước upload phía server; tên file mới, DB chỉ giữ tên file; không thực thi script trong thư mục upload. Document root chỉ `final-api/web`.
+- Composite FK là lớp bảo vệ dữ liệu bổ sung; không thay quyền server. Clear manager_id trước xóa NV hợp lệ; xóa company/users/departments đúng thứ tự trong transaction; không cascade mất lịch sử công/nghỉ.
+- Admin demo tạm dùng bcrypt vì starter không có thuật toán cũ; A phải thống nhất cơ chế authentication Admin trước khi làm No1. Không đoán hash cũ hay lưu plaintext.
+
+## Review chéo và nghiệm thu
+
+- **A review C**: công/tháng, phép/đơn, xử lý đồng thời, quyền NV/HR.
+- **B review A**: login/session, quyền ba vai trò, mail/token/reset/activation.
+- **C review B**: tenant trong tổ chức/NV, cấu hình công, validation/upload/xóa.
+- Bắt buộc thử HR công ty B đổi ID để xem/sửa công ty A; NV gọi thẳng API HR duyệt đơn/sửa công, hủy đơn người khác: đều phải bị chặn.
+- T5 demo công ty/HR → NV → email mời → đặt password → chấm công → xin nghỉ → duyệt. Thử token hết hạn, nghỉ trưa/nửa ngày/ngày không làm, trùng/vượt phép; đối chiếu SQL và giữ dữ liệu lịch sử.
+
+## Checklist checkpoint (ban đầu chưa hoàn thành)
+
+### T2 — cuối tuần 2, khoảng 20% khối lượng
+
+- [ ] **A:** chốt phân công; môi trường, PHP/Vue, SQL mẫu; No1 login/logout 3 vai trò, quyền server và khung Home bằng demo DB; bàn giao auth cho B/C. Chưa yêu cầu đăng ký/email/quên password/hồ sơ.
+- [ ] **B:** No7 danh sách + thêm phòng (BB, route riêng được); No8 danh sách NV cơ bản; truy cập qua session/tenant đúng, dữ liệu lấy từ DB.
+- [ ] **C:** No11 xem dữ liệu công mẫu qua Vue/PHP/DB, kiểm tra quyền HR/tenant. Chưa yêu cầu lưới/sửa công hoàn chỉnh.
+- [ ] **Hồ sơ chung:** mã nguồn, SQL mẫu, bảng phân công, demo đúng chức năng T2.
+
+### T4 — cuối tuần 4, thêm khoảng 55%, hạn cộng dồn
+
+- [ ] **A:** hoàn thiện No1 quên mật khẩu + phối hợp Home NV; No2 quản lý tài khoản/reset; No3/No4 đăng ký/kích hoạt; No13 đặt password; mail thật dùng chung, session/CSRF/quyền đã tích hợp.
+- [ ] **B:** No6 cấu hình; No7 sửa và đầy đủ BB (popup vẫn NC); No8 đầy đủ bộ lọc/thao tác; No9/No10 đăng ký/sửa NV và mail mời/gửi lại; phối hợp token72h.
+- [ ] **C:** No11 lưới tháng/tổng/sửa công BB; No14 công/lịch sử và Home nhanh; No16 tạo đơn/tính phép; No12 duyệt/từ chối/mail, chống trùng/vượt phép và sai tenant.
+- [ ] **Hồ sơ chung:** PHP + Vue đã ghép, SQL cập nhật, checklist theo A/B/C, danh sách lỗi còn lại.
+
+### T5 — cuối tuần 5, khoảng 25% còn lại
+
+- [ ] **A BB:** No5 hồ sơ HR/đổi password; sửa lỗi, tích hợp, kiểm thử; review C.
+- [ ] **A NC tùy chọn:** batch xóa tài khoản chưa kích hoạt, chỉ sau BB ổn định.
+- [ ] **B BB:** No17 hồ sơ NV/đổi password; sửa lỗi/tích hợp/kiểm thử; review A.
+- [ ] **B NC tùy chọn:** popup thêm/sửa No7.
+- [ ] **C BB:** No15 đơn cá nhân/hủy/phép còn; sửa lỗi/tích hợp/kiểm thử; review B.
+- [ ] **C NC tùy chọn:** popup sửa công No11 và export CSV.
+- [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.
+
+Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Checklist trên theo dõi nghiệp vụ tương lai, không dùng kết quả Phase 0 để đánh dấu đã xong T2.

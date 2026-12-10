@@ -1,0 +1,56 @@
+:root {
+  --primary: #2458d6;
+  --primary-hover: #1b46b5;
+  --primary-soft: #edf3ff;
+  --ink: #17243a;
+  --muted: #52637a;
+  --subtle: #69798d;
+  --bg: #f5f7fa;
+  --surface: #fff;
+  --line: #dfe5ee;
+  --sidebar: #14243d;
+  --sidebar-text: #c4d0e2;
+  --success: #146c48;
+  --success-bg: #e7f6ee;
+  --warning: #8a5409;
+  --warning-bg: #fff3db;
+  --danger: #b42332;
+  --danger-bg: #fcebec;
+  --neutral-bg: #eef1f5;
+  --radius: 10px;
+  --radius-sm: 7px;
+  --shadow: 0 1px 3px #17243a09;
+  --focus: 0 0 0 3px #2458d633;
+  --font: Inter, 'Segoe UI', Arial, sans-serif;
+  --sidebar-w: 228px;
+  --header-h: 64px;
+  --control: 40px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Additional semantic values from the prototype; all UI colours live here. */
+  --sidebar-active: #315caa;
+  --sidebar-active-edge: #8db2ff;
+  --sidebar-subtle: #a8b9d0;
+  --brand: #386bea;
+  --control-line: #cbd5e2;
+  --table-head: #f7f9fc;
+  --table-line: #e7ecf2;
+  --table-hover: #fafbfe;
+  --backdrop: #14243d66;
+  --dialog-shadow: 0 24px 70px #14243d35;
+  --radius-dialog: 12px;
+  --content-max: 1550px;
+  --font-h1: 28px;
+  --font-h2: 17px;
+  --font-h3: 15px;
+  --font-body: 14px;
+  --font-table: 13px;
+  --font-helper: 12px;
+  --font-caption: 11px;
+}
