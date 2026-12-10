@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write src *.js *.json index.html",
     "format:check": "prettier --check src *.js *.json index.html",
-    "test": "node --test src/services/*.test.js src/stores/*.test.js"
+    "test": "node --test src/services/*.test.js src/stores/*.test.js src/router/*.test.js"
   },
   "dependencies": {
     "pinia": "^3.0.4",

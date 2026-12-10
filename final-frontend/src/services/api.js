@@ -7,8 +7,14 @@ export class ApiError extends Error {
   }
 }
 
-/** Hooks are reserved for the session/CSRF owner in the authentication phase. */
-export function createApi(baseUrl, { getCsrfToken, onUnauthorized } = {}) {
+export function isSessionError(error) {
+  return (
+    error.status === 401 ||
+    (error.status === 403 && ['unauthenticated', 'invalid_session'].includes(error.errors?.auth))
+  )
+}
+
+export function createApi(baseUrl, { getCsrfToken, getAuthVersion, onUnauthorized } = {}) {
   async function request(route, { method = 'GET', body, params = {}, headers, signal } = {}) {
     method = method.toUpperCase()
     const requestHeaders = new Headers(headers)
@@ -16,6 +22,7 @@ export function createApi(baseUrl, { getCsrfToken, onUnauthorized } = {}) {
     const isFormData = body instanceof FormData
     if (body !== undefined && !isFormData) requestHeaders.set('Content-Type', 'application/json')
     const token = !['GET', 'HEAD', 'OPTIONS'].includes(method) ? getCsrfToken?.() : null
+    const context = { route, method, authVersion: getAuthVersion?.() }
     if (token) requestHeaders.set('X-CSRF-Token', token)
     const query = new URLSearchParams({ ...params, route })
     let response
@@ -36,7 +43,7 @@ export function createApi(baseUrl, { getCsrfToken, onUnauthorized } = {}) {
         { cause },
       )
     }
-    if (response.status === 401) onUnauthorized?.()
+    if (response.status === 401) onUnauthorized?.({ status: 401, errors: {} }, context)
     if (response.status === 204 && response.ok) return null
     let payload
     try {
@@ -59,6 +66,7 @@ export function createApi(baseUrl, { getCsrfToken, onUnauthorized } = {}) {
     if (!response.ok || !payload.success) {
       const error = new ApiError(payload.message, response.status, payload.errors)
       error.data = payload.data
+      if (response.status !== 401 && isSessionError(error)) onUnauthorized?.(error, context)
       throw error
     }
     return payload
@@ -72,4 +80,12 @@ export function createApi(baseUrl, { getCsrfToken, onUnauthorized } = {}) {
   }
 }
 
-export const api = createApi(import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000')
+let authHooks = {}
+export function configureApiAuth(hooks) {
+  authHooks = hooks
+}
+export const api = createApi(import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000', {
+  getCsrfToken: () => authHooks.getCsrfToken?.(),
+  getAuthVersion: () => authHooks.getAuthVersion?.(),
+  onUnauthorized: (error, context) => authHooks.onUnauthorized?.(error, context),
+})

@@ -23,7 +23,15 @@ test('unified login with real MySQL and private PHP sessions', async (t) => {
   const base = `http://127.0.0.1:${port}`
   const server = spawn(php, ['-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${port}`, '-t', 'final-api/web'], { env, stdio: 'ignore' })
   const url = `${base}/index.php?route=login`
-  const login = (input, cookie) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(input) })
+  const login = async (input, cookie, csrf) => {
+    if (!cookie) {
+      const bootstrap = await fetch(`${base}/index.php?route=session`)
+      assert.equal(bootstrap.status, 200)
+      cookie = bootstrap.headers.get('set-cookie').split(';')[0]
+      csrf = (await bootstrap.json()).data.csrf_token
+    }
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf }, body: JSON.stringify(input) })
+  }
   const credentials = (username = 'admin', company_code = '', password = 'Demo@123') => ({ username, company_code, password })
   try {
     let ready = false
@@ -44,8 +52,9 @@ test('unified login with real MySQL and private PHP sessions', async (t) => {
     ]) {
       await t.test(`success: ${role} ${company || username}`, async () => {
         fixture('reset')
-        const old = fixture('seed-session', directory).id
-        const response = await login({ ...credentials(username, company), role: 'admin', company_id: 999, employee_id: 999 }, `hrm_session=${old}`)
+        const previous = fixture('seed-session', directory)
+        const old = previous.id
+        const response = await login({ ...credentials(username, company), role: 'admin', company_id: 999, employee_id: 999 }, `hrm_session=${old}`, previous.csrf_token)
         assert.equal(response.status, 200)
         const cookie = response.headers.get('set-cookie')
         assert.match(cookie, /HttpOnly/i); assert.match(cookie, /SameSite=Lax/i)
@@ -58,12 +67,16 @@ test('unified login with real MySQL and private PHP sessions', async (t) => {
         assert.equal(payload.data.identity.role, role); assert.equal(payload.data.identity.id, id)
         if (role !== 'admin') assert.equal(payload.data.company.code, company || (id === 1 ? 'technova' : 'codewave'))
         const session = fixture('inspect-session', directory, current)
-        assert.deepEqual(Object.keys(session), [key], 'only one authenticated role remains')
+        assert.deepEqual(Object.keys(session).filter(key => key !== 'csrf_token'), [key], 'only one authenticated role remains')
+        assert.equal(session.csrf_token, payload.data.csrf_token)
+        assert.notEqual(session.csrf_token, previous.csrf_token, 'CSRF rotates with the session ID')
         assert.deepEqual(session[key], payload.data.identity)
         const keys = { admin: ['id','login_id','role','logged_in_at'], hr: ['id','company_id','email','name','avatar','role','logged_in_at'], employee: ['id','company_id','code','name','role','logged_in_at'] }
         assert.deepEqual(Object.keys(session[key]).sort(), keys[role].sort())
         assert.equal(fixture('last-login', role, String(id)).last_login, payload.data.identity.logged_in_at)
-        assert.doesNotMatch(JSON.stringify(payload), /password|hash|token|session_id|Demo@123|\$2y\$/i)
+        const { csrf_token, ...safeData } = payload.data
+        assert.match(csrf_token, /^[a-f0-9]{64}$/)
+        assert.doesNotMatch(JSON.stringify({ ...payload, data: safeData }), /password|hash|token|session_id|Demo@123|\$2y\$/i)
         assert.equal(JSON.stringify(payload).includes(current), false, 'session ID is never in JSON')
       })
     }

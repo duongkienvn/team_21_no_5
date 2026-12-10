@@ -47,9 +47,10 @@ if (in_array($mode, ['seed-session', 'inspect-session'], true)) {
     session_name('hrm_session');
     if ($mode === 'seed-session') {
         session_start();
-        $_SESSION = ['admin' => ['id' => 999], 'user' => ['id' => 999], 'employee' => ['id' => 999]];
+        $csrf = bin2hex(random_bytes(32));
+        $_SESSION = ['admin' => ['id' => 999], 'user' => ['id' => 999], 'employee' => ['id' => 999], 'csrf_token' => $csrf];
         $id = session_id(); session_write_close();
-        echo json_encode(['id' => $id]); exit;
+        echo json_encode(['id' => $id, 'csrf_token' => $csrf]); exit;
     }
     $id = $argv[3] ?? '';
     if (!preg_match('/^[a-zA-Z0-9,-]+$/D', $id)) { throw new RuntimeException('Invalid test session id.'); }
