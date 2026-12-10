@@ -10,7 +10,7 @@
 - Tham chiếu UI Phase 0.1: [Quiet Workspace, audit component và contracts layout](ui/ui-guidelines.md), [screen specs + 6 ảnh mẫu](ui/screen-specs.md), [design tokens](ui/design-tokens.json). Giữ nguyên ownership A/B/C, BB/NC và checklist nghiệp vụ dưới đây; dùng Foundation để thử component, chưa triển khai sáu màn mẫu.
 - Bảng phân công cập nhật xác định popup No7, popup sửa công No11 và export CSV là NC, dù đặc tả màn hình mô tả popup. BB được dùng route Vue riêng có đủ chức năng.
 - T2/T4 là hạn cộng dồn, không yêu cầu hoàn thành toàn chức năng ở T2. Mọi mục đến hạn phải chạy Vue → PHP → DB và kiểm tra quyền server.
-- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Issue #2/#3 có login, session/logout/quyền/CSRF và tenant helpers; No1/T2 tổng thể vẫn **chưa hoàn thành** vì Home/navigation ở Issue #4. Chưa có CRUD.
+- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Issue #2/#3 có login, session/logout/quyền/CSRF và tenant helpers; Issue #4 hoàn thành Home/navigation của A ở No1/T2. T2 của toàn nhóm vẫn chờ No7/No8 của B và No11 của C; chưa có CRUD.
 
 ## Tổng quan phạm vi
 
@@ -56,16 +56,19 @@
 
 ### No1 — Login + Home · BB · T2/T4
 
-- [x] **Issue #2 — login riêng:** một form Quiet Workspace, PHP/PDO/MySQL thật, đúng thứ tự employee hoặc HR → Admin, kiểm tra trạng thái, bcrypt, tái sinh session ID, một role context và cập nhật `last_login`. Contract/API/session, cách chạy test và ảnh review tại [README](../README.md#auth-contract-dùng-chung--issue-23). Không đánh dấu toàn bộ No1/T2 hoàn tất.
+- [x] **Issue #2 — login riêng:** một form Quiet Workspace, PHP/PDO/MySQL thật, đúng thứ tự employee hoặc HR → Admin, kiểm tra trạng thái, bcrypt, tái sinh session ID, một role context và cập nhật `last_login`. Contract/API/session, cách chạy test và ảnh review tại [README](../README.md#auth-contract-dùng-chung--issue-23).
 - [x] **Issue #3 — session/authorization:** auth.php revalidation mỗi request, role/tenant helpers, bootstrap/login/logout với CSRF, Pinia restore/invalidation và router guard. B/C dùng [contract và ví dụ PHP/Vue](../README.md#auth-contract-dùng-chung--issue-23); tests dùng DB riêng và CLI fixture, không thêm business endpoint. Issue #4 tích hợp Home/header/navigation thật; các business API B/C phải gọi helpers và thêm tests chéo tenant khi triển khai.
-- [ ] **Mục tiêu/quyền:** một form đăng nhập, ba Home theo Admin/HR/NV và logout. Mã công ty có nhập thì chỉ thử employee; bỏ trống thử users trước, rồi admins. Admin chỉ quản lý tài khoản công ty.
-- [ ] **DB:** đọc companies, users, admins, employees; cập nhật `last_login`; kiểm tra HR hoạt động và NV đang làm, đã đặt mật khẩu. `admins.last_login` nullable là bổ sung kỹ thuật Phase 0.
+- [x] **Issue #4 — Home/navigation T2:** một shared AppLayout, session thật, menu đúng ba role, HR theo `03-home.png` không KPI; dropdown/keyboard/drawer, refresh/deep link, logout/thu hồi phiên và 5 tài khoản demo đã kiểm thử. Foundation dev-only `/foundation` có auth guard. [Routes/menu và integration points cho B/C](../README.md#home-và-bàn-giao-routes--issue-4); sáu ảnh Home desktop/mobile trong `docs/ui/review/`. Mục chưa triển khai hiện chưa khả dụng, không dead link/API giả.
+- [x] **Mục tiêu/quyền T2:** một form đăng nhập, ba Home theo Admin/HR/NV và logout. Mã công ty có nhập thì chỉ thử employee; bỏ trống thử users trước, rồi admins. Admin chỉ có menu tài khoản công ty (CRUD No2 ở T4).
+- [x] **DB:** đọc companies, users, admins, employees; cập nhật `last_login`; kiểm tra HR hoạt động và NV đang làm, đã đặt mật khẩu. `admins.last_login` nullable là bổ sung kỹ thuật Phase 0.
 - [x] **Backend:** session riêng `admin`, `user`, `employee`; tái sinh session ID sau login; auth.php đọc lại trạng thái mỗi request, hủy session khi bị khóa; lấy tenant/employee từ session; logout xóa đúng session. Session cookie và CSRF dùng chung đã triển khai; business API B/C áp dụng helpers khi tích hợp.
-- [ ] **Frontend:** form giữ dữ liệu/lỗi từng trường; menu/Home đúng vai trò; phối hợp header của B và khối chấm công nhanh của C. T2 chỉ khung Home, T4 gắn chấm công và thông tin phép theo API C.
-- [ ] **Validation/quy tắc:** login ID bắt buộc, ≥4 ký tự; password bắt buộc, ≥6; company code ≤20. NV sai công ty/email/password/trạng thái dùng cùng lỗi chung. Không cho chuyển sang thử HR khi đã nhập mã công ty.
+- [x] **Frontend T2:** form giữ dữ liệu/lỗi từng trường; menu/Home đúng vai trò; nâng cấp wiring header dùng chung của B ở mức cần thiết, giữ BaseAvatar. T2 chỉ khung Home, không triển khai nghiệp vụ C.
+- [ ] **Frontend T4:** phối hợp C gắn chấm công nhanh và thông tin phép từ API vào hai vùng Home NV đã chuẩn bị.
+- [x] **Validation/quy tắc:** login ID bắt buộc, ≥4 ký tự; password bắt buộc, ≥6; company code ≤20. NV sai công ty/email/password/trạng thái dùng cùng lỗi chung. Không cho chuyển sang thử HR khi đã nhập mã công ty.
 - [ ] **T4 quên mật khẩu HR:** validate email; chỉ đặt `reset_requested=1`, cập nhật thời điểm nếu users.status=1; không tự gửi email; cùng thông báo dù email không tồn tại; quá 5 lần/10 phút/cùng phiên thì chặn. NV liên hệ HR.
-- [ ] **Nghiệm thu/kiểm thử:** T2 login/logout ba tài khoản mẫu, trực tiếp gọi API sai vai trò bị 403; khóa HR làm cả công ty mất quyền ở request kế tiếp; NV nghỉ việc bị chặn; tenant/email giống nhau vẫn đăng nhập đúng. T4 kiểm thử giới hạn gửi yêu cầu, email không tồn tại và cờ không bị nhân đôi.
-- [ ] **Phụ thuộc:** B cung cấp dữ liệu tổ chức/header; C cung cấp khối Home nghiệp vụ. A phải giao login, session và authorization cho B/C ngay T2. Không có NC ở No1.
+- [x] **Nghiệm thu/kiểm thử T2:** login/logout năm tài khoản mẫu qua Vue/PHP/MySQL, API sai vai trò403, khóa HR làm cả công ty mất quyền ở request kế tiếp, NV nghỉ việc bị chặn, tenant/email giống nhau đúng công ty. Home kiểm tra desktop1440/laptop1024/mobile390/320, dropdown/drawer/focus, offline giữ phiên và retry, refresh/session revoke; backend/frontend regression pass.
+- [ ] **Nghiệm thu/kiểm thử T4:** giới hạn gửi yêu cầu, email không tồn tại và cờ không bị nhân đôi.
+- [x] **Bàn giao T2:** auth/session/authorization và cách đăng ký routes/menu cho B/C có trong README. Dữ liệu tổ chức/header giữ ownership B; khối Home nghiệp vụ C còn chờ T4. Không có NC ở No1.
 
 ### No2 — Admin quản lý tài khoản công ty · BB · T4
 
@@ -249,7 +252,7 @@
 | Component bảng và phân trang | C |
 | Database schema và seed ban đầu | A, phối hợp B/C |
 
-Ownership áp dụng sau Foundation; A được khởi tạo component dùng chung ở Phase 0. Issue #2/#3 có auth store, guard và auth.php; mail/upload/define/work_time chưa được tạo placeholder. Muốn sửa file owner khác phải thống nhất trước, không tự ghi đè gây conflict.
+Ownership áp dụng sau Foundation; A được khởi tạo component dùng chung ở Phase 0. Issue #2/#3 có auth store, guard và auth.php; mail/upload/define/work_time chưa được tạo placeholder. Issue #4 được phép nâng cấp header/sidebar/layout ở mức cần thiết cho No1, không triển khai hồ sơ/upload avatar của B; ownership bảng trên giữ nguyên. Muốn sửa file owner khác phải thống nhất trước, không tự ghi đè gây conflict.
 
 - A bàn giao login ba vai trò, session và authorization cho B/C ở T2; hàm mail dùng chung ở T4.
 - B cung cấp cấu hình công ty, phòng và nhân viên cho C. C dùng đúng work_days, break_start/end, grace và phép của B để tính công/nghỉ.
@@ -283,7 +286,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 
 ### T2 — cuối tuần 2, khoảng 20% khối lượng
 
-- [ ] **A:** chốt phân công; môi trường, PHP/Vue, SQL mẫu; No1 login/logout 3 vai trò, quyền server và khung Home bằng demo DB; bàn giao auth cho B/C. Chưa yêu cầu đăng ký/email/quên password/hồ sơ.
+- [x] **A:** chốt phân công; môi trường, PHP/Vue, SQL mẫu; No1 login/logout 3 vai trò, quyền server và khung Home bằng demo DB; bàn giao auth/routes cho B/C qua README, đã kiểm thử Issue #2/#3/#4. Chưa yêu cầu đăng ký/email/quên password/hồ sơ.
 - [ ] **B:** No7 danh sách + thêm phòng (BB, route riêng được); No8 danh sách NV cơ bản; truy cập qua session/tenant đúng, dữ liệu lấy từ DB.
 - [ ] **C:** No11 xem dữ liệu công mẫu qua Vue/PHP/DB, kiểm tra quyền HR/tenant. Chưa yêu cầu lưới/sửa công hoàn chỉnh.
 - [ ] **Hồ sơ chung:** mã nguồn, SQL mẫu, bảng phân công, demo đúng chức năng T2.
@@ -305,4 +308,4 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - [ ] **C NC tùy chọn:** popup sửa công No11 và export CSV.
 - [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.
 
-Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Checklist trên theo dõi nghiệp vụ tương lai, không dùng kết quả Phase 0 để đánh dấu đã xong T2.
+Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Phần A/T2 được đánh dấu theo kiểm thử Issue #2/#3/#4; T2 toàn nhóm vẫn chưa hoàn tất khi B/C còn thiếu. Không dùng riêng kết quả Phase 0 để đánh dấu xong nghiệp vụ.

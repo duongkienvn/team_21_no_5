@@ -1,0 +1,190 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import {
+  homeForRole,
+  workspaceNavigation,
+  workspaceSession,
+  workspaceFeatures,
+} from '../navigation/workspace.js'
+import { createAppRoutes } from './routes.js'
+import { createAuthGuard } from './auth-guard.js'
+
+const statusStub = { render: () => null }
+const stubViews = (routes) =>
+  routes.map((route) => ({
+    ...route,
+    ...(route.component ? { component: {} } : {}),
+    ...(route.children ? { children: stubViews(route.children) } : {}),
+  }))
+const routerFor = (role, features) => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: stubViews(
+      createAppRoutes({ features, includeFoundation: true, statusView: statusStub }),
+    ),
+  })
+  const auth = { role, authenticated: !!role, async initialize() {} }
+  router.beforeEach(createAuthGuard(auth))
+  return router
+}
+
+test('entry/login select the real role Home, including refresh/deep links', async () => {
+  for (const role of [null, 'admin', 'hr', 'employee']) {
+    const router = routerFor(role)
+    await router.push('/')
+    assert.equal(router.currentRoute.value.name, role ? `${role}-home` : 'login')
+    await router.push('/login')
+    assert.equal(router.currentRoute.value.name, role ? `${role}-home` : 'login')
+    if (role) {
+      const fresh = routerFor(role)
+      await fresh.push(`/${role}/home`)
+      assert.equal(fresh.currentRoute.value.name, `${role}-home`)
+      assert.deepEqual(homeForRole(role), { name: `${role}-home` })
+    }
+  }
+})
+test('wrong role URLs stay blocked without redirect loops; Foundation is protected', async () => {
+  for (const role of ['admin', 'hr', 'employee'])
+    for (const target of ['admin', 'hr', 'employee']) {
+      const router = routerFor(role)
+      await router.push(`/${target}/home`)
+      assert.equal(router.currentRoute.value.name, role === target ? `${role}-home` : 'login')
+      if (role !== target) assert.equal(router.currentRoute.value.query.reason, 'forbidden')
+    }
+  const anonymous = routerFor(null)
+  await anonymous.push('/foundation')
+  assert.equal(anonymous.currentRoute.value.name, 'login')
+  assert.equal(
+    createAppRoutes({ includeFoundation: false, statusView: statusStub }).some(
+      (r) => r.name === 'foundation',
+    ),
+    false,
+  )
+  assert.equal(
+    createAppRoutes({ statusView: statusStub }).some((r) => r.name === 'login-result'),
+    false,
+    'temporary receipt is removed',
+  )
+})
+test('network failures reach the already-loaded retry view and preserve known identity', async () => {
+  assert.throws(() => createAppRoutes(), /eagerly loaded/)
+  const statusView = { render: () => null }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: createAppRoutes({ statusView }),
+  })
+  const auth = {
+    authenticated: true,
+    role: 'hr',
+    async initialize() {
+      throw new Error('offline')
+    },
+  }
+  router.beforeEach(createAuthGuard(auth))
+  await router.push('/hr/home')
+  assert.equal(router.currentRoute.value.name, 'auth-unavailable')
+  assert.equal(router.currentRoute.value.matched.at(-1).components.default, statusView)
+  assert.equal(auth.authenticated, true)
+  assert.equal(auth.role, 'hr')
+})
+
+test('navigation is role-specific and unavailable features never create dead links', () => {
+  const expected = {
+    admin: ['accounts'],
+    hr: ['company', 'departments', 'employees', 'attendance', 'leave', 'profile'],
+    employee: ['attendance', 'leave', 'leave-create', 'profile'],
+  }
+  for (const role of Object.keys(expected)) {
+    const router = routerFor(role)
+    assert.deepEqual(
+      workspaceFeatures(role).map((f) => f.id),
+      expected[role],
+    )
+    const navigation = workspaceNavigation(role, router)
+    assert.equal(navigation[0].id, 'home')
+    assert.deepEqual(navigation[0].to, homeForRole(role))
+    assert.equal(navigation.length, expected[role].length + 1)
+    for (const item of navigation.slice(1)) {
+      assert.equal(item.unavailable, true)
+      assert.equal(item.to, undefined)
+      assert.equal(item.href, undefined)
+    }
+  }
+})
+test('registering B/C components enables their navigation and keeps role/active metadata', async () => {
+  const features = {
+    hr: [
+      { path: 'departments', name: 'hr-departments', component: {} },
+      { path: 'departments/new', name: 'hr-departments-create', component: {} },
+      {
+        path: 'employees',
+        name: 'hr-employees',
+        component: {},
+        meta: { requiresAuth: false, roles: ['admin'] },
+      },
+      { path: 'attendance', name: 'hr-attendance', component: {} },
+    ],
+  }
+  const router = routerFor('hr', features)
+  for (const name of ['hr-departments', 'hr-departments-create', 'hr-employees', 'hr-attendance']) {
+    await router.push({ name })
+    assert.deepEqual(router.currentRoute.value.meta.roles, ['hr'])
+    assert.equal(router.currentRoute.value.meta.requiresAuth, true)
+  }
+  await router.push({ name: 'hr-departments-create' })
+  assert.equal(router.currentRoute.value.meta.navId, 'departments')
+  const departments = workspaceNavigation('hr', router).find((i) => i.id === 'departments')
+  assert.deepEqual(departments.to, { name: 'hr-departments' })
+  assert.equal(departments.unavailable, false)
+  const employee = routerFor('employee', features)
+  await employee.push('/hr/departments')
+  assert.equal(employee.currentRoute.value.name, 'login')
+  assert.throws(
+    () =>
+      createAppRoutes({
+        statusView: statusStub,
+        features: { hr: [{ path: 'blank', name: 'hr-blank' }] },
+      }),
+    /component/i,
+  )
+})
+test('header metadata uses account data, minute precision, safe avatar paths and tenant identity', () => {
+  const base = 'http://127.0.0.1:8000'
+  const admin = workspaceSession(
+    {
+      identity: { role: 'admin', login_id: 'actual-admin', logged_in_at: '2026-12-10 10:20:30' },
+      avatar: 'ignored.png',
+    },
+    base,
+  )
+  assert.equal(admin.name, 'actual-admin')
+  assert.equal(admin.avatar, '')
+  assert.equal(admin.lastLogin, '2026-12-10 10:20')
+  for (const [role, companyName, id] of [
+    ['hr', 'Company A', 1],
+    ['hr', 'Company B', 2],
+    ['employee', 'Company A', 1],
+    ['employee', 'Company B', 21],
+  ]) {
+    const auth = {
+      identity: {
+        id,
+        role,
+        name: 'Actual account',
+        code: 'NV0001',
+        logged_in_at: '2026-12-10 11:22:33',
+      },
+      company: { name: companyName },
+      avatar: 'avatar name.png',
+    }
+    const result = workspaceSession(auth, base)
+    assert.equal(result.name, 'Actual account')
+    assert.equal(result.companyName, companyName)
+    assert.equal(result.avatar, `${base}/avatar/avatar%20name.png`)
+    if (role === 'employee') assert.equal(result.employeeCode, 'NV0001')
+    for (const avatar of ['../secret.png', 'https://example.test/image.png', 'bad\\path.png'])
+      assert.equal(workspaceSession({ ...auth, avatar }, base).avatar, '')
+  }
+  assert.equal(workspaceSession({ identity: null }, base), null)
+})

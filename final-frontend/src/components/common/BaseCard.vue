@@ -1,6 +1,6 @@
 <script setup>
 defineProps({
-  title: { type: String, required: true },
+  title: { type: String, default: '' },
   description: { type: String, default: '' },
   flush: Boolean,
 })
@@ -8,7 +8,7 @@ defineProps({
 
 <template>
   <section class="card" :class="{ 'card--flush': flush }">
-    <div class="card-heading">
+    <div v-if="title || description || $slots.actions" class="card-heading">
       <div>
         <h2>{{ title }}</h2>
         <p v-if="description">{{ description }}</p>

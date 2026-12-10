@@ -4,6 +4,7 @@
 @import './layouts.css';
 @import './foundation.css';
 @import './login.css';
+@import './home.css';
 
 @theme inline {
   --color-primary: var(--primary);
