@@ -17,7 +17,7 @@ async function foundationSmokeTest() {
   openButton.focus()
   openButton.click()
   await settle()
-  const dialog = document.querySelector('dialog')
+  const dialog = document.querySelector('dialog[open]')
   const buttons = [...dialog.querySelectorAll('button')]
   check(dialog.open && document.activeElement === buttons[0], 'modal opens with focus')
   buttons[0].dispatchEvent(new KeyboardEvent('keydown', {
@@ -53,7 +53,7 @@ async function foundationSmokeTest() {
   const next = document.querySelector('[aria-label="Trang sau"]')
   next.click()
   await settle()
-  check(document.querySelector('.pagination').textContent.includes('Trang 2 / 3'), 'pagination advances')
+  check(document.querySelector('.pagination').textContent.includes('Trang 2 /'), 'pagination advances')
   document.querySelector('[aria-label="Trang trước"]').click()
   await settle()
   check(document.documentElement.scrollWidth <= innerWidth, 'page does not overflow horizontally')

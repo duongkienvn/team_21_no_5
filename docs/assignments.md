@@ -7,6 +7,7 @@
 - A: **Kiên**; B: **Nguyễn Trung Hiếu**; C: **Vũ Viết Tấn**.
 - Backend: PHP thuần, MySQL/InnoDB, PDO, Model–Controller theo starter; PHP Session ở phase authentication. Frontend: Vue 3, JavaScript, Vite, Vue Router, Pinia, Tailwind CSS, Fetch API.
 - Nguồn chính thức: [phân công và checkpoint](specifications/assigne_list.md), [đặc tả No5](specifications/No5_quan_ly_nhan_su_hrm.md). [HTML](specifications/No5_quan_ly_nhan_su_hrm.html) chỉ tham khảo giao diện, không sao chép nguyên mẫu.
+- Tham chiếu UI Phase 0.1: [Quiet Workspace, audit component và contracts layout](ui/ui-guidelines.md), [screen specs + 6 ảnh mẫu](ui/screen-specs.md), [design tokens](ui/design-tokens.json). Giữ nguyên ownership A/B/C, BB/NC và checklist nghiệp vụ dưới đây; dùng Foundation để thử component, chưa triển khai sáu màn mẫu.
 - Bảng phân công cập nhật xác định popup No7, popup sửa công No11 và export CSV là NC, dù đặc tả màn hình mô tả popup. BB được dùng route Vue riêng có đủ chức năng.
 - T2/T4 là hạn cộng dồn, không yêu cầu hoàn thành toàn chức năng ở T2. Mọi mục đến hạn phải chạy Vue → PHP → DB và kiểm tra quyền server.
 - Phase 0 chỉ khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Các checklist nghiệp vụ dưới đây **chưa hoàn thành**, kể cả mục T2; chưa có login hoặc CRUD.
