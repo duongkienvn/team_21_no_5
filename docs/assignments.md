@@ -10,7 +10,7 @@
 - Tham chiếu UI Phase 0.1: [Quiet Workspace, audit component và contracts layout](ui/ui-guidelines.md), [screen specs + 6 ảnh mẫu](ui/screen-specs.md), [design tokens](ui/design-tokens.json). Giữ nguyên ownership A/B/C, BB/NC và checklist nghiệp vụ dưới đây; dùng Foundation để thử component, chưa triển khai sáu màn mẫu.
 - Bảng phân công cập nhật xác định popup No7, popup sửa công No11 và export CSV là NC, dù đặc tả màn hình mô tả popup. BB được dùng route Vue riêng có đủ chức năng.
 - T2/T4 là hạn cộng dồn, không yêu cầu hoàn thành toàn chức năng ở T2. Mọi mục đến hạn phải chạy Vue → PHP → DB và kiểm tra quyền server.
-- Phase 0 chỉ khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Các checklist nghiệp vụ dưới đây **chưa hoàn thành**, kể cả mục T2; chưa có login hoặc CRUD.
+- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Issue #2 bổ sung login; No1/T2 tổng thể vẫn **chưa hoàn thành** vì session dùng chung/logout/quyền/Home còn ở Issue #3/#4. Chưa có CRUD.
 
 ## Tổng quan phạm vi
 
@@ -56,6 +56,7 @@
 
 ### No1 — Login + Home · BB · T2/T4
 
+- [x] **Issue #2 — login riêng:** một form Quiet Workspace, PHP/PDO/MySQL thật, đúng thứ tự employee hoặc HR → Admin, kiểm tra trạng thái, bcrypt, tái sinh session ID, một role context và cập nhật `last_login`. Contract/API/session, cách chạy test và ảnh review tại [README](../README.md#đăng-nhập-và-contract-bàn-giao-issue-3). Issue #3 tiếp nhận session/logout/authorization/CSRF/tenant helpers; Issue #4 làm Home/navigation. Không đánh dấu toàn bộ No1/T2 hoàn tất.
 - [ ] **Mục tiêu/quyền:** một form đăng nhập, ba Home theo Admin/HR/NV và logout. Mã công ty có nhập thì chỉ thử employee; bỏ trống thử users trước, rồi admins. Admin chỉ quản lý tài khoản công ty.
 - [ ] **DB:** đọc companies, users, admins, employees; cập nhật `last_login`; kiểm tra HR hoạt động và NV đang làm, đã đặt mật khẩu. `admins.last_login` nullable là bổ sung kỹ thuật Phase 0.
 - [ ] **Backend:** session riêng `admin`, `user`, `employee`; tái sinh session ID sau login; auth.php đọc lại trạng thái mỗi request, hủy session khi bị khóa; lấy tenant/employee từ session; logout xóa đúng session. Chuẩn bị session cookie và CSRF cho các thao tác ghi.
@@ -247,7 +248,7 @@
 | Component bảng và phân trang | C |
 | Database schema và seed ban đầu | A, phối hợp B/C |
 
-Ownership áp dụng sau Foundation; A được khởi tạo component dùng chung ở Phase 0. Auth/mail/upload/define/work_time/auth store chưa được tạo placeholder vì chưa thuộc Phase 0. Muốn sửa file owner khác phải thống nhất trước, không tự ghi đè gây conflict.
+Ownership áp dụng sau Foundation; A được khởi tạo component dùng chung ở Phase 0. Issue #2 đã tạo auth store cho login; auth.php/mail/upload/define/work_time chưa được tạo placeholder. Muốn sửa file owner khác phải thống nhất trước, không tự ghi đè gây conflict.
 
 - A bàn giao login ba vai trò, session và authorization cho B/C ở T2; hàm mail dùng chung ở T4.
 - B cung cấp cấu hình công ty, phòng và nhân viên cho C. C dùng đúng work_days, break_start/end, grace và phép của B để tính công/nghỉ.
@@ -267,7 +268,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - Session strict/only cookie/HttpOnly/SameSite, Secure trên HTTPS, regenerate sau login/đổi password; triển khai CSRF khi có authentication và API ghi, không xem CORS là thay thế CSRF.
 - Validate extension, MIME, kích thước upload phía server; tên file mới, DB chỉ giữ tên file; không thực thi script trong thư mục upload. Document root chỉ `final-api/web`.
 - Composite FK là lớp bảo vệ dữ liệu bổ sung; không thay quyền server. Clear manager_id trước xóa NV hợp lệ; xóa company/users/departments đúng thứ tự trong transaction; không cascade mất lịch sử công/nghỉ.
-- Admin demo tạm dùng bcrypt vì starter không có thuật toán cũ; A phải thống nhất cơ chế authentication Admin trước khi làm No1. Không đoán hash cũ hay lưu plaintext.
+- Issue #2 giữ bcrypt tương thích seed và dùng password_verify cho Admin vì starter không có thuật toán cũ. Không đoán hash cũ hay lưu plaintext; nếu có dữ liệu legacy cần chốt cơ chế chuyển đổi riêng.
 
 ## Review chéo và nghiệm thu
 

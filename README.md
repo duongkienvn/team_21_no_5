@@ -1,6 +1,6 @@
 # Team 21 · No5 HRM
 
-Nền tảng đồ án HRM SaaS nhiều công ty. **Phase 0** có health-check, schema/seed; **Phase 0.1** áp dụng UI Foundation Quiet Workspace. Chưa có login hay CRUD nghiệp vụ.
+Nền tảng đồ án HRM SaaS nhiều công ty. **Phase 0** có health-check, schema/seed; **Phase 0.1** áp dụng UI Foundation Quiet Workspace. **Issue #2** bổ sung đăng nhập chung Admin/HR/Nhân viên qua PHP Session và MySQL thật; chưa có CRUD nghiệp vụ.
 
 PHP thuần + PDO/MySQL; Vue 3.5, JavaScript, Vite, Vue Router, Pinia, Tailwind CSS 4 và Fetch. Không cần Composer ở Phase 0.
 
@@ -35,11 +35,11 @@ PHP/Node bản mốc chưa có trên máy; chưa xác nhận chạy đúng hai b
    php -S 127.0.0.1:8000 -t final-api/web
    ```
 
-5. Kiểm tra `http://127.0.0.1:8000/index.php?route=health`: 200 khi PHP/DB kết nối, 503 nếu DB không khả dụng. JSON giữ starter `{success,code,message,data,errors}`. Các route khác 404; chưa public API announcement mẫu.
+5. Kiểm tra `http://127.0.0.1:8000/index.php?route=health`: 200 khi PHP/DB kết nối, 503 nếu DB không khả dụng. JSON giữ starter `{success,code,message,data,errors}`. Có thêm `POST index.php?route=login`; các route khác 404, chưa public API announcement mẫu.
 
 Document root luôn là `final-api/web`, kể cả Apache/Nginx; không chạy server ở gốc repo hay `final-api`. Bốn file starter `api.php`, hai controller và model announcement giữ nguyên; `db.php` chỉ đổi cấu hình kết nối và timezone. Không tạo bảng announcements vì No5 chỉ có 9 bảng.
 
-`CORS_ORIGINS` là danh sách origin cụ thể, ngăn bằng dấu phẩy, mặc định localhost/127.0.0.1:5173, có credentials. Dùng nhất quán `127.0.0.1` hoặc `localhost` cho cả hai server để cookie SameSite hoạt động ở phase sau. Production đặt origin thật, HTTPS và `SESSION_SECURE=true`; strict/only-cookie/HttpOnly/SameSite=Lax đã chuẩn bị, chưa mở session/auth/CSRF trong Phase 0.
+`CORS_ORIGINS` là danh sách origin cụ thể, ngăn bằng dấu phẩy, mặc định localhost/127.0.0.1:5173, có credentials. Dùng nhất quán `127.0.0.1` hoặc `localhost` cho cả hai server để cookie SameSite hoạt động. Production đặt origin thật, HTTPS và `SESSION_SECURE=true`; session strict/only-cookie/HttpOnly/SameSite=Lax. Issue #3 sẽ bổ sung CSRF và kiểm tra quyền dùng chung.
 
 ## Frontend
 
@@ -60,7 +60,7 @@ UI: [Quiet Workspace + audit 11 component](docs/ui/ui-guidelines.md), [đặc t�
 
 ## Dữ liệu và tài khoản demo
 
-Mật khẩu demo chung: **`Demo@123`** (DB chỉ lưu bcrypt; tài khoản chưa đặt password để NULL). Các tài khoản này dành cho phase authentication tiếp theo, chưa đăng nhập qua UI Phase 0.
+Mật khẩu demo chung: **`Demo@123`** (DB chỉ lưu bcrypt; tài khoản chưa đặt password để NULL). Đăng nhập tại `http://127.0.0.1:5173/login`.
 
 | Vai trò | Mã công ty | Login ID / email |
 |---|---|---|
@@ -74,7 +74,25 @@ Seed: 1 Admin, 2 HR hoạt động, 2 công ty, 8 phòng, 40 NV, 11 skills, 80 l
 
 TechNova: 08:30–17:30, nghỉ12:00–13:00, T2–T6. CodeWave: 09:00–18:00, nghỉ12:30–13:15, T3–T7. Ngày nghỉ/nửa ngày được phản ánh trong seed. Công ngày thường đủ giờ là 480/495 phút tương ứng; muộn tính từ đầu ca khi vượt grace5 phút. Nửa ngày nghỉ vẫn có thể ghi muộn/sớm theo công thức công gốc, ưu tiên ký hiệu phép khi hiển thị. Có công thiếu check-out và HR sửa.
 
-Điều chỉnh kỹ thuật duy nhất ở cột: thêm `admins.last_login` nullable vì luồng login yêu cầu. Starter không có thuật toán password Admin cũ: bcrypt demo là lựa chọn tạm, cần thống nhất ở phase authentication. Composite FK chặn tham chiếu chéo tenant; RESTRICT giữ lịch sử, chỉ `employee_skills` cascade khi xóa NV hợp lệ.
+Điều chỉnh kỹ thuật duy nhất ở cột từ Phase 0: thêm `admins.last_login` nullable vì luồng login yêu cầu. Issue #2 giữ bcrypt hiện tại cho Admin và dùng `password_verify`, vì starter không cung cấp thuật toán cũ; không đoán hoặc chuyển đổi hash cũ. Composite FK chặn tham chiếu chéo tenant; RESTRICT giữ lịch sử, chỉ `employee_skills` cascade khi xóa NV hợp lệ.
+
+## Đăng nhập và contract bàn giao Issue #3
+
+`POST /index.php?route=login`, JSON `{ "company_code": "", "username": "admin", "password": "Demo@123" }`. Mã công ty tùy chọn, tối đa 20 ký tự; username bắt buộc tối thiểu 4, password bắt buộc tối thiểu 6. Có mã công ty chỉ thử nhân viên trong tenant đó, yêu cầu NV đang làm/đã đặt password và HR hoạt động. Bỏ trống mã: tìm HR trước; chỉ thử Admin khi không tìm thấy HR, không fallback khi HR sai password hoặc trạng thái.
+
+Thành công 200: envelope starter, `data: { identity, company }`. `company` là `null` với Admin, hoặc `{id, code, name}` từ DB với HR/NV. Session ID được tái sinh; chỉ một trong ba khóa dưới đây tồn tại, `identity` trả về đúng cấu trúc khóa đó. Không trả password/hash/token/session ID trong JSON.
+
+| Khóa PHP Session | Identity |
+|---|---|
+| `admin` | `id, login_id, role: admin, logged_in_at` |
+| `user` | `id, company_id, email, name, avatar, role: hr, logged_in_at` |
+| `employee` | `id, company_id, code, name, role: employee, logged_in_at` |
+
+`logged_in_at` và DB `last_login` cùng mốc `Y-m-d H:i:s`, timezone +07:00. Lỗi: 422 validation (`errors` theo tên trường), 401 sai thông tin/nhân viên không hợp lệ, 403 HR chưa kích hoạt/bị khóa sau khi xác minh password, 405 sai method; JSON lỗi không tạo ngữ cảnh xác thực mới. Các lỗi xác thực employee dùng chung thông báo để không lộ tình trạng tenant/tài khoản.
+
+Pinia chỉ giữ identity/company trong bộ nhớ; password chỉ tồn tại trong form/request và bị xóa sau lần gửi, không lưu credential hoặc session ID vào browser storage. `/login/result/:role` chỉ hiển thị kết quả thật vừa nhận; reload quay lại login. Foundation vẫn ở `/`. Khôi phục session, logout, revalidate trạng thái, authorization/tenant helpers và CSRF thuộc Issue #3; Home/navigation đầy đủ thuộc Issue #4. Đăng ký/quên password hiển thị chưa khả dụng (T4), chưa nối nghiệp vụ.
+
+Ảnh review login: [desktop 1440](docs/ui/review/login-desktop.png), [laptop 1024](docs/ui/review/login-laptop.png), [mobile 390](docs/ui/review/login-mobile.png).
 
 ## Kiểm tra
 
@@ -97,6 +115,8 @@ npm run build
 ```
 
 HTTP integration: chạy backend bình thường ở8000, một backend riêng ở8001 với env `DB_PORT` trỏ cổng không có MySQL (ví dụ1), rồi từ gốc repo chạy `node --test tests/api-http.test.mjs`. Test không ghi DB; kiểm tra200/503, JSON, CORS/preflight/credentials,405/404 và file private. Có thể đổi `API_TEST_URL` / `API_DOWN_TEST_URL`. Không đổi cấu hình server8000 để mô phỏng lỗi.
+
+Login integration: `node --test tests/login-http.test.mjs` (đặt `PHP_BIN` nếu PHP ngoài PATH). Test tự tạo DB `hrm_login_test_*`, session directory riêng và PHP server trên cổng trống; không sửa DB demo, không tự xóa DB kiểm thử. Bao phủ cả 3 vai trò/2 tenant, trạng thái, collision HR/Admin, validation, session regeneration/identity và `last_login`. `tests/login-fixture.php` chỉ chạy CLI và chỉ cho phép tên DB kiểm thử. Browser: với Vite dev trỏ backend dùng DB login test riêng, chạy hàm `loginBrowserTest` trong `tests/login-browser.js`; test gọi PHP thật và xác minh 5 tài khoản, lỗi/loading/focus/visibility và đích đến theo role.
 
 UI smoke: trên trang Foundation, dán hàm trong `tests/browser-smoke.js` vào DevTools Console rồi chạy `await foundationSmokeTest()`. Kiểm tra focus modal (Tab/Shift+Tab/cancel/backdrop), input lỗi, tìm kiếm/empty, phân trang và tràn ngang; không cần thêm test framework.
 

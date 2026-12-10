@@ -23,6 +23,12 @@ api_init(array_values(array_filter(array_map('trim', explode(',', (string) confi
 ))))));
 
 // Explicit allowlist; never include a file derived from request input.
+if (($_GET['route'] ?? '') === 'login') {
+    require_method(['POST']);
+    $input = read_json_body();
+    require_once __DIR__ . '/../app/controller/login.php';
+    (new LoginController(new LoginModel(db())))->store($input);
+}
 if (($_GET['route'] ?? '') !== 'health') {
     throw new ApiException(404, 'API endpoint not found.');
 }

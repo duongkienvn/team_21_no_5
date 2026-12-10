@@ -2,6 +2,9 @@
 defineProps({ name: { type: String, default: 'info' } })
 // One stroke vocabulary, adapted from the supplied UI kit. No icon dependency.
 const paths = {
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  'eye-off':
+    'm3 3 18 18 M9.5 5.3A12 12 0 0 1 12 5c6 0 10 7 10 7a19 19 0 0 1-3.1 3.8 M6.2 6.2A21 21 0 0 0 2 12s4 7 10 7a12 12 0 0 0 5.8-1.5 M10 10a3 3 0 0 0 4 4',
   logo: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 17h6 M17 14v6',
   home: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
   building: 'M4 3h16v18H4z M8 7h2m4 0h2M8 11h2m4 0h2m-6 10v-6h4v6',
