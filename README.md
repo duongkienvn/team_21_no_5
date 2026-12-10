@@ -1,6 +1,6 @@
 # Team 21 · No5 HRM
 
-Nền tảng đồ án HRM SaaS nhiều công ty. **Phase 0** có health-check, schema/seed; **Phase 0.1** áp dụng UI Foundation Quiet Workspace. **Issue #2/#3** có login chung, session/CSRF, logout và authorization/tenant helpers qua PHP Session/MySQL thật; chưa có CRUD nghiệp vụ.
+Nền tảng đồ án HRM SaaS nhiều công ty. **Phase 0** có health-check, schema/seed; **Phase 0.1** áp dụng UI Foundation Quiet Workspace. **Issue #2/#3** có login chung, session/CSRF, logout và authorization/tenant helpers qua PHP Session/MySQL thật. **Issue #4** có Home và navigation cho Admin/HR/NV trong phạm vi No1/T2; chưa có CRUD nghiệp vụ.
 
 PHP thuần + PDO/MySQL; Vue 3.5, JavaScript, Vite, Vue Router, Pinia, Tailwind CSS 4 và Fetch. Không cần Composer ở Phase 0.
 
@@ -54,9 +54,9 @@ Copy `.env.example` thành `.env.local`, đặt `VITE_API_BASE_URL=http://127.0.
 npm run dev
 ```
 
-Mở `http://127.0.0.1:5173`. Nút **Kiểm tra kết nối** gọi PHP và MySQL thật. Khu thử component chỉ là kiểm tra giao diện, không giả lập dữ liệu nhân sự. Alias `@` trỏ `src`; tokens ở `src/assets/tokens.css`. API client có JSON/FormData/credentials, lỗi status/validation/network và hook cho session/CSRF ở phase sau; không tự retry thao tác ghi.
+Mở `http://127.0.0.1:5173`: chưa đăng nhập tới login, đã có phiên tới Home đúng vai trò. Foundation ở `/foundation`, chỉ đăng ký trong Vite dev và yêu cầu đăng nhập; nút **Kiểm tra kết nối** tại đó gọi PHP/MySQL thật. Khu thử component chỉ kiểm tra giao diện, không giả lập dữ liệu nhân sự. Alias `@` trỏ `src`; tokens ở `src/assets/tokens.css`. API client có JSON/FormData/credentials, lỗi status/validation/network và session/CSRF; không tự retry thao tác ghi.
 
-UI: [Quiet Workspace + audit 11 component](docs/ui/ui-guidelines.md), [đặc tả màn hình và 6 ảnh tham chiếu](docs/ui/screen-specs.md), [tokens gốc](docs/ui/design-tokens.json). Tokens runtime ở `src/assets/tokens.css`, map Tailwind 4 qua `main.css`; CSS tách primitives/layout/showcase. AppLayout nhận session/menu từ phase authentication; AuthLayout chỉ cung cấp slot. [Ảnh Foundation desktop](docs/ui/review/foundation-desktop.png), [laptop](docs/ui/review/foundation-laptop.png), [mobile](docs/ui/review/foundation-mobile.png).
+UI: [Quiet Workspace + audit 11 component](docs/ui/ui-guidelines.md), [đặc tả màn hình và 6 ảnh tham chiếu](docs/ui/screen-specs.md), [tokens gốc](docs/ui/design-tokens.json). Tokens runtime ở `src/assets/tokens.css`, map Tailwind 4 qua `main.css`; CSS tách primitives/layout/showcase/Home. WorkspaceLayout nối auth store và navigation vào AppLayout dùng chung; AuthLayout cung cấp slot. [Ảnh Foundation desktop](docs/ui/review/foundation-desktop.png), [laptop](docs/ui/review/foundation-laptop.png), [mobile](docs/ui/review/foundation-mobile.png).
 
 ## Dữ liệu và tài khoản demo
 
@@ -149,9 +149,36 @@ POST/PUT/PATCH/DELETE: gọi `require_method` rồi `require_role` trước vali
 
 `main.js` nối một lần `auth.connect()` vào API client hiện có. Dùng `useAuthStore()` và `api` từ `src/services/api.js`: `await auth.initialize()` (dedup/memoize), `auth.initialize({force:true})` để revalidate, `auth.login(credentials)`, `auth.logout()`. State: identity/company/avatar/CSRF trong bộ nhớ, initialized/initializing/loading; getters authenticated/role/status. Password chỉ ở form/request và bị xóa sau gửi; không dùng localStorage/sessionStorage. API tự gửi credentials và CSRF cho request ghi; lỗi invalid session xóa auth state, 403 forbidden và network/5xx không xóa. Request cũ không ghi đè phiên mới hoặc phục hồi identity sau logout.
 
-Route nghiệp vụ đăng ký `meta: {requiresAuth:true, roles:['hr']}` hoặc `roles:['employee']`/`['admin']`; bỏ `roles` khi mọi tài khoản được phép. Guard chờ restore trước khi điều hướng; chưa login về `/login?redirect=...`, sai role về login với reason `forbidden`; network/5xx tới `/auth/unavailable` có retry. Return path chỉ nhận đường dẫn nội bộ. Route kiểm chứng hiện tại `/login/result/:role` dùng thêm `roleParam:'role'`, restore được khi refresh, có kiểm tra phiên/logout thật; chưa phải Home.
+Route nghiệp vụ dùng `meta: {requiresAuth:true, roles:['hr']}` hoặc `roles:['employee']`/`['admin']`; bỏ `roles` khi mọi tài khoản được phép. Guard chờ restore trước khi điều hướng; chưa login về `/login?redirect=...`, sai role về login với reason `forbidden`; network/5xx tới `/auth/unavailable` có retry. Return path chỉ nhận đường dẫn nội bộ. Home: `/admin/home`, `/hr/home`, `/employee/home`; refresh/deep link khôi phục session thật. `/login` khi đã đăng nhập chuyển tới Home; riêng thông báo sai quyền `/login?reason=forbidden` vẫn hiển thị theo No1, giữ phiên và có nút về Home đúng role. Điểm đến tạm `/login/result/:role` đã bỏ.
 
-B/C gọi `await api.post('route-cua-minh', form)` hoặc `api.put/delete` sau guard; bắt `ApiError` để hiện validation/forbidden/network bằng component sẵn có. Header Issue #4 lấy tên từ identity.name/login_id, avatar từ `auth.avatar`, mã NV từ identity.code, company từ auth.company và thời gian từ identity.logged_in_at. Foundation vẫn ở `/`; Home/sidebar/navigation do Issue #4 tích hợp. Đăng ký/quên password chưa khả dụng (T4).
+B/C gọi `await api.post('route-cua-minh', form)` hoặc `api.put/delete` sau guard; bắt `ApiError` để hiện validation/forbidden/network bằng component sẵn có. Header lấy tên từ identity.name/login_id, avatar từ `auth.avatar` (tên file dưới API `/avatar/`, ảnh lỗi dùng icon), mã NV từ identity.code, company từ auth.company và thời gian từ identity.logged_in_at, hiển thị tới phút. Admin dùng icon người 32px và chỉ Logout; HR/NV có mục hồ sơ chưa khả dụng khi chưa đăng ký route. Đăng ký/quên password chưa khả dụng (T4).
+
+### Home và bàn giao routes — Issue #4
+
+Một `WorkspaceLayout` và `HomeView` phục vụ ba vai trò. Cấu hình `src/navigation/workspace.js` quyết định menu/lối tắt; HR có welcome card + sáu chức năng theo `03-home.png`, không có thống kê. Employee có hai vùng chưa khả dụng `#employee-attendance` và `#employee-leave-summary` trong HomeView để C gắn khối No14/thông tin phép khi API sẵn sàng. Không có đồng hồ, số liệu hoặc API nghiệp vụ giả.
+
+B/C thêm **view đã triển khai thật** vào `featureRoutes` trong `src/router/routes.js`, dưới role tương ứng. Các child routes dùng lại AppLayout, tự được gắn `requiresAuth:true`, `roles:[role]`, title và `navId` theo cấu hình. Không tự tạo guard/layout mới. Các tên T2 đã chuẩn bị:
+
+| Owner | Child path dưới `/hr/` | Route name | Active menu |
+|---|---|---|---|
+| B — No7 danh sách | `departments` | `hr-departments` | `departments` |
+| B — No7 thêm | `departments/new` | `hr-departments-create` | `departments` |
+| B — No8 danh sách | `employees` | `hr-employees` | `employees` |
+| C — No11 xem công | `attendance` | `hr-attendance` | `attendance` |
+
+Ví dụ sau khi B tạo view thật (thay đường dẫn import bằng file của mình):
+
+```js
+export const featureRoutes = {
+  admin: [],
+  hr: [{ path: 'departments', name: 'hr-departments', component: () => import('../views/DepartmentsView.vue') }],
+  employee: [],
+}
+```
+
+Menu/lối tắt chỉ thành link khi router có đúng route name; còn lại hiển thị **Chưa khả dụng**, không tạo trang trắng hoặc gọi API. Thêm chức năng ngoài danh sách hiện tại thì thêm cấu hình tương ứng vào `workspace.js`. Backend vẫn phải dùng role/tenant helpers; metadata Vue chỉ bảo vệ điều hướng. Main chưa có các màn nghiệp vụ B/C tại thời điểm audit Issue #4.
+
+Ảnh Home review: Admin [desktop](docs/ui/review/home-admin-desktop.png)/[mobile](docs/ui/review/home-admin-mobile.png), HR [desktop](docs/ui/review/home-hr-desktop.png)/[mobile](docs/ui/review/home-hr-mobile.png), Employee [desktop](docs/ui/review/home-employee-desktop.png)/[mobile](docs/ui/review/home-employee-mobile.png). Tên/tenant lấy từ seed thật; nhãn chưa khả dụng thay link nghiệp vụ trong reference đúng phạm vi T2.
 
 Ảnh review login: [desktop 1440](docs/ui/review/login-desktop.png), [laptop 1024](docs/ui/review/login-laptop.png), [mobile 390](docs/ui/review/login-mobile.png).
 
@@ -187,9 +214,13 @@ Login integration: `node --test tests/login-http.test.mjs` (đặt `PHP_BIN` n�
 
 Session/authorization: `node --test tests/session-http.test.mjs`. Test tạo DB/session/server riêng, kiểm tra restore/logout, metadata, malformed/multiple contexts, CSRF lifecycle, role matrix, khóa/xóa/nghỉ việc, ảnh hưởng theo tenant và DB lỗi. Role/tenant SQL được thử qua CLI-only fixture gọi chính helpers, không cài test endpoint/bypass vào app. CI chạy cả hai HTTP auth suites; `npm test` cũng chạy session store và router guard tests. Các business API của B/C cần bổ sung ca ID chéo tenant khi được triển khai.
 
-UI smoke: trên trang Foundation, dán hàm trong `tests/browser-smoke.js` vào DevTools Console rồi chạy `await foundationSmokeTest()`. Kiểm tra focus modal (Tab/Shift+Tab/cancel/backdrop), input lỗi, tìm kiếm/empty, phân trang và tràn ngang; không cần thêm test framework.
+UI smoke: đăng nhập rồi mở `/foundation` trên Vite dev, dán hàm trong `tests/browser-smoke.js` vào DevTools Console rồi chạy `await foundationSmokeTest()`. Kiểm tra focus modal (Tab/Shift+Tab/cancel/backdrop), input lỗi, tìm kiếm/empty, phân trang và tràn ngang; không cần thêm test framework.
 
 Phase 0.1: từ gốc repo chạy `node --test tests/ui-tokens.test.mjs` để đối chiếu toàn bộ token/contrast. Với Vite dev đang chạy, trong Console chạy `await (await import('/src/layouts/layouts.browser.test.js')).runLayoutTests()` để kiểm tra role menu/header, form choices, ảnh fallback, loading và confirm. Fixture chỉ tồn tại trong file test, không được import vào app hoặc build. Kết quả và sai khác với kit được ghi tại [UI guidelines](docs/ui/ui-guidelines.md#9-kiểm-chứng-phase-01).
+
+Issue #4: `npm test` tự chạy `src/router/workspace.test.js` trong CI hiện có (entry/login/Home, role guard, route registry, menu chưa khả dụng, session presenter, retry view). Trên browser với DB test riêng, chạy `homeBrowserTest()` từ `tests/home-browser.js` để thử năm tài khoản thật; chạy `await (await import('/src/layouts/workspace.browser.test.js')).runWorkspaceComponentTests()` ở desktop/mobile để kiểm tra dropdown bàn phím/focus, avatar32, menu disabled và drawer. Sau login bật DevTools Offline, chạy `homeOfflineBrowserTest()`, tắt Offline và bấm Thử lại để xác minh giữ phiên/phục hồi; retry view được nạp sẵn để không cần tải chunk khi mất mạng. Không có route hay endpoint bỏ qua auth phục vụ tests.
+
+Kiểm chứng local Issue #4 (PHP8.2.12/Node22.17/MySQL8.0.39): syntax/config/database, 47 login/session tests, 4 HTTP tests, 27 frontend tests, 3 token/contrast tests, `npm ci`, ESLint/Prettier/build và diff check pass. Browser thật: 69 Home assertions cho năm tài khoản trên desktop và mobile; 26 login assertions; layout cũ 20 desktop/21 mobile, workspace mới 39/45, Foundation smoke 10 assertions mỗi kích thước desktop/mobile. Đã kiểm tra ba Home ở1440/1024/390/320 không tràn ngang, refresh năm tài khoản, menu bàn phím/drawer/focus, offline/retry, thu hồi session từ DB và health200 qua Vue/PHP/MySQL. Console sạch trong luồng bình thường; 401/403/offline xuất hiện đúng các ca cố ý gây lỗi. Chưa chạy GitHub Actions cho commit Issue #4 vì chưa push.
 
 Đã kiểm chứng: PHP syntax/config, import MySQL thật/constraints/hash, 5 API client tests, 4 HTTP integration tests, lint/format/build, health200 và lỗi DB503/phục hồi qua Vue. UI smoke pass; đã xem desktop1440/mobile390 và đo không tràn ở320/768/1024/1440, console sạch sau phục hồi. Runtime PHP8.6/Node26 chưa được kiểm chứng. Quyền nghiệp vụ/session/CSRF/mail/upload kiểm thử ở phase tương ứng.
 

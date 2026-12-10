@@ -84,7 +84,8 @@ let authHooks = {}
 export function configureApiAuth(hooks) {
   authHooks = hooks
 }
-export const api = createApi(import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000', {
+export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+export const api = createApi(API_BASE_URL, {
   getCsrfToken: () => authHooks.getCsrfToken?.(),
   getAuthVersion: () => authHooks.getAuthVersion?.(),
   onUnauthorized: (error, context) => authHooks.onUnauthorized?.(error, context),

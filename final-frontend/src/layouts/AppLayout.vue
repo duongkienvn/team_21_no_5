@@ -10,6 +10,7 @@ defineProps({
   active: { type: String, default: '' },
   title: { type: String, default: 'Foundation' },
   profileTo: { type: [String, Object], default: '' },
+  logoutPending: Boolean,
 })
 defineEmits(['logout'])
 const route = useRoute()
@@ -40,6 +41,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', closeDesktop))
         :session="session"
         :title="title"
         :profile-to="profileTo"
+        :logout-pending="logoutPending"
         :menu-open="menuOpen"
         :drawer-id="drawerId"
         @toggle-menu="menuOpen = !menuOpen"

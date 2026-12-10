@@ -1,0 +1,74 @@
+import { workspaceRoles, workspaceFeatures, homeForRole } from '../navigation/workspace.js'
+
+// B/C register real view components here. Missing implementations have no routes or links.
+export const featureRoutes = { admin: [], hr: [], employee: [] }
+
+export function createAppRoutes({
+  features = featureRoutes,
+  includeFoundation = false,
+  statusView,
+} = {}) {
+  if (!statusView) throw new Error('Provide the eagerly loaded session status view')
+  return [
+    {
+      path: '/',
+      name: 'entry',
+      component: statusView,
+      meta: { entry: true },
+    },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { title: 'Đăng nhập', guestOnly: true },
+    },
+    {
+      path: '/auth/unavailable',
+      name: 'auth-unavailable',
+      component: statusView,
+      meta: { title: 'Kiểm tra phiên' },
+    },
+    ...workspaceRoles.map((role) => ({
+      path: `/${role}`,
+      name: `${role}-workspace`,
+      component: () => import('../layouts/WorkspaceLayout.vue'),
+      redirect: homeForRole(role),
+      meta: { requiresAuth: true, roles: [role] },
+      children: [
+        {
+          path: 'home',
+          name: `${role}-home`,
+          component: () => import('../views/HomeView.vue'),
+          meta: { title: 'Trang chủ', navId: 'home' },
+        },
+        ...(features[role] || []).map((route) => {
+          if (!route.component) throw new Error(`Register a real component for ${route.name}`)
+          const feature = workspaceFeatures(role).find(
+            (item) => item.routeName === route.name || item.relatedRoutes?.includes(route.name),
+          )
+          return {
+            ...route,
+            meta: {
+              title: feature?.title,
+              navId: feature?.id,
+              ...route.meta,
+              requiresAuth: true,
+              roles: [role],
+            },
+          }
+        }),
+      ],
+    })),
+    ...(includeFoundation
+      ? [
+          {
+            path: '/foundation',
+            name: 'foundation',
+            component: () => import('../views/FoundationView.vue'),
+            meta: { title: 'UI Foundation', requiresAuth: true },
+          },
+        ]
+      : []),
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ]
+}

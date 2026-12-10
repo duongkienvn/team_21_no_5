@@ -13,7 +13,9 @@ const role = computed(() =>
 )
 const items = computed(() =>
   props.menu.filter(
-    (item) => (item.to || item.href) && (!item.roles || item.roles.includes(role.value)),
+    (item) =>
+      (item.to || item.href || item.unavailable) &&
+      (!item.roles || item.roles.includes(role.value)),
   ),
 )
 const label = computed(
@@ -46,15 +48,20 @@ const label = computed(
     <nav aria-label="Điều hướng workspace">
       <p class="nav-label">{{ label }}</p>
       <component
-        :is="item.to ? 'RouterLink' : 'a'"
+        :is="item.to ? 'RouterLink' : item.href ? 'a' : 'span'"
         v-for="item in items"
         :key="item.id || item.label"
-        v-bind="item.to ? { to: item.to } : { href: item.href }"
+        v-bind="item.to ? { to: item.to } : item.href ? { href: item.href } : {}"
         class="nav-link"
         :class="{ 'is-active': active === (item.id || item.label) }"
         :aria-current="active === (item.id || item.label) ? 'page' : undefined"
+        :aria-disabled="item.unavailable || undefined"
+        :data-nav-id="item.id"
         @click="$emit('navigate')"
-        ><BaseIcon :name="item.icon || 'grid'" /><span>{{ item.label }}</span></component
+        ><BaseIcon :name="item.icon || 'grid'" /><span
+          >{{ item.label
+          }}<small v-if="item.unavailable" class="nav-unavailable">Chưa khả dụng</small></span
+        ></component
       >
     </nav>
     <div class="sidebar-footer">Team 21 · HRM<span>Quiet Workspace</span></div>

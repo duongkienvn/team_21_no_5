@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { safeAuthRedirect } from '@/router/auth-guard'
+import { homePathForRole } from '@/navigation/workspace'
 import { useAuthStore } from '@/stores/auth'
 import { validateLogin } from '@/utils/login'
 import AuthLayout from '@/layouts/AuthLayout.vue'
@@ -64,7 +65,7 @@ async function submit() {
     })
     if (result)
       await router.replace(
-        safeAuthRedirect(route.query.redirect, `/login/result/${result.identity.role}`),
+        safeAuthRedirect(route.query.redirect, homePathForRole(result.identity.role)),
       )
   } catch {
     await focusErrors()
@@ -83,6 +84,13 @@ async function submit() {
     <BaseAlert v-if="notice && !auth.error" variant="warning" class="login-notice">{{
       notice
     }}</BaseAlert>
+    <BaseButton
+      v-if="auth.authenticated && route.query.reason === 'forbidden'"
+      variant="secondary"
+      class="login-notice"
+      @click="router.replace(homePathForRole(auth.role))"
+      >Về trang chủ của bạn</BaseButton
+    >
     <form
       class="login-form"
       method="post"
