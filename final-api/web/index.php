@@ -28,6 +28,10 @@ if (($_GET['route'] ?? '') === 'login') {
     require_once __DIR__ . '/../app/controller/login.php';
     (new LoginController(new LoginModel(db())))->store($input);
 }
+if (($_GET['route'] ?? '') === 'attendance') {
+    require_once __DIR__ . '/../app/controller/attendance.php';
+    (new AttendanceController())->index($_GET);
+}
 if (($_GET['route'] ?? '') !== 'health') {
     throw new ApiException(404, 'API endpoint not found.');
 }

@@ -94,7 +94,7 @@ jobs:
         run: php tests/config.php
       - name: Database tests
         run: php tests/database.php
-      - name: Authentication/login integration tests
+      - name: Authentication, session and attendance integration tests
         run: node --test tests/login-http.test.mjs tests/session-http.test.mjs
       - name: Start PHP servers and wait for health checks
         run: |
