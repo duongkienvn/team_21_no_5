@@ -34,7 +34,7 @@ const features = {
       label: 'Nhân viên',
       title: 'Nhân viên',
       icon: 'users',
-      description: 'Tìm kiếm, đăng ký và cập nhật hồ sơ.',
+      description: 'Xem danh sách và thông tin công việc của nhân viên.',
       routeName: 'hr-employees',
     },
     {
