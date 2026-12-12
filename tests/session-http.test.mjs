@@ -104,6 +104,49 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
         assert.equal((await a.request('session')).payload.data.authenticated, true, 'forbidden/CSRF do not destroy session')
       }
     })
+    await t.test('departments are paginated and scoped to the verified HR tenant', async () => {
+      const anonymous = client(), admin = client(), employee = client()
+      failure(await anonymous.request('departments'), 'unauthenticated')
+      await admin.login()
+      await employee.login('employee01@example.test', 'technova')
+      failure(await admin.request('departments'), 'forbidden')
+      failure(await employee.request('departments'), 'forbidden')
+
+      const first = client(), second = client()
+      await first.login('hr@technova.test')
+      await second.login('hr@codewave.test')
+      for (const [hr, otherCompany, expectedIds] of [
+        [first, 2, [4, 3, 2, 1]],
+        [second, 1, [8, 7, 6, 5]],
+      ]) {
+        const { response, payload } = await hr.request('departments&company_id=' + otherCompany)
+        assert.equal(response.status, 200)
+        assert.equal(payload.success, true)
+        assert.deepEqual(payload.data.items.map(({ id }) => id), expectedIds)
+        assert.deepEqual(payload.data.items.map(({ employee_count }) => employee_count), [4, 5, 5, 5])
+        assert.equal(payload.data.items.at(-1).manager_name, 'Nhân viên mẫu 01')
+        assert.deepEqual(payload.data.pagination, { page: 1, per_page: 10, total: 4, total_pages: 1 })
+
+        const empty = await hr.request('departments&page=2&per_page=20')
+        assert.equal(empty.response.status, 200)
+        assert.deepEqual(empty.payload.data.items, [])
+        assert.deepEqual(empty.payload.data.pagination, { page: 2, per_page: 20, total: 4, total_pages: 1 })
+      }
+
+      for (const query of ['page=0', 'page[]=1', 'per_page=11', 'per_page[]=10']) {
+        assert.equal((await first.request('departments&' + query)).response.status, 422)
+      }
+      assert.equal((await first.request('departments', { method: 'POST', body: {} })).response.status, 405)
+
+      runFixture('login-fixture', 'hr-locked')
+      try {
+        failure(await first.request('departments'), 'invalid_session')
+        assert.equal((await second.request('departments')).response.status, 200)
+      } finally {
+        runFixture('login-fixture', 'reset')
+      }
+    })
+
     await t.test('attendance permits only HR, and a locked HR loses access on the next request', async () => {
       const anonymous = client(), admin = client(), employee = client(), hr = client(), otherHr = client()
       await admin.login()
