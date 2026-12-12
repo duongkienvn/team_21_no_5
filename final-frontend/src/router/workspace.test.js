@@ -127,6 +127,20 @@ test('the registered attendance view opens from HR navigation and blocks other r
   }
 })
 
+test('the employee list is linked from HR navigation and protected by the HR role', async () => {
+  const hr = routerFor('hr')
+  const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'employees')
+  assert.deepEqual(item.to, { name: 'hr-employees' })
+  await hr.push(item.to)
+  assert.equal(hr.currentRoute.value.fullPath, '/hr/employees')
+  assert.equal(hr.currentRoute.value.meta.navId, 'employees')
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/employees')
+    assert.equal(router.currentRoute.value.name, 'login')
+  }
+})
+
 test('registering B/C components enables their navigation and keeps role/active metadata', async () => {
   const features = {
     hr: [
