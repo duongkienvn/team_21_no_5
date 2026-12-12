@@ -104,6 +104,63 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
         assert.equal((await a.request('session')).payload.data.authenticated, true, 'forbidden/CSRF do not destroy session')
       }
     })
+    await t.test('department creation enforces HR, CSRF and tenant boundaries', async () => {
+      const anonymous = client(), admin = client(), employee = client(), first = client(), second = client()
+      await admin.login()
+      await employee.login('employee01@example.test', 'technova')
+      await first.login('hr@technova.test')
+      await second.login('hr@codewave.test')
+
+      for (const [account, reason] of [[anonymous, 'unauthenticated'], [admin, 'forbidden'], [employee, 'forbidden']]) {
+        failure(await account.request('department-manager-options'), reason)
+        failure(await account.request('departments', { method: 'POST', body: {} }), reason)
+      }
+
+      const options = await first.request('department-manager-options')
+      assert.equal(options.response.status, 200)
+      assert.deepEqual(options.payload.data.items.map(({ id }) => id), [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20,
+      ])
+      assert.deepEqual(Object.keys(options.payload.data.items[0]).sort(), ['code', 'id', 'name'])
+      const input = { code: 'TESTUI10', name: 'Phòng ban kiểm thử', manager_id: 1 }
+      for (const token of ['', second.token]) {
+        failure(await first.request('departments', { method: 'POST', body: input, token }), 'csrf')
+      }
+
+      for (const [invalid, field] of [
+        [{ ...input, code: 'lowercase' }, 'code'],
+        [{ ...input, name: ' '.repeat(3) }, 'name'],
+        [{ ...input, name: 'ắ'.repeat(101) }, 'name'],
+        [{ ...input, description: 'ắ'.repeat(501) }, 'description'],
+        [{ ...input, manager_id: 19 }, 'manager_id'],
+        [{ ...input, manager_id: 21 }, 'manager_id'],
+        [{ ...input, company_id: 2 }, 'company_id'],
+      ]) {
+        const rejected = await first.request('departments', { method: 'POST', body: invalid })
+        assert.equal(rejected.response.status, 422)
+        assert.ok(rejected.payload.errors[field])
+      }
+
+      const create = (hr, body) => hr.request('departments', { method: 'POST', body })
+      const firstResult = await create(first, input)
+      assert.equal(firstResult.response.status, 201)
+      assert.ok(Number.isInteger(firstResult.payload.data.id))
+      assert.equal(firstResult.payload.data.name, input.name)
+      const duplicate = await create(first, input)
+      assert.equal(duplicate.response.status, 422)
+      assert.ok(duplicate.payload.errors.code)
+      const otherTenant = await create(second, { ...input, manager_id: null })
+      assert.equal(otherTenant.response.status, 201)
+
+      runFixture('login-fixture', 'hr-locked')
+      try {
+        failure(await first.request('department-manager-options'), 'invalid_session')
+        assert.equal((await second.request('department-manager-options')).response.status, 200)
+      } finally {
+        runFixture('login-fixture', 'reset')
+      }
+    })
+
     await t.test('attendance permits only HR, and a locked HR loses access on the next request', async () => {
       const anonymous = client(), admin = client(), employee = client(), hr = client(), otherHr = client()
       await admin.login()
