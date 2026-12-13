@@ -45,7 +45,7 @@ final class DepartmentCreateModel
 
         if ($query->rowCount() === 0) {
             throw new ApiException(422, 'Vui lòng kiểm tra thông tin phòng ban.', [
-                'manager_id' => 'Chọn một nhân viên đang hoạt động trong công ty.',
+                'manager_id' => 'Trưởng phòng không hợp lệ.',
             ]);
         }
         return (int) $this->db->lastInsertId();

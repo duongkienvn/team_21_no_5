@@ -72,7 +72,7 @@ onMounted(() => {
     </PageHeader>
 
     <BaseAlert v-if="createdDepartmentName" variant="success" title="Tạo phòng ban thành công">
-      Đã tạo phòng ban “{{ createdDepartmentName }}”.
+      Đã lưu phòng ban {{ createdDepartmentName }}.
     </BaseAlert>
 
     <BaseCard flush>
