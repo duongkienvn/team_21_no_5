@@ -32,6 +32,10 @@ if (($_GET['route'] ?? '') === 'attendance') {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);
 }
+if (($_GET['route'] ?? '') === 'departments') {
+    require_once __DIR__ . '/../app/controller/department.php';
+    (new DepartmentController())->index($_GET);
+}
 if (($_GET['route'] ?? '') === 'employees') {
     require_once __DIR__ . '/../app/controller/employee.php';
     (new EmployeeController())->index($_GET);

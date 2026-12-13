@@ -140,6 +140,7 @@
 
 ### No7 — Phòng ban · BB T2/T4; NC T5
 
+- [x] **Issue #9 — Danh sách T2:** HR mở `/hr/departments` từ Home/sidebar, GET `departments` qua session thật, scope tenant cho SELECT/COUNT/JOIN; ID giảm dần, 10/20 dòng, manager NULL và số NV status=1. Đã kiểm thử phân trang với 25/11 phòng trong DB riêng, quyền/HR khóa, input sai, loading/empty/error/retry, response cũ/đổi phiên; regression Vue → PHP → MySQL hai công ty, desktop/mobile và các checks local tương ứng CI pass. Giữ history state cho thông báo tạo; phần thêm/sửa/xóa và tìm kiếm T4 chưa hoàn thành.
 - [ ] **Mục tiêu/quyền:** HR quản lý phòng ban cùng tenant. T2 danh sách/thêm; T4 sửa và hoàn chỉnh tìm/xóa/validation; popup thêm/sửa là NC.
 - [ ] **DB/backend:** departments + employees cùng công ty; keyword code/name LIKE, ID giảm dần, 10/20 dòng; số NV chỉ status=1; manager cho phép NULL, chọn NV đang làm của công ty (không bắt buộc thuộc chính phòng đó).
 - [ ] **Frontend:** bảng mã/tên/trưởng phòng/số NV; form thêm/sửa route riêng cho BB; NC chuyển thành popup trên danh sách, lỗi giữ popup mở; xác nhận xóa.
