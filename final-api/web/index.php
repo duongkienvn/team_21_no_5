@@ -32,9 +32,18 @@ if (($_GET['route'] ?? '') === 'attendance') {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);
 }
+if (($_GET['route'] ?? '') === 'department-manager-options') {
+    require_once __DIR__ . '/../app/controller/department_create.php';
+    (new DepartmentCreateController())->managerOptions();
+}
 if (($_GET['route'] ?? '') === 'departments') {
-    require_once __DIR__ . '/../app/controller/department.php';
-    (new DepartmentController())->index($_GET);
+    $method = require_method(['GET', 'POST']);
+    if ($method === 'GET') {
+        require_once __DIR__ . '/../app/controller/department.php';
+        (new DepartmentController())->index($_GET);
+    }
+    require_once __DIR__ . '/../app/controller/department_create.php';
+    (new DepartmentCreateController())->store();
 }
 if (($_GET['route'] ?? '') === 'employees') {
     require_once __DIR__ . '/../app/controller/employee.php';

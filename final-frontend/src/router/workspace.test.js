@@ -146,7 +146,7 @@ test('the department view opens through real HR navigation and direct URLs with 
   const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'departments')
   assert.deepEqual(item.to, { name: 'hr-departments' })
   assert.equal(item.unavailable, false)
-  assert.equal(hr.hasRoute('hr-departments-create'), false)
+  assert.equal(hr.hasRoute('hr-departments-create'), true)
   await hr.push(item.to)
   assert.equal(hr.currentRoute.value.fullPath, '/hr/departments')
   assert.equal(hr.currentRoute.value.meta.navId, 'departments')
@@ -157,6 +157,21 @@ test('the department view opens through real HR navigation and direct URLs with 
   for (const role of ['admin', 'employee', null]) {
     const router = routerFor(role)
     await router.push('/hr/departments')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
+  }
+})
+
+test('the real create route keeps the department navigation and HR role guard', async () => {
+  const hr = routerFor('hr')
+  await hr.push('/hr/departments/new')
+  assert.equal(hr.currentRoute.value.name, 'hr-departments-create')
+  assert.equal(hr.currentRoute.value.meta.navId, 'departments')
+  assert.deepEqual(hr.currentRoute.value.meta.roles, ['hr'])
+  assert.equal(hr.currentRoute.value.meta.requiresAuth, true)
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/departments/new')
     assert.equal(router.currentRoute.value.name, 'login')
     assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
   }

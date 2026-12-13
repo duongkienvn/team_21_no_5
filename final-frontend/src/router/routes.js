@@ -5,6 +5,12 @@ export const featureRoutes = {
   admin: [],
   hr: [
     {
+      path: 'departments/new',
+      name: 'hr-departments-create',
+      component: () => import('../views/DepartmentCreateView.vue'),
+      meta: { title: 'Tạo phòng ban' },
+    },
+    {
       path: 'departments',
       name: 'hr-departments',
       component: () => import('../views/DepartmentsView.vue'),

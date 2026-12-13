@@ -19,10 +19,10 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
   const port = await new Promise((accept) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => accept(p)) }) })
   const server = spawn(php, ['-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${port}`, '-t', 'final-api/web'], { env, stdio: 'ignore' })
   const url = `http://127.0.0.1:${port}/index.php?route=`
-  const client = () => ({
+  const client = (baseUrl = url) => ({
     id: '', token: '',
-    async request(route, { method = 'GET', body, token = this.token, cookie = this.id } = {}) {
-      const response = await fetch(url + route, { method, headers: { ...(cookie ? { Cookie: `hrm_session=${cookie}` } : {}), ...(token ? { 'X-CSRF-Token': token } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+    async request(route, { method = 'GET', body, rawBody, token = this.token, cookie = this.id } = {}) {
+      const response = await fetch(baseUrl + route, { method, headers: { ...(cookie ? { Cookie: `hrm_session=${cookie}` } : {}), ...(token ? { 'X-CSRF-Token': token } : {}), ...(body !== undefined || rawBody !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body) })
       const set = response.headers.get('set-cookie')
       if (set) this.id = /hrm_session=([^;]*)/.exec(set)?.[1] ?? this.id
       const payload = response.status === 204 ? null : await response.json()
@@ -136,7 +136,11 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
       for (const query of ['page=0', 'page[]=1', 'per_page=11', 'per_page[]=10']) {
         assert.equal((await first.request('departments&' + query)).response.status, 422)
       }
-      assert.equal((await first.request('departments', { method: 'POST', body: {} })).response.status, 405)
+      for (const method of ['PUT', 'DELETE', 'PATCH', 'HEAD']) {
+        const unsupported = await fetch(url + 'departments', { method })
+        assert.equal(unsupported.status, 405)
+        assert.equal(unsupported.headers.get('allow'), 'GET, POST')
+      }
 
       runFixture('login-fixture', 'hr-locked')
       try {
@@ -219,6 +223,193 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
       const restored = await hr.request('departments')
       assert.equal(restored.payload.data.pagination.total, 4, 'department fixtures are cleaned before attendance/employee tests')
       assert.deepEqual(restored.payload.data.items.map(row => row.employee_count), [4, 5, 5, 5])
+    })
+
+    await t.test('department creation enforces HR, CSRF and tenant boundaries', async () => {
+      try {
+        const anonymous = client(), admin = client(), employee = client(), first = client(), second = client()
+        await admin.login()
+        await employee.login('employee01@example.test', 'technova')
+        await first.login('hr@technova.test')
+        await second.login('hr@codewave.test')
+
+        for (const [account, reason] of [[anonymous, 'unauthenticated'], [admin, 'forbidden'], [employee, 'forbidden']]) {
+          failure(await account.request('department-manager-options'), reason)
+          failure(await account.request('departments', { method: 'POST', body: {} }), reason)
+        }
+
+        const options = await first.request('department-manager-options')
+        assert.equal(options.response.status, 200)
+        assert.deepEqual(options.payload.data.items.map(({ id }) => id), [
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20,
+        ])
+        assert.deepEqual(Object.keys(options.payload.data.items[0]).sort(), ['code', 'id', 'name'])
+        const input = { code: 'TESTUI10', name: 'Phòng ban kiểm thử', manager_id: 1 }
+        for (const token of ['', second.token]) {
+          failure(await first.request('departments', { method: 'POST', body: input, token }), 'csrf')
+        }
+
+        for (const [invalid, field] of [
+          [{ ...input, code: 'lowercase' }, 'code'],
+          [{ ...input, name: ' '.repeat(3) }, 'name'],
+          [{ ...input, name: 'ắ'.repeat(101) }, 'name'],
+          [{ ...input, description: 'ắ'.repeat(501) }, 'description'],
+          [{ ...input, manager_id: 19 }, 'manager_id'],
+          [{ ...input, manager_id: 21 }, 'manager_id'],
+          [{ ...input, company_id: 2 }, 'company_id'],
+        ]) {
+          const rejected = await first.request('departments', { method: 'POST', body: invalid })
+          assert.equal(rejected.response.status, 422)
+          assert.ok(rejected.payload.errors[field])
+        }
+
+        const create = (hr, body) => hr.request('departments', { method: 'POST', body })
+        const firstResult = await create(first, input)
+        assert.equal(firstResult.response.status, 201)
+        assert.ok(Number.isInteger(firstResult.payload.data.id))
+        assert.equal(firstResult.payload.data.name, input.name)
+        const duplicate = await create(first, input)
+        assert.equal(duplicate.response.status, 422)
+        assert.ok(duplicate.payload.errors.code)
+        const otherTenant = await create(second, { ...input, manager_id: null })
+        assert.equal(otherTenant.response.status, 201)
+
+        runFixture('login-fixture', 'hr-locked')
+        try {
+          failure(await first.request('department-manager-options'), 'invalid_session')
+          assert.equal((await second.request('department-manager-options')).response.status, 200)
+        } finally {
+          runFixture('login-fixture', 'reset')
+        }
+      } finally {
+        runFixture('department-create-fixture', 'reset')
+        runFixture('login-fixture', 'reset')
+      }
+    })
+
+    await t.test('creation validates typed Unicode fields, persisted values and manager options for both tenants', async () => {
+      const first = client(), second = client()
+      await first.login('hr@technova.test')
+      await second.login('hr@codewave.test')
+      const create = (hr, body, options = {}) => hr.request('departments', { method: 'POST', body, ...options })
+      const input = { code: 'CRTVALID', name: 'Phòng tạo thật', description: null, manager_id: null }
+      const reject = async (body, field, message) => {
+        const result = await create(first, body)
+        assert.equal(result.response.status, 422, JSON.stringify(body))
+        assert.equal(result.payload.success, false)
+        assert.equal(result.payload.data, null)
+        assert.ok(result.payload.errors[field], field)
+        if (message) assert.equal(result.payload.errors[field], message)
+        assert.doesNotMatch(JSON.stringify(result.payload), /SQLSTATE|PDOException|TypeError|stack trace|Warning:/i)
+      }
+      try {
+        for (const [hr, start] of [[first, 1], [second, 21]]) {
+          const result = await hr.request('department-manager-options&company_id=' + (start === 1 ? 2 : 1))
+          assert.equal(result.response.status, 200)
+          assert.deepEqual(result.payload.data.items.map(row => row.id), Array.from({ length: 20 }, (_, index) => start + index).filter(id => ![19, 39].includes(id)))
+          assert.ok(result.payload.data.items.every(row => JSON.stringify(Object.keys(row).sort()) === JSON.stringify(['code', 'id', 'name'])))
+          const wrongMethod = await hr.request('department-manager-options', { method: 'POST', body: {} })
+          assert.equal(wrongMethod.response.status, 405)
+          assert.equal(wrongMethod.response.headers.get('allow'), 'GET')
+        }
+        const emptyHr = client()
+        await emptyHr.login('collision@test.test', '', 'Other@123')
+        assert.deepEqual((await emptyHr.request('department-manager-options')).payload.data.items, [])
+        for (const [field, value, message] of [
+          ['code', '', 'Hãy nhập mã phòng ban.'], ['code', 'A'.repeat(11), 'Không nhập quá 10 ký tự.'],
+          ['code', 'lower', 'Mã chỉ gồm chữ in hoa và số.'], ['code', 'CRT-01', 'Mã chỉ gồm chữ in hoa và số.'],
+          ['name', '', 'Hãy nhập tên phòng ban.'], ['name', '😀'.repeat(101), 'Không nhập quá 100 ký tự.'],
+          ['description', '😀'.repeat(501), 'Không nhập quá 500 ký tự.'],
+          ['name', '\u00A0\u3000\uFEFF', 'Hãy nhập tên phòng ban.'], ['code', '\u00A0\uFEFF', 'Hãy nhập mã phòng ban.'],
+        ]) await reject({ ...input, [field]: value }, field, message)
+        await reject({}, 'code', 'Hãy nhập mã phòng ban.')
+        for (const field of ['code', 'name']) {
+          const missing = { ...input }; delete missing[field]
+          await reject(missing, field)
+          await reject({ ...input, [field]: null }, field)
+        }
+        for (const field of ['code', 'name', 'description']) {
+          for (const value of [[], {}, true, false, 10, 1.5]) await reject({ ...input, [field]: value }, field)
+        }
+        for (const manager_id of [19, 39, 21, 999999, 0, -1, '1', true, false, [], {}, 1.5, Number.MAX_VALUE]) {
+          await reject({ ...input, manager_id }, 'manager_id', 'Trưởng phòng không hợp lệ.')
+        }
+        for (const field of ['company_id', 'id', 'role', 'extra']) await reject({ ...input, [field]: 2 }, field)
+        for (const rawBody of ['{', '[]', 'null', 'true', '123', '{"name":"bad\\uD800"}']) {
+          const result = await first.request('departments', { method: 'POST', rawBody })
+          assert.equal(result.response.status, 400, rawBody)
+          assert.equal(result.payload.data, null)
+        }
+        const sibling = client(); await sibling.login('hr@technova.test')
+        for (const token of ['', 'invalid-token', second.token, sibling.token]) {
+          failure(await create(first, input, { token }), 'csrf')
+          assert.deepEqual(runFixture('department-create-fixture', 'records'), [])
+        }
+        for (const manager_id of [null, 1, 6]) {
+          const body = { ...input, code: 'CRTNEW' + (manager_id ?? 0), manager_id }
+          const result = await create(first, body)
+          assert.equal(result.response.status, 201)
+          assert.equal(result.payload.code, 201)
+          assert.deepEqual(Object.keys(result.payload.data).sort(), ['code', 'id', 'name'])
+          assert.deepEqual(result.payload.data, { id: result.payload.data.id, code: body.code, name: body.name })
+          const record = runFixture('department-create-fixture', 'records').find(row => row.id === result.payload.data.id)
+          assert.deepEqual(record, { id: result.payload.data.id, company_id: 1, code: body.code, name: body.name, description: null, manager_id })
+          const list = await first.request('departments')
+          assert.equal(list.payload.data.items[0].id, record.id)
+          assert.equal(list.payload.data.items[0].employee_count, 0)
+          assert.equal(list.payload.data.items[0].manager_name, manager_id === null ? null : manager_id === 1 ? 'Nhân viên mẫu 01' : 'Nhân viên mẫu 06')
+        }
+        const unicode = { code: '\uFEFF CRT1234567\u00A0', name: '\u3000' + '😀'.repeat(100) + '\uFEFF', description: '\u2009' + 'ắ'.repeat(500) + '\u202F', manager_id: null }
+        const boundary = await create(first, unicode)
+        assert.equal(boundary.response.status, 201)
+        const record = runFixture('department-create-fixture', 'records').find(row => row.id === boundary.payload.data.id)
+        assert.equal(record.code, 'CRT1234567')
+        assert.equal(record.name, '😀'.repeat(100))
+        assert.equal(record.description, 'ắ'.repeat(500))
+        assert.equal((await create(second, { ...input, code: 'CRT1234567' })).response.status, 201)
+        await reject({ ...input, code: 'CRT1234567' }, 'code', 'Mã phòng ban đã tồn tại.')
+        const revoked = client(); await revoked.login('hr@technova.test')
+        runFixture('login-fixture', 'hr-locked')
+        failure(await create(revoked, { ...input, code: 'CRTLOCKED' }), 'invalid_session')
+        assert.ok(!runFixture('department-create-fixture', 'records').some(row => row.code === 'CRTLOCKED'))
+        assert.equal((await second.request('department-manager-options')).response.status, 200)
+      } finally {
+        runFixture('login-fixture', 'reset')
+        runFixture('department-create-fixture', 'reset')
+      }
+      assert.deepEqual(runFixture('department-create-fixture', 'records'), [])
+      assert.equal((await first.request('departments')).payload.data.pagination.total, 4, 'creation cleanup preserves list fixtures')
+    })
+
+    await t.test('concurrent duplicate creates from two PHP workers and HR sessions insert exactly one row', async () => {
+      const otherPort = await new Promise((accept) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => accept(p)) }) })
+      const otherServer = spawn(php, ['-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${otherPort}`, '-t', 'final-api/web'], { env, stdio: 'ignore' })
+      const otherUrl = `http://127.0.0.1:${otherPort}/index.php?route=`
+      try {
+        for (let i = 0; i < 50; i++) { try { if ((await fetch(otherUrl + 'health')).ok) break } catch { /* second independent PHP worker starting */ } await delay(100) }
+        const first = client(), second = client(otherUrl)
+        await first.login('hr@technova.test')
+        await second.login('hr@technova.test')
+        assert.notEqual(first.id, second.id, 'independent sessions avoid PHP session-lock serialization')
+        for (const manager_id of [null, 1]) {
+          const body = { code: 'CRTRACE' + (manager_id ?? 0), name: 'Concurrent create', manager_id, description: 'Race fixture' }
+          const results = await Promise.all([first, second].map(hr => hr.request('departments', { method: 'POST', body })))
+          assert.deepEqual(results.map(result => result.response.status).sort(), [201, 422])
+          const duplicate = results.find(result => result.response.status === 422)
+          assert.equal(duplicate.payload.errors.code, 'Mã phòng ban đã tồn tại.')
+          assert.equal(duplicate.payload.data, null)
+          assert.doesNotMatch(JSON.stringify(duplicate.payload), /SQLSTATE|PDOException|uq_department_code/)
+          const records = runFixture('department-create-fixture', 'records').filter(row => row.code === body.code)
+          assert.equal(records.length, 1)
+          assert.equal(records[0].company_id, 1)
+          assert.equal(records[0].manager_id, manager_id)
+        }
+      } finally {
+        otherServer.kill()
+        runFixture('department-create-fixture', 'reset')
+      }
+      const hr = client(); await hr.login('hr@technova.test')
+      assert.equal((await hr.request('departments')).payload.data.pagination.total, 4)
     })
 
     await t.test('attendance permits only HR, and a locked HR loses access on the next request', async () => {
