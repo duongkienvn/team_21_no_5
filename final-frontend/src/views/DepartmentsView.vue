@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, nextTick, onMounted, onScopeDispose, ref } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseAlert from '../components/common/BaseAlert.vue'
 import BaseButton from '../components/common/BaseButton.vue'
@@ -8,11 +8,17 @@ import BaseEmpty from '../components/common/BaseEmpty.vue'
 import BasePagination from '../components/common/BasePagination.vue'
 import BaseTable from '../components/common/BaseTable.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
-import { api } from '../services/api.js'
+import { useDepartments } from '../composables/departments.js'
+import { useAuthStore } from '../stores/auth.js'
 
 const router = useRouter()
 const createRoute = 'hr-departments-create'
-const request = inject('departments:get', api.get)
+const auth = useAuthStore()
+const sessionKey = () =>
+  auth.authenticated
+    ? `${auth.role}:${auth.identity.id}:${auth.company?.id}:${auth.csrfToken}`
+    : null
+const { pagination, rows, loading, error, load, changePage } = useDepartments(undefined, sessionKey)
 const pageSizes = [10, 20]
 const columns = [
   { key: 'position', label: 'STT' },
@@ -22,59 +28,23 @@ const columns = [
   { key: 'employee_count', label: 'Số nhân viên đang làm' },
 ]
 
-const selection = ref({ page: 1, per_page: 10 })
-const result = ref(null)
-const loading = ref(true)
-const error = ref(false)
 const table = ref(null)
 const createdDepartmentName = ref('')
-let pending
+watch(sessionKey, () => (createdDepartmentName.value = ''), { flush: 'sync' })
 
-const rows = computed(() => {
-  if (error.value || !result.value) return []
-  const { items, pagination } = result.value
-  const offset = (pagination.page - 1) * pagination.per_page
-  return items.map((item, index) => ({
-    ...item,
-    position: offset + index + 1,
-    manager_name: item.manager_name ?? '—',
-  }))
-})
-
-async function load() {
-  pending?.abort()
-  const controller = new AbortController()
-  pending = controller
-  loading.value = true
-  error.value = false
-  try {
-    const { data } = await request('departments', {
-      params: selection.value,
-      signal: controller.signal,
-    })
-    if (controller.signal.aborted) return
-    if (!Array.isArray(data?.items) || !data.pagination) throw new Error('Invalid department list')
-    result.value = data
-    selection.value = { page: data.pagination.page, per_page: data.pagination.per_page }
-  } catch {
-    if (!controller.signal.aborted) error.value = true
-  } finally {
-    if (pending === controller) {
-      pending = undefined
-      loading.value = false
-    }
-  }
-}
-
-function changePage({ page, perPage }) {
-  selection.value = { page, per_page: perPage }
-  load()
-}
-
-async function retry() {
-  load()
+async function focusTable() {
   await nextTick()
   table.value?.$el.focus()
+}
+
+function retry() {
+  load()
+  focusTable()
+}
+
+function selectPage(selection) {
+  changePage(selection)
+  focusTable()
 }
 
 onMounted(() => {
@@ -86,7 +56,6 @@ onMounted(() => {
   }
   load()
 })
-onScopeDispose(() => pending?.abort())
 </script>
 
 <template>
@@ -108,7 +77,7 @@ onScopeDispose(() => pending?.abort())
 
     <BaseCard flush>
       <div class="departments-summary" role="status">
-        <span v-if="result && !error">{{ result.pagination.total }} phòng ban</span>
+        <span v-if="pagination">{{ pagination.total }} phòng ban</span>
       </div>
       <BaseTable
         ref="table"
@@ -128,12 +97,13 @@ onScopeDispose(() => pending?.abort())
         </template>
       </BaseTable>
       <BasePagination
-        v-if="result"
-        :page="selection.page"
-        :per-page="selection.per_page"
-        :total="result.pagination.total"
+        v-if="pagination"
+        :page="pagination.page"
+        :per-page="pagination.per_page"
+        :total="pagination.total"
+        item-label="phòng ban"
         :page-sizes="pageSizes"
-        @change="changePage"
+        @change="selectPage"
       />
     </BaseCard>
   </div>
@@ -144,7 +114,7 @@ onScopeDispose(() => pending?.abort())
   min-width: 0;
 }
 .departments-summary:not(:empty) {
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   color: var(--muted);
   font-weight: 600;
 }
@@ -158,7 +128,7 @@ onScopeDispose(() => pending?.abort())
 .departments-error {
   display: grid;
   justify-items: start;
-  gap: 12px;
+  gap: var(--space-3);
   white-space: normal;
 }
 </style>
