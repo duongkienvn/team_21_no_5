@@ -6,6 +6,7 @@ const props = defineProps({
   page: { type: Number, required: true },
   perPage: { type: Number, required: true },
   total: { type: Number, required: true },
+  itemLabel: { type: String, default: 'mục' },
   pageSizes: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:page', 'update:perPage', 'change'])
@@ -24,7 +25,7 @@ function changeSize(event) {
 
 <template>
   <nav class="pagination" aria-label="Phân trang">
-    <span>{{ total }} mục · Trang {{ page }} / {{ totalPages }}</span>
+    <span>{{ total }} {{ itemLabel }} · Trang {{ page }} / {{ totalPages }}</span>
     <div class="pager-controls">
       <label v-if="pageSizes.length" class="page-size"
         >Dòng / trang

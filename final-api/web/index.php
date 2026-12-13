@@ -36,6 +36,10 @@ if (($_GET['route'] ?? '') === 'departments') {
     require_once __DIR__ . '/../app/controller/department.php';
     (new DepartmentController())->index($_GET);
 }
+if (($_GET['route'] ?? '') === 'employees') {
+    require_once __DIR__ . '/../app/controller/employee.php';
+    (new EmployeeController())->index($_GET);
+}
 if (($_GET['route'] ?? '') !== 'health') {
     throw new ApiException(404, 'API endpoint not found.');
 }
