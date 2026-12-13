@@ -11,6 +11,16 @@ export const featureRoutes = {
       meta: { title: 'Tạo phòng ban' },
     },
     {
+      path: 'departments',
+      name: 'hr-departments',
+      component: () => import('../views/DepartmentsView.vue'),
+    },
+    {
+      path: 'employees',
+      name: 'hr-employees',
+      component: () => import('../views/EmployeesView.vue'),
+    },
+    {
       path: 'attendance',
       name: 'hr-attendance',
       component: () => import('../views/AttendanceView.vue'),

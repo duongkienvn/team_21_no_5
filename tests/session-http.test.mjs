@@ -104,6 +104,123 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
         assert.equal((await a.request('session')).payload.data.authenticated, true, 'forbidden/CSRF do not destroy session')
       }
     })
+    await t.test('departments are paginated and scoped to the verified HR tenant', async () => {
+      const anonymous = client(), admin = client(), employee = client()
+      failure(await anonymous.request('departments'), 'unauthenticated')
+      await admin.login()
+      await employee.login('employee01@example.test', 'technova')
+      failure(await admin.request('departments'), 'forbidden')
+      failure(await employee.request('departments'), 'forbidden')
+
+      const first = client(), second = client()
+      await first.login('hr@technova.test')
+      await second.login('hr@codewave.test')
+      for (const [hr, otherCompany, expectedIds] of [
+        [first, 2, [4, 3, 2, 1]],
+        [second, 1, [8, 7, 6, 5]],
+      ]) {
+        const { response, payload } = await hr.request('departments&company_id=' + otherCompany)
+        assert.equal(response.status, 200)
+        assert.equal(payload.success, true)
+        assert.deepEqual(payload.data.items.map(({ id }) => id), expectedIds)
+        assert.deepEqual(payload.data.items.map(({ employee_count }) => employee_count), [4, 5, 5, 5])
+        assert.equal(payload.data.items.at(-1).manager_name, 'Nhân viên mẫu 01')
+        assert.deepEqual(payload.data.pagination, { page: 1, per_page: 10, total: 4, total_pages: 1 })
+
+        const empty = await hr.request('departments&page=2&per_page=20')
+        assert.equal(empty.response.status, 200)
+        assert.deepEqual(empty.payload.data.items, [])
+        assert.deepEqual(empty.payload.data.pagination, { page: 2, per_page: 20, total: 4, total_pages: 1 })
+      }
+
+      for (const query of ['page=0', 'page[]=1', 'per_page=11', 'per_page[]=10']) {
+        assert.equal((await first.request('departments&' + query)).response.status, 422)
+      }
+      assert.equal((await first.request('departments', { method: 'POST', body: {} })).response.status, 405)
+
+      runFixture('login-fixture', 'hr-locked')
+      try {
+        failure(await first.request('departments'), 'invalid_session')
+        assert.equal((await second.request('departments')).response.status, 200)
+      } finally {
+        runFixture('login-fixture', 'reset')
+      }
+    })
+
+    await t.test('department pagination covers real 10/20 pages, nullable joins and unequal tenants', async () => {
+      const expected = runFixture('department-fixture', 'create')
+      try {
+        assert.equal(expected[1].length, 25)
+        assert.equal(expected[2].length, 11)
+        const noDepartments = client()
+        await noDepartments.login('collision@test.test', '', 'Other@123')
+        const emptyTenant = await noDepartments.request('departments')
+        assert.equal(emptyTenant.response.status, 200)
+        assert.deepEqual(emptyTenant.payload.data, {
+          items: [], pagination: { page: 1, per_page: 10, total: 0, total_pages: 1 },
+        })
+        for (const [email, companyId] of [['hr@technova.test', 1], ['hr@codewave.test', 2]]) {
+          const hr = client()
+          await hr.login(email)
+          for (const perPage of [10, 20]) {
+            const collected = []
+            for (const page of [1, 2, 3, 4, 1000000]) {
+              const { response, payload } = await hr.request(`departments&page=${page}&per_page=${perPage}&company_id=${3 - companyId}`)
+              assert.equal(response.status, 200)
+              assert.equal(payload.success, true)
+              const offset = (page - 1) * perPage
+              assert.deepEqual(payload.data.items, expected[companyId].slice(offset, offset + perPage))
+              assert.deepEqual(payload.data.pagination, {
+                page, per_page: perPage, total: expected[companyId].length,
+                total_pages: Math.ceil(expected[companyId].length / perPage),
+              })
+              collected.push(...payload.data.items)
+            }
+            assert.deepEqual(collected, expected[companyId], 'no duplicate or missing rows across pages')
+            assert.equal(new Set(collected.map(row => row.id)).size, collected.length)
+          }
+          const defaultPage = await hr.request('departments')
+          assert.equal(defaultPage.payload.data.items.length, 10)
+          assert.equal(defaultPage.payload.data.pagination.per_page, 10)
+        }
+        const first = client()
+        await first.login('hr@technova.test')
+        const all = expected[1]
+        const noEmployees = all.find(row => row.code === 'PAG03')
+        assert.equal(noEmployees.manager_name, null)
+        assert.equal(noEmployees.employee_count, 0)
+        const resignedOnly = all.find(row => row.code === 'PAG01')
+        assert.equal(resignedOnly.employee_count, 0, 'the resigned employee is excluded')
+        const managerElsewhere = all.find(row => row.code === 'PAG02')
+        assert.equal(managerElsewhere.manager_name, 'Nhân viên mẫu 01')
+        assert.equal(managerElsewhere.employee_count, 0, 'a manager in another department is not counted')
+        for (const query of [
+          'page=0', 'page=-1', 'page=', 'page=1.5', 'page=abc', 'page=1e3',
+          'page=1000001', 'page=9223372036854775807', 'page=9223372036854775808',
+          'page=' + '9'.repeat(400), 'page[]=1', 'page[x][y]=1',
+          'per_page=0', 'per_page=-10', 'per_page=', 'per_page=1.5', 'per_page=abc',
+          'per_page=5', 'per_page=11', 'per_page=21', 'per_page=101',
+          'per_page=9223372036854775808', 'per_page=' + '9'.repeat(400),
+          'per_page[]=10', 'per_page[x][y]=20',
+        ]) {
+          const { response, payload } = await first.request('departments&' + query)
+          assert.equal(response.status, 422, query)
+          assert.equal(payload.success, false)
+          assert.equal(payload.code, 422)
+          assert.equal(payload.data, null)
+          assert.ok(Object.keys(payload.errors).length, query)
+          assert.doesNotMatch(JSON.stringify(payload), /SQLSTATE|stack trace|PDOException/i)
+        }
+      } finally {
+        runFixture('department-fixture', 'reset')
+      }
+      const hr = client()
+      await hr.login('hr@technova.test')
+      const restored = await hr.request('departments')
+      assert.equal(restored.payload.data.pagination.total, 4, 'department fixtures are cleaned before attendance/employee tests')
+      assert.deepEqual(restored.payload.data.items.map(row => row.employee_count), [4, 5, 5, 5])
+    })
+
     await t.test('department creation enforces HR, CSRF and tenant boundaries', async () => {
       const anonymous = client(), admin = client(), employee = client(), first = client(), second = client()
       await admin.login()
@@ -320,6 +437,54 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
       assert.equal((await other.request('session')).payload.data.company.id, 2)
       assert.equal((await otherEmployee.request('session')).payload.data.company.id, 2)
     })
+    await t.test('employee list is HR-only, paginated, and scoped to the session tenant', async () => {
+      runFixture('login-fixture', 'reset')
+      const anonymous = client()
+      const anonymousResult = await anonymous.request('employees')
+      assert.equal(anonymousResult.response.status, 403)
+      assert.equal(anonymousResult.payload.errors.auth, 'unauthenticated')
+
+      const admin = client(), employee = client()
+      await admin.login()
+      await employee.login('employee01@example.test', 'technova')
+      for (const account of [admin, employee]) {
+        const denied = await account.request('employees')
+        assert.equal(denied.response.status, 403)
+        assert.equal(denied.payload.errors.auth, 'forbidden')
+      }
+
+      for (const [email, companyId, firstId, foreignId] of [
+        ['hr@technova.test', 1, 20, 40],
+        ['hr@codewave.test', 2, 40, 20],
+      ]) {
+        const hr = client()
+        await hr.login(email)
+        const { response, payload } = await hr.request(`employees&page=1&per_page=20&company_id=${3 - companyId}`)
+        assert.equal(response.status, 200)
+        assert.equal(payload.success, true)
+        assert.deepEqual(payload.data.pagination, { page: 1, per_page: 20, total: 19, total_pages: 1 })
+        assert.deepEqual(payload.data.items.map((row) => row.id), [firstId, ...Array.from({ length: 18 }, (_, i) => firstId - 2 - i)])
+        assert.ok(payload.data.items.every((row) => row.status === 1))
+        assert.ok(!payload.data.items.some((row) => row.id === foreignId))
+        assert.deepEqual(Object.keys(payload.data.items[0]).sort(), [
+          'code', 'contract_type', 'department_name', 'id', 'job_title', 'join_date', 'level', 'name', 'skills', 'status',
+        ])
+        assert.match(payload.data.items[0].join_date, /^\d{4}-\d{2}-\d{2}$/)
+        assert.ok(Array.isArray(payload.data.items[0].skills))
+      }
+
+      for (const params of ['page=0', 'page[]=1', 'per_page=19', 'per_page=21', 'per_page[]=20']) {
+        const hr = client(); await hr.login('hr@technova.test')
+        const { response, payload } = await hr.request(`employees&${params}`)
+        assert.equal(response.status, 422, params)
+        assert.equal(payload.data, null)
+      }
+      const hr = client(); await hr.login('hr@technova.test')
+      const wrongMethod = await hr.request('employees', { method: 'POST', body: {} })
+      assert.equal(wrongMethod.response.status, 405)
+      assert.equal(wrongMethod.response.headers.get('allow'), 'GET')
+    })
+
     await t.test('resigned employee and inactive Admin lose access on next protected request', async () => {
       runFixture('login-fixture', 'reset')
       const a = client(), b = client(); await a.login('employee01@example.test','technova'); await b.login()

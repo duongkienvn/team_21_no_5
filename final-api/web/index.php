@@ -37,16 +37,17 @@ if (($_GET['route'] ?? '') === 'department-manager-options') {
     (new DepartmentCreateController())->managerOptions();
 }
 if (($_GET['route'] ?? '') === 'departments') {
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-        $listController = __DIR__ . '/../app/controller/department.php';
-        if (!is_file($listController)) {
-            throw new ApiException(404, 'Department list endpoint not installed.');
-        }
-        require_once $listController;
+    $method = require_method(['GET', 'POST']);
+    if ($method === 'GET') {
+        require_once __DIR__ . '/../app/controller/department.php';
         (new DepartmentController())->index($_GET);
     }
     require_once __DIR__ . '/../app/controller/department_create.php';
     (new DepartmentCreateController())->store();
+}
+if (($_GET['route'] ?? '') === 'employees') {
+    require_once __DIR__ . '/../app/controller/employee.php';
+    (new EmployeeController())->index($_GET);
 }
 if (($_GET['route'] ?? '') !== 'health') {
     throw new ApiException(404, 'API endpoint not found.');

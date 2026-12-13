@@ -127,6 +127,41 @@ test('the registered attendance view opens from HR navigation and blocks other r
   }
 })
 
+test('the employee list is linked from HR navigation and protected by the HR role', async () => {
+  const hr = routerFor('hr')
+  const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'employees')
+  assert.deepEqual(item.to, { name: 'hr-employees' })
+  await hr.push(item.to)
+  assert.equal(hr.currentRoute.value.fullPath, '/hr/employees')
+  assert.equal(hr.currentRoute.value.meta.navId, 'employees')
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/employees')
+    assert.equal(router.currentRoute.value.name, 'login')
+  }
+})
+
+test('the department view opens through real HR navigation and direct URLs with role protection', async () => {
+  const hr = routerFor('hr')
+  const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'departments')
+  assert.deepEqual(item.to, { name: 'hr-departments' })
+  assert.equal(item.unavailable, false)
+  assert.equal(hr.hasRoute('hr-departments-create'), false)
+  await hr.push(item.to)
+  assert.equal(hr.currentRoute.value.fullPath, '/hr/departments')
+  assert.equal(hr.currentRoute.value.meta.navId, 'departments')
+  assert.deepEqual(hr.currentRoute.value.meta.roles, ['hr'])
+  const refreshed = routerFor('hr')
+  await refreshed.push('/hr/departments')
+  assert.equal(refreshed.currentRoute.value.name, 'hr-departments')
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/departments')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
+  }
+})
+
 test('registering B/C components enables their navigation and keeps role/active metadata', async () => {
   const features = {
     hr: [
