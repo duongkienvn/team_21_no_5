@@ -5,6 +5,11 @@ export const featureRoutes = {
   admin: [],
   hr: [
     {
+      path: 'employees',
+      name: 'hr-employees',
+      component: () => import('../views/EmployeesView.vue'),
+    },
+    {
       path: 'attendance',
       name: 'hr-attendance',
       component: () => import('../views/AttendanceView.vue'),

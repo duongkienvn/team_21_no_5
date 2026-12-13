@@ -263,6 +263,54 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
       assert.equal((await other.request('session')).payload.data.company.id, 2)
       assert.equal((await otherEmployee.request('session')).payload.data.company.id, 2)
     })
+    await t.test('employee list is HR-only, paginated, and scoped to the session tenant', async () => {
+      runFixture('login-fixture', 'reset')
+      const anonymous = client()
+      const anonymousResult = await anonymous.request('employees')
+      assert.equal(anonymousResult.response.status, 403)
+      assert.equal(anonymousResult.payload.errors.auth, 'unauthenticated')
+
+      const admin = client(), employee = client()
+      await admin.login()
+      await employee.login('employee01@example.test', 'technova')
+      for (const account of [admin, employee]) {
+        const denied = await account.request('employees')
+        assert.equal(denied.response.status, 403)
+        assert.equal(denied.payload.errors.auth, 'forbidden')
+      }
+
+      for (const [email, companyId, firstId, foreignId] of [
+        ['hr@technova.test', 1, 20, 40],
+        ['hr@codewave.test', 2, 40, 20],
+      ]) {
+        const hr = client()
+        await hr.login(email)
+        const { response, payload } = await hr.request(`employees&page=1&per_page=20&company_id=${3 - companyId}`)
+        assert.equal(response.status, 200)
+        assert.equal(payload.success, true)
+        assert.deepEqual(payload.data.pagination, { page: 1, per_page: 20, total: 19, total_pages: 1 })
+        assert.deepEqual(payload.data.items.map((row) => row.id), [firstId, ...Array.from({ length: 18 }, (_, i) => firstId - 2 - i)])
+        assert.ok(payload.data.items.every((row) => row.status === 1))
+        assert.ok(!payload.data.items.some((row) => row.id === foreignId))
+        assert.deepEqual(Object.keys(payload.data.items[0]).sort(), [
+          'code', 'contract_type', 'department_name', 'id', 'job_title', 'join_date', 'level', 'name', 'skills', 'status',
+        ])
+        assert.match(payload.data.items[0].join_date, /^\d{4}-\d{2}-\d{2}$/)
+        assert.ok(Array.isArray(payload.data.items[0].skills))
+      }
+
+      for (const params of ['page=0', 'page[]=1', 'per_page=19', 'per_page=21', 'per_page[]=20']) {
+        const hr = client(); await hr.login('hr@technova.test')
+        const { response, payload } = await hr.request(`employees&${params}`)
+        assert.equal(response.status, 422, params)
+        assert.equal(payload.data, null)
+      }
+      const hr = client(); await hr.login('hr@technova.test')
+      const wrongMethod = await hr.request('employees', { method: 'POST', body: {} })
+      assert.equal(wrongMethod.response.status, 405)
+      assert.equal(wrongMethod.response.headers.get('allow'), 'GET')
+    })
+
     await t.test('resigned employee and inactive Admin lose access on next protected request', async () => {
       runFixture('login-fixture', 'reset')
       const a = client(), b = client(); await a.login('employee01@example.test','technova'); await b.login()
