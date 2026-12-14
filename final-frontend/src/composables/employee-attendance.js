@@ -17,9 +17,9 @@ export function useEmployeeAttendance(route, sessionKey, request = api.get) {
   let selectedMonth = ''
   let pending = null
 
-  async function load(month = selectedMonth) {
+  async function load(month = selectedMonth, { force = false, syncDraft = true } = {}) {
     const session = sessionKey()
-    if (!session || (pending && month === selectedMonth)) return
+    if (!session || (!force && pending && month === selectedMonth)) return
     pending?.abort()
     selectedMonth = month
     const controller = new AbortController()
@@ -35,7 +35,7 @@ export function useEmployeeAttendance(route, sessionKey, request = api.get) {
       if (controller.signal.aborted || sessionKey() !== session) return
       data.value = result.data
       currentMonth.value = result.data.current_month
-      if (!month) draftMonth.value = currentMonth.value
+      if (!month && syncDraft) draftMonth.value = currentMonth.value
     } catch (cause) {
       if (controller.signal.aborted || sessionKey() !== session) return
       error.value = {
@@ -83,6 +83,11 @@ export function useEmployeeAttendance(route, sessionKey, request = api.get) {
     draftMonth,
     currentMonth: computed(() => currentMonth.value),
     submit: () => load(draftMonth.value),
+    refreshCurrentMonth(month, serverMonth) {
+      const visibleMonth = selectedMonth || currentMonth.value || serverMonth
+      if (month !== serverMonth || visibleMonth !== serverMonth) return
+      return load(selectedMonth, { force: true, syncDraft: !currentMonth.value })
+    },
     cancel,
     load,
   }

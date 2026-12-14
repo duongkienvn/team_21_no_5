@@ -1,5 +1,6 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import EmployeeAttendanceOverview from '../components/attendance/EmployeeAttendanceOverview.vue'
 import BaseAlert from '../components/common/BaseAlert.vue'
 import BaseButton from '../components/common/BaseButton.vue'
 import BaseCard from '../components/common/BaseCard.vue'
@@ -16,11 +17,17 @@ import {
   useEmployeeAttendance,
 } from '../composables/employee-attendance.js'
 import { useAuthStore } from '../stores/auth.js'
+import { useEmployeeAttendanceStore } from '../stores/employee-attendance.js'
 
 const auth = useAuthStore()
-const { data, draftMonth, currentMonth, loading, error, load, submit } = useEmployeeAttendance(
-  'employee-attendance',
-  () => employeeAttendanceSession(auth),
+const attendance = useEmployeeAttendanceStore()
+const { data, draftMonth, currentMonth, loading, error, load, submit, refreshCurrentMonth } =
+  useEmployeeAttendance('employee-attendance', () => employeeAttendanceSession(auth))
+watch(
+  () => attendance.lastChange,
+  (change) => {
+    if (change) void refreshCurrentMonth(change.month, change.serverMonth)
+  },
 )
 const cards = computed(() => {
   if (!data.value) return []
@@ -54,6 +61,7 @@ const columns = [
 <template>
   <div class="employee-attendance">
     <PageHeader title="Chấm công và lịch sử" />
+    <EmployeeAttendanceOverview :home="false" />
     <BaseCard v-if="currentMonth">
       <form class="month-filter" @submit.prevent="submit">
         <BaseInput
@@ -62,7 +70,7 @@ const columns = [
           label="Tháng công"
           type="month"
           min="1000-01"
-          :max="currentMonth"
+          :max="attendance.data?.current_month || currentMonth"
           placeholder="YYYY-MM"
           pattern="[1-9][0-9]{3}-(0[1-9]|1[0-2])"
           required
