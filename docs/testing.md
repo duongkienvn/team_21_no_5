@@ -270,8 +270,87 @@ focus; Shift+Tab trapped focus. 1440/768/390/320 layouts had no page/modal overf
 prevented duplicate writes and waited for confirmation; Offline showed uncertain outcome and read-only
 verification without resending. Stale-row conflicts required refresh; size 20/page 2 final-row deletion returned
 to page 1 with applied filter/size preserved. Expected 403/401/409/Offline network errors were observed, not
-application exceptions. These are local results, not a new remote Actions run. B's upload integration and
-Issue #27 password resetting remain pending.
+application exceptions. These are local results, not a new remote Actions run. B's shared upload
+integration remains pending. Issue #27 password resetting is verified below.
+
+### Admin HR password-reset tests (No2)
+
+Install locked Composer dependencies first. Set DB host/port/user/password to a local disposable MySQL 8
+service with CREATE DATABASE and Performance Schema lock-observer privileges; never a production DB.
+Set `PHP_BIN` to the PHP 8.2 executable on Windows (`C:/xampp/php/php.exe` when applicable).
+
+```sh
+php tests/hr-temporary-password.php
+node --test tests/hr-password-reset-http.test.mjs
+```
+
+The suite creates `hrm_hr_reset_test_<random>` databases and private `.local/hr-reset-*` session/log
+directories, retained for inspection. A router outside `final-api/web`, explicitly passed only to owned
+CLI servers, injects the existing shared mail transport. Production has no HTTP/header/config fake-mail
+switch. A nonce-authenticated loopback control peer captures bodies only in RAM, uses `.test` recipients,
+and models acceptance/rejection/exception/configuration failure/delay. It never connects external SMTP,
+persists generated credentials or changes owner configuration. Assertion failures report static labels,
+never secret-bearing values. All pending HTTP is drained before reset; owned child processes, sockets
+and transactions have bounded cleanup; no unrelated processes or databases are removed.
+
+43 HTTP tests (42 scenarios plus parent) cover live roles/revocation/CSRF/validation/spoofing, exact
+subject/body/current recipient, guarded affected-row success, bcrypt/new/old Login behavior, status 0/2,
+unrelated state/timestamp preservation, rollback/no-mail-before-update, failure/explicit retry, two
+commit uncertainty outcomes, complete No1→No2 list→reset→Login integration and pending-list rollback.
+Deterministic mail gates and real Performance Schema `data_lock_waits`/`data_locks`/`threads` edges
+verify independent workers waiting on the exact fixture company/user PRIMARY row. Races include two
+Admins, failure followed by a waiting explicit attempt, No1 before/after reset, lock/unlock and deletion
+in both orders. A real 5-second InnoDB wait timeout checks rollback and subsequent progress. There is
+no transaction-cache polling or sleep-only concurrency proof. Generator tests run 512 structural samples
+and 3 bcrypt checks; security comes from inspecting CSPRNG construction, not a uniqueness assertion.
+
+For manual browser checks, run `node tests/hr-password-reset-browser.mjs` interactively with the same
+disposable DB environment; it prints only nonsecret server/DB metadata and starts Vue on port 5173.
+Use fresh browser contexts and fixture Admin `reset-admin`, initial password `ResetFixture@123`, HR
+`hr1@reset.test` etc. `hr2@reset.test` starts without a request; 3 is locked and 4 unactivated.
+`tests/hr-password-reset-browser.js` provides DevTools helpers. Trusted CLI stdin commands:
+
+```json
+{"action":"configure","mode":"reject"}
+{"action":"configure","mode":"accept","gate":true}
+{"action":"release"}
+{"action":"inspect"}
+{"action":"verify"}
+{"action":"reset"}
+{"action":"stop"}
+```
+
+`verify` checks the latest captured credential against persisted hash and real Login API, returning only
+booleans/nonsecret state; it never sends that password to Admin Vue or browser tools. `old-login` checks
+the fixture's original login after rollback. Drain/release mail before fixture reset. Stop terminates only
+owned PHP/Vite/peer processes. No screenshots or raw transport data should be committed.
+
+Review on 2026-12-14: Windows PHP 8.2.12/MySQL 8.0.39 passed 43/43 new HTTP tests; Ubuntu 24.04,
+PHP 8.2.36/Node 22.24.0/MySQL 8.0.46 passed 43/43 on three consecutive runs (zero skips).
+Existing HTTP suites passed 278/278 on both systems: 56 auth/session/department/employee/attendance,
+58 No13, 36 No1, 66 Admin list and 62 lock/unlock/delete. Frontend passed 142/142 (all 133 existing plus
+9 reset tests). Further checks passed: 512 generator samples/3 bcrypt checks, 49 DB assertions,
+1 configuration check, 22 rate-limit assertions, 79 mail assertions, 3 SMTP loopback tests on each
+system, 4 generic HTTP checks, 3 UI-token/contrast tests and PHP syntax across 51 files.
+Composer strict validation/audit, ESLint, Prettier, production build, actionlint and diff checks passed.
+A targeted mutation bypassing mail failure detection incorrectly committed a new hash/cleared flag;
+the rollback assertion detected it. Restoring the original model passed the rollback check again.
+These are local and Docker CI-equivalent results; no new remote GitHub Actions run was performed.
+Browser used actual Vue/PHP/isolated MySQL: No1 public form → pending filter → Cancel (zero mail/DB
+change, focus restored) → success → pending removal; old credential failed the Login form, while the
+generated credential passed Login API within private transport memory. Mail rejection preserved pending
+state/old login, deliberate retry succeeded. Two isolated Admin contexts proved stale conflict/read
+refresh without second mail. Lock/unlock/delete still worked. 1440/768/390/320px contained the page/modal;
+Shift+Tab focus trap, Escape/restoration, busy/repeated-click guard, Offline verification without replay,
+Slow 3G success, and empty browser storage were checked. Expected 401/409/502/Offline network errors
+occurred; no generated passwords entered browser tooling. This is not a full assistive-technology audit.
+
+External inbox acceptance remains pending: securely configure the existing shared service outside Git,
+use an authorized test mailbox and isolated HR account, submit No1, process through Admin, verify actual
+receipt, old login failure and new login success. Never send to seeded real addresses. This task used no
+real credentials/mail and did not modify the owner's mail configuration. Business logic/shared-service
+integration and loopback SMTP are separate evidence from inbox delivery. Required email references
+future No5 profile/change-password; that screen remains outside #27.
 
 ### Mail tests and real SMTP verification
 

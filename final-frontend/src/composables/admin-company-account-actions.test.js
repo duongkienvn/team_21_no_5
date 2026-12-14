@@ -4,7 +4,8 @@ import { effectScope, ref } from 'vue'
 import { ApiError } from '../services/api.js'
 import { companyAccountActions, useCompanyAccountActions } from './admin-company-account-actions.js'
 
-const row = (status = 1) => ({ id: 4, status, email: 'hr4@actions.test', reset_requested: 1 })
+const row = (status = 1) => ({ id: 4, status, email: 'hr4@actions.test', reset_requested: 0 })
+const pendingRow = (status = 1) => ({ ...row(status), reset_requested: 1 })
 const deferred = () => {
   let resolve, reject
   const promise = new Promise((a, b) => {
@@ -39,7 +40,7 @@ function setup(t, overrides = {}) {
   t.after(() => scope.stop())
   return { actions, scope, key, calls, refreshes }
 }
-test('action visibility follows status without password-reset or activation actions', () => {
+test('action visibility without pending reset follows status', () => {
   assert.deepEqual(companyAccountActions(row(0)), ['delete'])
   assert.deepEqual(companyAccountActions(row(1)), ['lock', 'delete'])
   assert.deepEqual(companyAccountActions(row(2)), ['unlock', 'delete'])
@@ -224,4 +225,123 @@ test('unmount aborts and suppresses mutation completion; a different Admin start
   key.value = 'admin:2:new'
   actions.open('lock', row())
   assert.equal(actions.target.value, null)
+})
+
+test('reset visibility depends only on pending flag across all three statuses', () => {
+  for (const status of [0, 1, 2]) {
+    assert.ok(companyAccountActions(pendingRow(status)).includes('reset-password'))
+    assert.ok(!companyAccountActions(row(status)).includes('reset-password'))
+  }
+})
+test('reset exact confirmation, cancellation and id-only success with current recipient', async (t) => {
+  const { actions, calls, refreshes } = setup(t, {
+    client: {
+      post: async (route, body) => {
+        calls.push({ route, body })
+        return { data: { id: 4, email: 'current@actions.test', reset_requested: 0 } }
+      },
+    },
+  })
+  actions.open('reset-password', pendingRow(2))
+  assert.equal(
+    actions.confirmation.value.message,
+    'Cấp lại mật khẩu cho hr4@actions.test? Mật khẩu mới sẽ được gửi qua email.',
+  )
+  actions.cancel()
+  assert.equal(calls.length, 0)
+  actions.open('reset-password', pendingRow())
+  assert.equal(await actions.confirm(), true)
+  assert.deepEqual(calls, [{ route: 'admin-company-account-reset-password', body: { id: 4 } }])
+  assert.equal(actions.notice.value, 'Đã gửi mật khẩu mới tới current@actions.test.')
+  assert.equal(refreshes.length, 1)
+  assert.equal(actions.target.value, null)
+  assert.ok(!Object.keys(actions).some((key) => /password/i.test(key)))
+})
+for (const outcome of ['unknown', 'not_submitted'])
+  test(`reset mail failure ${outcome} retains target without auto replay; intentional reopen allowed`, async (t) => {
+    let count = 0
+    const { actions, refreshes } = setup(t, {
+      client: {
+        post: async () => {
+          count++
+          throw new ApiError('unsafe provider detail', 502, {
+            reason: 'mail_failed',
+            mail_outcome: outcome,
+          })
+        },
+      },
+    })
+    actions.open('reset-password', pendingRow())
+    assert.equal(await actions.confirm(), false)
+    assert.ok(actions.error.value.startsWith('Không gửi được email, vui lòng thử lại.'))
+    assert.ok(!actions.error.value.includes('unsafe'))
+    assert.equal(actions.target.value.id, 4)
+    await actions.confirm()
+    assert.equal(count, 1)
+    assert.equal(refreshes.length, 0)
+    actions.cancel()
+    actions.open('reset-password', pendingRow())
+    await actions.confirm()
+    assert.equal(count, 2)
+  })
+test('already processed reset closes stale confirmation, refreshes read and displays warning', async (t) => {
+  const { actions, refreshes } = setup(t, {
+    client: {
+      post: async () => {
+        throw new ApiError('conflict', 409, { reason: 'reset_not_pending' })
+      },
+    },
+  })
+  actions.open('reset-password', pendingRow())
+  assert.equal(await actions.confirm(), false)
+  assert.equal(actions.target.value, null)
+  assert.equal(actions.warning.value, true)
+  assert.match(actions.notice.value, /đã được xử lý/)
+  assert.equal(refreshes.length, 1)
+})
+for (const failure of [
+  new ApiError('network'),
+  new ApiError('unknown commit', 503, { reason: 'reset_outcome_unknown' }),
+  new ApiError('csrf', 403, { auth: 'csrf' }),
+])
+  test(`reset failure ${failure.status}/${failure.message} never auto replays`, async (t) => {
+    let count = 0
+    const { actions, refreshes } = setup(t, {
+      client: {
+        post: async () => {
+          count++
+          throw failure
+        },
+      },
+    })
+    actions.open('reset-password', pendingRow())
+    await actions.confirm()
+    await actions.confirm()
+    assert.equal(count, 1)
+    assert.equal(refreshes.length, 0)
+    assert.equal(actions.notice.value, '')
+    assert.ok(actions.error.value)
+  })
+test('reset duplicate guard, logout and late completion preserve empty session state', async (t) => {
+  const pending = deferred()
+  let count = 0
+  const { actions, key } = setup(t, {
+    client: {
+      post: () => {
+        count++
+        return pending.promise
+      },
+    },
+  })
+  actions.open('reset-password', pendingRow())
+  const work = actions.confirm()
+  assert.equal(actions.busy.value, true)
+  assert.equal(actions.cancel(), false)
+  assert.equal(await actions.confirm(), false)
+  key.value = null
+  pending.resolve({ data: { id: 4, email: 'hr4@actions.test', reset_requested: 0 } })
+  assert.equal(await work, false)
+  assert.equal(count, 1)
+  assert.equal(actions.target.value, null)
+  assert.equal(actions.notice.value, '')
 })
