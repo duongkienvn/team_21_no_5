@@ -15,6 +15,8 @@ not on PATH (PowerShell example: `$env:PHP_BIN='C:\xampp\php\php.exe'`). No PHP 
 
 ```sh
 php tests/config.php
+php tests/mail.php
+node --test tests/mail-smtp.test.mjs
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
 ```
@@ -37,17 +39,53 @@ bypass in the public application. New business APIs must add their own cross-ten
 Lint every PHP source/test file. Bash:
 
 ```sh
-find final-api tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
+find final-api/app final-api/web tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
+php -l final-api/config.example.php
 ```
 
 PowerShell equivalent:
 
 ```powershell
-Get-ChildItem final-api,tests -Recurse -File -Filter *.php | ForEach-Object {
+Get-ChildItem final-api/app,final-api/web,tests -Recurse -File -Filter *.php | ForEach-Object {
   php -l $_.FullName
   if ($LASTEXITCODE -ne 0) { throw "PHP syntax check failed: $($_.FullName)" }
 }
+php -l final-api/config.example.php
 ```
+
+### Mail tests and real SMTP verification
+
+Run `composer install --working-dir=final-api --no-interaction --prefer-dist` first, with PHP `openssl` and
+`mbstring`. `php tests/mail.php` uses an in-memory SMTP peer to test MIME/UTF-8, STARTTLS/SMTPS, certificate
+options, auth/delivery/config failures, injection, HTML escaping, trusted URLs, encoding and redacted errors.
+`node --test tests/mail-smtp.test.mjs` uses only loopback TCP peers for actual connection failure, read timeout
+and STARTTLS refusal (no credentials/body sent before TLS). Neither command contacts an external provider.
+The existing DB/login/session/attendance tests must also pass with `SMTP_HOST` empty, confirming mail is lazy.
+
+Actual mailbox verification is a separate manual step, **not verified by these automated tests**:
+
+1. Obtain an explicitly authorized test inbox and SMTP provider/app credentials. Never send to seed accounts.
+2. Install locked dependencies; fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`, `SMTP_USERNAME`,
+   `SMTP_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `SMTP_TIMEOUT`, `FRONTEND_PUBLIC_URL` in
+   ignored `final-api/config.local.php` or the process environment. Use provider-authorized sender settings;
+   configure PHP/OpenSSL trusted CA certificates. Full settings: [mail contract](development.md#shared-email-service).
+3. From the repo root, explicitly set the authorized recipient and run the CLI-only smoke script:
+
+   ```powershell
+   $env:MAIL_TEST_RECIPIENT='your-authorized-test-mailbox@example.com'
+   php tests/mail-smoke.php
+   Remove-Item Env:MAIL_TEST_RECIPIENT
+   ```
+
+   Bash: `MAIL_TEST_RECIPIENT='your-authorized-test-mailbox@example.com' php tests/mail-smoke.php`.
+   If PHP is not on PATH, use its full executable path. No SMTP secrets go on the command line.
+4. Confirm actual inbox receipt (also check spam), Vietnamese subject/body, text/HTML alternatives and the
+   configured host/subpath with one URL-encoded `token`. The token is synthetic/unpersisted and cannot activate
+   an account; the proposed Vue destination may remain unavailable until its issue is implemented. Do not
+   interpret SMTP acceptance alone as mailbox delivery or workflow completion. Record outcome without tokens,
+   message bodies or credentials; diagnose provider login/firewall/CA settings without enabling raw SMTP logs.
+
+CI installs/audits the backend lockfile and runs both deterministic mail suites, never the smoke script.
 
 ### HTTP integration servers
 
@@ -121,7 +159,7 @@ cancels older runs for the same PR/ref. Jobs run in parallel on Ubuntu 24.04:
 
 | Check           | Runtime and steps                                                                                                                                                                                                                                                                       |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Backend CI**  | PHP 8.2 with pdo_mysql/mbstring/session/fileinfo, Node.js 22, disposable MySQL 8.0 service; query readiness, schema/seed import, PHP syntax/config/database, login/session suites, HTTP servers/readiness/integration, failure logs and unconditional server cleanup; 15-minute timeout |
+| **Backend CI**  | PHP 8.2 with pdo_mysql/mbstring/session/fileinfo/openssl, Composer 2 locked install/validation/audit, Node.js 22, disposable MySQL 8.0; schema/seed, PHP syntax/config/database, deterministic mail, login/session, HTTP integration, failure logs and unconditional server cleanup; 15-minute timeout |
 | **Frontend CI** | Node.js 22, npm lockfile cache/install, ESLint, Prettier, frontend tests, UI-token/contrast checks and production build; 10-minute timeout                                                                                                                                              |
 
 MySQL uses a disposable `hrm_ci` database and service-only credentials; its root account needs CREATE DATABASE
@@ -211,7 +249,16 @@ were removed after checks; normal-state console was clean.
 Workspace review additionally verified refresh for all five accounts, identical employee email across tenants,
 session revocation from MySQL, offline/retry and real Vue → PHP → MySQL health 200. The old README recorded
 local validation before that implementation was pushed; it does not establish a current remote CI result.
-Future mail/upload/business APIs still need their own tests as they are implemented.
+Future upload/business APIs still need their own tests as they are implemented.
+
+Shared mail review (2026-12-14): PHP 8.2.12/MySQL 8.0.39; 79 mail assertions, 3 loopback SMTP tests,
+49 database assertions, configuration check, 56 login/session/business integration tests, 4 HTTP checks,
+58 frontend tests and 3 UI-token tests passed. All 30 application/test/example PHP files passed syntax checks;
+Composer strict validation/install/audit, npm locked install/lint/format/build, actionlint 1.7.12 and
+`git diff --check` passed. Inverting the TLS-mode validation guard caused the mail suite to fail as expected;
+restoring it returned the suite to green. Login/session/business/health checks ran with SMTP unconfigured.
+No external SMTP delivery or new GitHub Actions run was performed; an authorized mailbox and provider
+credentials remain required for the manual smoke procedure above. No browser/UI changes were made.
 
 ### Existing review screenshots
 

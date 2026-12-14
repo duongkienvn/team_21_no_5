@@ -10,8 +10,10 @@ HRM provides separate workspaces for system administrators, company HR managers 
 The current application includes unified login, session-based authorization and role-specific Home pages,
 with a Vietnamese interface based on the Quiet Workspace design system.
 
-Company administration, department and employee management, attendance, leave, registration and profile
-workflows remain planned. Their navigation entries are marked unavailable until implemented.
+T2 also includes tenant-scoped HR department listing/creation, the basic employee list and sample monthly
+attendance data (merged PRs [#14](https://github.com/duongkienvn/team_21_no_5/pull/14)–[#17](https://github.com/duongkienvn/team_21_no_5/pull/17), closed issues #9–#12).
+Company administration, remaining organization/attendance features, leave, registration and profile
+workflows remain planned. Their navigation entries stay unavailable until implemented.
 See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 
 ## Key Features
@@ -21,6 +23,8 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - Shared, responsive layouts with keyboard-accessible menus and a mobile navigation drawer.
 - A development-only component showcase protected by authentication.
 - MySQL schema and reproducible demo data for two independent companies.
+- HR department list/create, basic employee list and sample monthly attendance, backed by tenant-scoped APIs.
+- Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
 
 ![HR workspace showing role-specific navigation and unavailable business features](docs/ui/review/home-hr-desktop.png)
 
@@ -48,17 +52,21 @@ docs/               Integration guides, assignments and UI references
 
 ### Prerequisites
 
-- PHP 8.2+ with `pdo_mysql`, `mbstring`, `session` and `fileinfo`.
+- PHP 8.2+ with `pdo_mysql`, `mbstring`, `session`, `fileinfo` and `openssl`; Composer 2.
 - Node.js 22.13+ within the 22.x line and npm, or another version allowed by [package.json](final-frontend/package.json).
 - MySQL 8.0 and a MySQL client.
 
 See [runtime compatibility and configuration](docs/development.md#runtime-and-configuration)
-for tested versions and the course environment requirements. No Composer installation is currently needed.
+for tested versions and the course environment requirements.
 
 ```sh
 git clone https://github.com/duongkienvn/team_21_no_5.git
 cd team_21_no_5
+composer install --working-dir=final-api --no-interaction --prefer-dist
 ```
+
+SMTP is configured only when a feature sends mail; login/health/attendance do not require mail credentials.
+Follow [SMTP setup and manual verification](docs/testing.md#mail-tests-and-real-smtp-verification) before testing delivery.
 
 ### Database
 

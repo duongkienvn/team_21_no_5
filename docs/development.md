@@ -18,7 +18,10 @@ Use this guide when extending the existing application. Business scope, owners a
 The PHP/Node course baselines have not been verified locally. The source currently uses PHP 8.2-compatible
 syntax; the exact frontend engine range is `^20.19.0 || ^22.13.0 || >=24` in
 [package.json](../final-frontend/package.json). Use `npm ci` to keep the existing lockfile.
-If XAMPP PHP is not on PATH, replace `php` with its executable path. Composer is not currently required.
+If XAMPP PHP is not on PATH, replace `php` with its executable path. Install Composer 2 and run
+`composer install --working-dir=final-api --no-interaction --prefer-dist` from the repository root.
+SMTP requires `openssl`; Composer verifies PHP extension requirements. Commit `composer.json`/`composer.lock`,
+never `vendor/`. The backend remains plain PHP.
 
 Backend precedence is **process environment > ignored `final-api/config.local.php` > code default**.
 PHP does not load `.env` files automatically. See [config.example.php](../final-api/config.example.php).
@@ -99,6 +102,8 @@ The public entry point is `index.php?route=...`, with an explicit allowlist in
 | POST   | `login`   | Unified authentication with CSRF                                            |
 | POST   | `logout`  | Revalidated, CSRF-protected session destruction                             |
 
+T2 business routes also include HR `GET attendance`, `GET employees`, `GET/POST departments` and
+`GET department-manager-options`; all enforce session/tenant authorization, with CSRF on writes.
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -199,7 +204,7 @@ export const featureRoutes = {
 A menu/shortcut becomes a link only when the router has its configured route name. Otherwise it displays
 **Chưa khả dụng** (unavailable), without a dead link, empty page or business API call. For a new feature outside
 the existing list, add its navigation entry to `workspace.js`. Related create/edit routes share their parent
-menu's `navId`. No B/C business views are currently registered.
+menu's `navId`. T2 currently registers HR department list/create, employees and attendance views.
 
 ### Home integration and shared UI
 
@@ -218,3 +223,120 @@ components and retain the [Quiet Workspace guidelines](ui/ui-guidelines.md), [sc
 and [original token JSON](ui/design-tokens.json). Component ownership remains in [assignments](assignments.md).
 Foundation retains its real PHP/MySQL health check; its catalog/color/form fixtures are explicitly UI examples.
 See [browser verification and screenshots](testing.md#browser-verification) for integration checks and evidence.
+
+## Shared email service
+
+Include `final-api/app/common/mail.php` from backend code. It has no session, database, HTTP response or
+transaction dependencies. No sending/test endpoint is added. Configuration and Composer autoload are checked
+only when sending, so missing SMTP settings do not prevent login, health or attendance.
+
+[PHPMailer](https://github.com/PHPMailer/PHPMailer) 7.5.0 is locked with Composer. It handles SMTP, MIME,
+UTF-8 headers and text/HTML alternatives without implementing a protocol or adding a framework. It supports
+our PHP 8.2 runtime, has no additional runtime packages, and uses LGPL-2.1-only. Review the lockfile and run
+`composer audit --working-dir=final-api` when updating it; keep its license in installed distributions.
+
+### Configuration
+
+Use process environment or ignored `final-api/config.local.php`, with the same precedence as DB settings.
+PHP does not load `.env`. Copy the placeholder mail settings from `config.example.php`; never commit local
+configuration, credentials or `vendor/`. Obtain provider credentials/app passwords for an authorized mailbox.
+
+| Setting | Contract |
+| --- | --- |
+| `SMTP_HOST` | One SMTP DNS name/IP, required; no URI prefix, port or fallback host list |
+| `SMTP_PORT` | Integer 1–65535; default 587; usually 465 for implicit TLS |
+| `SMTP_ENCRYPTION` | `tls` (default, mandatory STARTTLS) or `smtps` (implicit TLS); no plaintext mode |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Both required, provider credentials; no anonymous fallback |
+| `MAIL_FROM_ADDRESS` | Required, single valid sender authorized by the provider |
+| `MAIL_FROM_NAME` | UTF-8 display name, default `HRM`; no header control characters |
+| `SMTP_TIMEOUT` | Integer seconds 1–60, default 10; connection/read/operation timeout, not a total request deadline. PHPMailer allows up to twice the operation limit for the DATA acknowledgement |
+| `FRONTEND_PUBLIC_URL` | Trusted absolute Vue base URL, e.g. `https://hrm.example.test/app`; HTTPS required except HTTP on `localhost`, `127.0.0.1`, `[::1]`. No credentials, query, fragment or dot segments; subpath segments use letters/digits/underscore/hyphen/tilde |
+
+TLS always verifies peer certificates and hostnames, including implicit TLS; configure the PHP/OpenSSL CA
+store correctly if verification fails. Never disable verification or use a self-signed exception. Debug output
+and persistent SMTP connections are disabled. Each call makes one attempt to one recipient, then closes.
+
+### Functions and result
+
+```php
+mail_send(string $recipient, string $subject, string $text,
+    ?string $html = null, ?callable $transport = null): array;
+mail_escape_html(string $value): string;
+mail_token_url(string $purpose, string $token): string;
+```
+
+`mail_send` accepts one bare email address (not a display-name/list), nonempty UTF-8 subject/text and optional
+nonempty UTF-8 HTML. Text is required even for HTML. Header controls/CRLF/NUL are rejected in address,
+subject and configured sender name. Escape **every dynamic HTML value**, including link attributes, with
+`mail_escape_html`; HTML is a caller-owned template, not automatically sanitized. Use plain text for No2's
+temporary password. SMTP settings are never taken from message/request input.
+
+Result shape is always `['success' => bool, 'error' => ?string]`:
+
+| Result | Meaning |
+| --- | --- |
+| `true`, `null` | SMTP accepted the message, or the injected test transport returned strict `true`; inbox receipt is not guaranteed |
+| `false`, `invalid_message` | Invalid recipient/header/content; transport not invoked |
+| `false`, `configuration` | Missing dependencies or invalid SMTP configuration; transport not invoked |
+| `false`, `transport` | Connection, TLS, authentication, timeout, recipient/DATA rejection, exception or non-true transport result |
+
+Only these static failure codes are logged. Provider dialogue, exception traces, recipients, account passwords,
+tokens and bodies are never logged or returned. Callers inspect the result and choose a course-defined public
+message through the existing JSON helpers; do not expose internal provider details. `mail_token_url` throws
+a generic `RuntimeException` for missing/unsafe URL configuration, unknown purpose or empty token; prepare
+links before database/file mutations, or handle that exception in the caller's cleanup path.
+
+The optional transport is **trusted backend/test code**, `callable(PHPMailer): bool`, never request data or a
+global production override. It receives the configured message so deterministic tests can inspect MIME or
+replace the SMTP peer. Production callers omit it. Internal `mail_settings` returns secrets and must not be logged.
+
+### Integration examples for A, B and C
+
+These snippets describe future call sites; they do not implement business routes or token persistence.
+
+```php
+// A, No2: after the guarded password UPDATE, inside the caller's transaction.
+$result = mail_send($hrEmail, 'HRM — Mật khẩu mới', "Mật khẩu mới: $temporaryPassword");
+// Caller commits on success; rolls back on failure, preserving the old hash/reset_requested.
+
+// A, No3: business code generates/persists a secure token with its 24-hour expiry.
+$activationUrl = mail_token_url('hr_activation', $activationToken);
+$result = mail_send($hrEmail, 'HRM — Kích hoạt tài khoản', "Kích hoạt trong 24 giờ: $activationUrl");
+// Failure: caller cleans up new users/companies and uploaded avatar, including orphan records/files.
+
+// B, No9/No10: business code owns token generation/replacement and 72-hour expiry.
+$url = mail_token_url('employee_password', $passwordToken);
+$text = "Công ty: $companyName\nMã công ty: $companyCode\nEmail: $employeeEmail\nĐặt mật khẩu trong 72 giờ: $url";
+$html = '<p>' . mail_escape_html($employeeName) . '</p><p>'
+    . nl2br(mail_escape_html($text)) . '</p>';
+$result = mail_send($employeeEmail, 'HRM — Đặt mật khẩu', $text, $html);
+// No9: send AFTER commit; failure preserves the employee and reports that No10 resend is needed.
+// No10: issue a new token, invalidating the previous one; old password remains until successful setup.
+
+// C, No16: after saving the request, notify the tenant's HR; No12 sends the decision to the employee.
+$result = mail_send($hrEmail, 'HRM — Đơn nghỉ phép mới', $leaveNotificationText);
+$result = mail_send($employeeEmail, 'HRM — Kết quả duyệt nghỉ phép', $decisionNotificationText);
+// C selects recipients from authorized tenant records, composes required details/reason/link,
+// and determines failure handling according to No12/No16. No mail helper changes leave state.
+```
+
+SMTP and DB cannot commit atomically: a lost acknowledgement can leave delivery uncertain, and a later DB
+commit can fail after SMTP acceptance. There are no automatic retries; callers must not blindly repeat a
+write/send. Apply each workflow's specified rollback/cleanup behavior and require a deliberate recovery.
+
+### Email link conventions
+
+Links use only `FRONTEND_PUBLIC_URL`, never `Host`, forwarded headers, request scheme or frontend input.
+`http_build_query(..., PHP_QUERY_RFC3986)` encodes the `token` query parameter. The link helper does not
+generate, store, expire, consume or replace tokens; those checks belong in the feature's backend.
+
+| Purpose | Proposed Vue path | Original semantics retained |
+| --- | --- | --- |
+| `hr_activation` | `/activate?token=...` | No3/No4 `activate.php?token=...`; `bin2hex(random_bytes(32))`, 24 hours, single use; clear token/expiry on activation |
+| `employee_password` | `/employee/password?token=...` | No9/No10/No13 `employee_password.php?token=...`; 64 hex characters from `bin2hex(random_bytes(32))`, 72 hours, single use; resend replaces token, successful setup clears token/expiry |
+
+These routes are proposed for subsequent issues and are **not registered yet**. A must add guest-accessible
+views outside role-protected workspace children and connect their token APIs; no automatic login. Configure
+the frontend server's SPA fallback and any Vite/router subpath base consistently. For C's future No16 HR
+notification, propose `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
+tenant authorization, not an activation token. Business code must not log token URLs.

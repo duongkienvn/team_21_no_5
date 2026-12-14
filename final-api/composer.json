@@ -1,0 +1,15 @@
+{
+    "name": "team21/hrm-api",
+    "description": "Plain PHP HRM API with shared SMTP delivery",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "phpmailer/phpmailer": "^7.5"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
