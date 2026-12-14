@@ -122,7 +122,41 @@ final class EmployeeAttendanceModel
         }
 
         if ($month === null) {
-            return $data + ['server_time' => $now->format(DATE_ATOM), 'today' => $days[0]];
+            $missed = $this->db->prepare(
+                'SELECT 1 FROM attendances WHERE company_id = :cid AND employee_id = :eid
+                 AND work_date < :today AND check_in IS NOT NULL AND check_out IS NULL LIMIT 1'
+            );
+            $missed->execute($scope + ['today' => $today]);
+            $current = $days[0];
+            $record = $attendance[$today] ?? null;
+            $employed = $today >= $employee['join_date']
+                && ($employee['resign_date'] === null || $today <= $employee['resign_date']);
+            $action = null;
+            if ($employed) {
+                if ($record === null) {
+                    $action = 'check-in';
+                } elseif ($current['check_in'] !== null) {
+                    $action = $current['check_out'] === null ? 'check-out' : 'repeat-check-out';
+                }
+            }
+
+            return $data + [
+                'server_time' => $now->format(DATE_ATOM),
+                'schedule' => [
+                    'work_start' => $employee['work_start'],
+                    'work_end' => $employee['work_end'],
+                    'break_start' => $employee['break_start'],
+                    'break_end' => $employee['break_end'],
+                    'late_grace_minutes' => $schedule['grace_minutes'],
+                    'work_days' => $schedule['weekdays'],
+                ],
+                'today' => $current + [
+                    'action' => $action,
+                    'has_record' => $record !== null,
+                    'within_employment' => $employed,
+                ],
+                'has_missing_checkout' => $missed->fetchColumn() !== false,
+            ];
         }
 
         return $data + [

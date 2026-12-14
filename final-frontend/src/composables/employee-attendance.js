@@ -50,9 +50,14 @@ export function useEmployeeAttendance(route, sessionKey, request = api.get) {
     }
   }
 
-  function clear() {
+  function cancel() {
     pending?.abort()
     pending = null
+    loading.value = false
+  }
+
+  function clear() {
+    cancel()
     selectedMonth = ''
     draftMonth.value = ''
     currentMonth.value = ''
@@ -78,6 +83,7 @@ export function useEmployeeAttendance(route, sessionKey, request = api.get) {
     draftMonth,
     currentMonth: computed(() => currentMonth.value),
     submit: () => load(draftMonth.value),
+    cancel,
     load,
   }
 }
@@ -109,4 +115,47 @@ export const attendanceWeekdays = [
 export function formatWorkMinutes(minutes) {
   if (minutes == null) return '—'
   return `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
+}
+
+export function useAttendanceClock(
+  snapshot,
+  receivedAt,
+  onDateChange,
+  {
+    elapsed = () => performance.now(),
+    everySecond = (callback) => setInterval(callback, 1000),
+    stop = clearInterval,
+  } = {},
+) {
+  const clock = ref('')
+  const zone = { timeZone: 'Asia/Ho_Chi_Minh' }
+  const clockFormat = new Intl.DateTimeFormat('vi-VN', {
+    ...zone,
+    timeStyle: 'medium',
+    hourCycle: 'h23',
+  })
+  const dayFormat = new Intl.DateTimeFormat('sv-SE', { ...zone, dateStyle: 'short' })
+  watch(
+    snapshot,
+    (data, _, onCleanup) => {
+      clock.value = ''
+      if (!data) return
+      const start = receivedAt()
+      const instant = Date.parse(data.server_time)
+      let advancedDate = false
+      function tick() {
+        const now = instant + elapsed() - start
+        clock.value = clockFormat.format(now)
+        if (!advancedDate && dayFormat.format(now) !== data.today.date) {
+          advancedDate = true
+          onDateChange()
+        }
+      }
+      tick()
+      const timer = everySecond(tick)
+      onCleanup(() => stop(timer))
+    },
+    { immediate: true },
+  )
+  return clock
 }
