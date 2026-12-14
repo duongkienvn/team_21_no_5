@@ -16,6 +16,7 @@ test('untrusted origins, wrong methods and unknown routes are rejected', async (
     ['health', { headers: { Origin: 'https://untrusted.example' } }, 403],
     ['health', { method: 'POST' }, 405],
     ['announcement', {}, 404],
+    ['mail', {}, 404],
   ]) {
     const response = await fetch(`${base}/index.php?route=${suffix}`, options)
     assert.equal(response.status, status)
@@ -30,7 +31,7 @@ test('credentialed preflight completes and private files cannot be served', asyn
   const preflight = await fetch(`${base}/index.php?route=health`, { method: 'OPTIONS', headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'GET' } })
   assert.equal(preflight.status, 204)
   assert.equal(await preflight.text(), '')
-  for (const path of ['/config.local.php', '/config.example.php', '/app/common/db.php', '/app/common/auth.php', '/tests/session-fixture.php', '/database/seed.sql', '/docs/specifications/assigne_list.md']) {
+  for (const path of ['/config.local.php', '/config.example.php', '/app/common/db.php', '/app/common/auth.php', '/app/common/mail.php', '/composer.json', '/composer.lock', '/vendor/autoload.php', '/tests/mail-smoke.php', '/tests/session-fixture.php', '/database/seed.sql', '/docs/specifications/assigne_list.md']) {
     const response = await fetch(base + path)
     assert.equal(response.status, 404, path)
     assert.doesNotMatch(await response.text(), /DB_PASSWORD|<\?php|password_hash/)

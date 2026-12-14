@@ -8,4 +8,14 @@ return [
     'DB_PASSWORD' => '',
     'CORS_ORIGINS' => 'http://localhost:5173,http://127.0.0.1:5173',
     'SESSION_SECURE' => false, // Set true on HTTPS deployments.
+    // Mail is checked only when sending. Replace placeholders in ignored local config.
+    'SMTP_HOST' => 'smtp.example.invalid',
+    'SMTP_PORT' => 587,
+    'SMTP_ENCRYPTION' => 'tls', // tls = required STARTTLS; smtps = implicit TLS (usually 465).
+    'SMTP_USERNAME' => 'replace-with-smtp-username',
+    'SMTP_PASSWORD' => 'replace-with-smtp-password',
+    'MAIL_FROM_ADDRESS' => 'noreply@example.invalid',
+    'MAIL_FROM_NAME' => 'HRM',
+    'SMTP_TIMEOUT' => 10, // Seconds per connection/read/SMTP operation; integer 1–60.
+    'FRONTEND_PUBLIC_URL' => 'https://frontend.example.invalid', // Trusted Vue deployment, optional subpath.
 ];

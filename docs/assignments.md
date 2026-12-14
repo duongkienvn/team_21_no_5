@@ -10,7 +10,7 @@
 - Tham chiếu UI Phase 0.1: [Quiet Workspace, audit component và contracts layout](ui/ui-guidelines.md), [screen specs + 6 ảnh mẫu](ui/screen-specs.md), [design tokens](ui/design-tokens.json). Giữ nguyên ownership A/B/C, BB/NC và checklist nghiệp vụ dưới đây; dùng Foundation để thử component, chưa triển khai sáu màn mẫu.
 - Bảng phân công cập nhật xác định popup No7, popup sửa công No11 và export CSV là NC, dù đặc tả màn hình mô tả popup. BB được dùng route Vue riêng có đủ chức năng.
 - T2/T4 là hạn cộng dồn, không yêu cầu hoàn thành toàn chức năng ở T2. Mọi mục đến hạn phải chạy Vue → PHP → DB và kiểm tra quyền server.
-- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. Issue #2/#3 có login, session/logout/quyền/CSRF và tenant helpers; Issue #4 hoàn thành Home/navigation của A ở No1/T2. Issue #12 hoàn thành bảng công mẫu No11/T2 của C. T2 của toàn nhóm vẫn chờ No7/No8 của B.
+- Phase 0/0.1 khởi tạo kỹ thuật, SQL, UI dùng chung và tài liệu. A hoàn thành T2 qua Issue #2/#3/#4; C hoàn thành No11/T2 qua Issue #12/PR #14. B hoàn thành No7 danh sách/thêm và No8 danh sách cơ bản qua Issue #9/#10/#11, PR #15–#17 đã merge. Phần triển khai chức năng T2 của A/B/C đã có; không đồng nghĩa đã nghiệm thu hồ sơ/nộp bài toàn nhóm.
 
 ## Tổng quan phạm vi
 
@@ -151,6 +151,7 @@
 
 ### No8 — Nhân viên tìm kiếm · BB · T2/T4
 
+- [x] **Issue #11 — Danh sách T2 (PR #15):** `/hr/employees`, GET `employees` lấy NV đang làm từ DB; JOIN phòng/kỹ năng cùng tenant, ID giảm dần, phân trang 10/20; HR/session/tenant enforced. Tests backend/frontend kiểm tra quyền, tenant, phân trang và trạng thái tải/lỗi. Bộ lọc đầy đủ, sửa/xóa vẫn thuộc T4.
 - [ ] **Mục tiêu/quyền:** HR xem/sửa/xóa nhân viên của công ty. T2 danh sách cơ bản từ DB; T4 đầy đủ bộ lọc, thao tác, phân trang.
 - [ ] **DB/backend:** employees JOIN departments, employee_skills/skills; lọc tenant bắt buộc; keyword code/name/email/phone, department, job_title; kỹ năng EXISTS IN (ít nhất một kỹ năng chọn), status IN; mặc định đang làm; ID giảm dần, 10/20 dòng.
 - [ ] **Frontend:** tổng kết quả, bảng mã/tên/link sửa/phòng/chức danh/level/kỹ năng/hợp đồng/ngày vào/trạng thái, bộ lọc từ DB/define.php; không viết cứng dữ liệu nhân sự.
@@ -290,12 +291,13 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 ### T2 — cuối tuần 2, khoảng 20% khối lượng
 
 - [x] **A:** chốt phân công; môi trường, PHP/Vue, SQL mẫu; No1 login/logout 3 vai trò, quyền server và khung Home bằng demo DB; bàn giao auth/routes cho B/C qua [tài liệu tích hợp](development.md), đã kiểm thử Issue #2/#3/#4. Chưa yêu cầu đăng ký/email/quên password/hồ sơ.
-- [ ] **B:** No7 danh sách + thêm phòng (BB, route riêng được); No8 danh sách NV cơ bản; truy cập qua session/tenant đúng, dữ liệu lấy từ DB.
+- [x] **B:** No7 danh sách + thêm phòng (BB, route riêng); No8 danh sách NV cơ bản qua Vue/PHP/DB, session/tenant đúng. Issue #9/#10/#11 đã đóng; PR #15/#16/#17 đã merge, source và regression tests đã xác minh.
 - [x] **C:** No11 xem dữ liệu công mẫu qua Vue/PHP/DB, kiểm tra quyền HR/tenant. Chưa yêu cầu lưới/sửa công hoàn chỉnh.
 - [ ] **Hồ sơ chung:** mã nguồn, SQL mẫu, bảng phân công, demo đúng chức năng T2.
 
 ### T4 — cuối tuần 4, thêm khoảng 55%, hạn cộng dồn
 
+- [ ] **Issue #18 — Mail dùng chung:** đã có SMTP/TLS PHPMailer, cấu hình, API/result contract, link SPA và test tự động; [hướng dẫn A/B/C](development.md#shared-email-service), [test mailbox thủ công](testing.md#mail-tests-and-real-smtp-verification). Chưa nghiệm thu gửi/nhận SMTP thật do chưa có credentials và mailbox test được cho phép; không đánh dấu hoàn tất T4.
 - [ ] **A:** hoàn thiện No1 quên mật khẩu + phối hợp Home NV; No2 quản lý tài khoản/reset; No3/No4 đăng ký/kích hoạt; No13 đặt password; mail thật dùng chung, session/CSRF/quyền đã tích hợp.
 - [ ] **B:** No6 cấu hình; No7 sửa và đầy đủ BB (popup vẫn NC); No8 đầy đủ bộ lọc/thao tác; No9/No10 đăng ký/sửa NV và mail mời/gửi lại; phối hợp token72h.
 - [ ] **C:** No11 lưới tháng/tổng/sửa công BB; No14 công/lịch sử và Home nhanh; No16 tạo đơn/tính phép; No12 duyệt/từ chối/mail, chống trùng/vượt phép và sai tenant.
@@ -311,4 +313,4 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - [ ] **C NC tùy chọn:** popup sửa công No11 và export CSV.
 - [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.
 
-Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Phần A/T2 và C/T2 được đánh dấu theo kiểm thử Issue #2/#3/#4 và #12; T2 toàn nhóm vẫn chờ B. Không dùng riêng kết quả Phase 0 để đánh dấu xong nghiệp vụ.
+Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Phần chức năng A/B/C ở T2 được đánh dấu theo Issue #2/#3/#4/#9–#12, PR #14–#17 đã merge và source/tests hiện có; hồ sơ chung vẫn cần nghiệm thu riêng. Không dùng riêng kết quả Phase 0 để đánh dấu xong nghiệp vụ.
