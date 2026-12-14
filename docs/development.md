@@ -566,3 +566,54 @@ three exact No4 outcomes; network/service errors offer intentional retry with ac
 guidance. It ignores stale responses, prevents duplicate retry while loading and stores no credentials.
 Returning to Login preserves an existing identity/Home redirect. Deployment must apply the
 [token URL privacy policy](authentication.md#hr-account-activation-no4) to HTML, logs and analytics.
+
+## Shared work time (No11 / No14 / No16)
+
+Load `final-api/app/common/work_time.php` and pass the current company row to
+`work_time_config($company)`. It requires `work_start`, `work_end`, both break keys,
+`late_grace_minutes`, and `work_days`. Accepts `HH:MM` or `HH:MM:SS`, integer grace
+0–60, and ISO work days as CSV (DB format) or a list. The result uses seconds since
+midnight, integer grace minutes, sorted unique ISO weekdays, and two NULLs for no
+break. Invalid input throws `InvalidArgumentException`. Work and break periods
+must be ordered within one day, and the break may touch the schedule boundaries.
+
+```php
+$schedule = work_time_config($company);
+// No14 check-in: save late_minutes, leaving checkout NULL.
+$minutes = work_time_attendance('2024-02-29', '2024-02-29 08:36:00', null, $schedule);
+// No14 checkout: update only early_minutes and work_minutes from this result.
+// No11 HR edit: save all three using the edited punches and current config.
+$minutes = work_time_attendance('2024-02-29', $editedIn, $editedOut, $schedule);
+$isWorking = is_work_day('2024-02-29', $schedule);
+$days = work_time_leave_units('2024-02-29', '2024-02-29', 1, $schedule) / 2;
+```
+
+Dates are strict `YYYY-MM-DD`. Punches are local `YYYY-MM-DD HH:MM[:SS]` in
+`Asia/Ho_Chi_Minh`. Callers supply the date and timestamps, including the clock
+instant for `work_time_status`. Two NULL punches return zero minutes. An open
+check-in returns late minutes and zero early/work minutes. Checkout alone, checkout
+at or before check-in, and punches from another date are invalid.
+
+Compare grace in seconds, then round each final duration down to whole minutes.
+With start 08:30 and grace 5, 08:35:00 is within grace, 08:35:01 records 5 minutes,
+and 08:36:00 records 6. With grace 0, lateness under a minute rounds to zero.
+Subtract only the seconds overlapping the break before rounding work time. Keep
+time worked outside scheduled hours. With break 12:00–13:00, 11:59:30–13:00:30
+records one minute. Use stored minutes for history after a config change.
+
+Leave ranges count scheduled weekdays inclusively in integer half-units. Codes
+0/1/2 mean whole day/morning/afternoon. A nonzero code requires a single date.
+Weekends or other non-work dates contribute zero. For display, pass only approved
+requests covering the day to `work_time_leave_slots`. A slot is counted once.
+Unpaid leave (type 3) wins a collision, then the lowest paid type code. Opposite
+half-days occupy both slots. Unpaid in either slot displays KL, one paid slot
+displays ½P, and two paid slots display P.
+
+Use `work_time_status($date, $serverNow, $schedule, $savedAttendance, $leaveSlots,
+$joinDate, $resignDate)` with stored minutes. Future days are blank. Non-work or
+out-of-employment dates with no punches are gray. Then apply approved leave,
+today's open punch (•), a past open punch (T), M/S/MS, and ✓. Only scheduled
+employment days with no punches can show V, after the end time for today or on
+a past date. Join and resignation dates are inclusive. A punch on a non-work day
+can still receive an attendance status. The helper contains no I/O, quota or
+approval workflow. Verify the config contract against saved settings when #34 lands.

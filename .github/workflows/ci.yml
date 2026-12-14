@@ -100,6 +100,8 @@ jobs:
         run: |
           php tests/mail.php
           node --test tests/mail-smtp.test.mjs
+      - name: Work time unit tests
+        run: php tests/work-time.php
       - name: Configuration tests
         run: php tests/config.php
       - name: Database tests

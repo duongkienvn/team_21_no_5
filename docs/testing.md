@@ -17,6 +17,7 @@ not on PATH (PowerShell example: `$env:PHP_BIN='C:\xampp\php\php.exe'`). No PHP 
 php tests/config.php
 php tests/mail.php
 node --test tests/mail-smtp.test.mjs
+php tests/work-time.php
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
 node --test tests/employee-password-http.test.mjs

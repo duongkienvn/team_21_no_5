@@ -192,6 +192,7 @@
 - [ ] **Phụ thuộc:** A auth, B upload/define, header. Không có NC riêng.
 
 ## Checklist chi tiết C
+- [x] **#36 — work_time:** helper thuần, unit tests và hợp đồng dùng chung cho No11/No14/No16. Đối chiếu luồng cập nhật cấu hình sau #34. [Contract](development.md#shared-work-time-no11--no14--no16)
 
 ### No14 — Chấm công NV + khối nhanh Home · BB · T4
 
