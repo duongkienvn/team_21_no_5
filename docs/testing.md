@@ -23,6 +23,7 @@ node --test tests/employee-password-http.test.mjs
 php tests/hr-forgot-password-rate.php
 node --test tests/hr-forgot-password-http.test.mjs
 node --test tests/admin-company-accounts-http.test.mjs
+node --test tests/company-account-actions-http.test.mjs
 ```
 
 Configuration tests cover precedence and empty values. Database tests create a random `hrm_phase0_test_*`
@@ -202,6 +203,75 @@ HR/Employee login/route/API denial. Manual 1440/1024/768/390/320 checks found no
 email wrapped inside the scrolling table. Keyboard focus/Enter, hard refresh defaults, Offline/explicit retry,
 Slow 3G loading/cleared rows, one request for duplicate submits and canceled searches preserving focus were verified. These are local results,
 not a new remote GitHub Actions run. Account mutations, uploads and image-preview popup remain unimplemented.
+
+### Company-account action tests (No2)
+
+`node --test tests/company-account-actions-http.test.mjs` runs 62 tests (61 cases plus parent). It creates a
+fresh `hrm_account_actions_test_*` DB from schema, independent of demo/list fixtures, with 21 companies/users,
+all HR statuses, empty companies/departments, active/resigned/passwordless Employees, history and two tenants
+with working logins. CLI fixture modes reject any other DB prefix. Native sessions, PHP workers and avatar
+storage are private directories under `.local/`. No real development avatar or SMTP is used.
+
+Coverage includes Admin/HR/Employee/anonymous/invalid/revoked sessions, CSRF/methods/malformed and oversized
+IDs, forged authority/metadata, conditional status changes, independent-worker lock/unlock contenders,
+unchanged credentials/tokens/reset/history, live pre-lock HR/NV session revocation and fresh-login policies.
+Deletion tests assert actual user/department/company graph changes, any Employee blocking (including only
+resigned), trigger-induced rollback after child deletes, FK-conflict rollback, repeat/two-Admin deletion and
+a lock request racing deletion. Avatar cases exercise post-commit removal, rollback preservation, NULL/empty/
+missing names, traversal/URL rejection, links both inside/outside storage, configured-root symlink/junction,
+shared user/Employee references and honest pending cleanup. A schema-valid legacy Employee with zero ID
+still blocks deletion and preserves its shared avatar; presence checks cannot use numeric truthiness.
+Unlink failure is injected at the internal
+removal boundary after a real transaction commit, with a real temporary file preserved; a nonregular-file
+cleanup failure also goes through actual HTTP. This is not a test of every OS permission configuration.
+
+The race helper follows corrected No13 infrastructure: asynchronous Performance Schema `data_lock_waits`,
+`data_locks`, `threads` observation, exact blocker/requester/schema and intended company/department/user
+row locks. An Employee INSERT already holding a parent FK lock commits before a waiting deletion, which
+then refuses. Another barrier holds a department while deletion has already checked Employees and removed
+the user inside its transaction; a later INSERT or status UPDATE must be observed actually blocked before
+release. Assertions enforce a valid committed graph/rollback, not timing guesses. All children have finite
+deadlines and finally/teardown rollback/release; outstanding HTTP and same-worker idle barriers settle before
+fixture restoration. Cleanup aggregates errors with the original assertion first. No INNODB_TRX polling,
+disabled FKs, test endpoints, transaction sleeps or destructive fixture changes outside the isolated DB.
+The DB test account needs SELECT on these Performance Schema tables, as for No13.
+
+Frontend tests cover visibility/exact confirmations/cancel, three successful writes and refresh, repeated
+submit prevention, Employee/conflict/CSRF/session/unknown-outcome feedback, pending cleanup after commit,
+stale responses/unmount/role changes and safe refresh with failed or concurrent reads. Existing list tests
+remain intact; new cases preserve applied filters/page size, abort stale reads and correct the emptied final
+page, including a stale count. No password-reset action is added.
+
+For browser review, create a fresh fixture with this prefix and a **private temporary** `AVATAR_DIRECTORY`,
+then start PHP with private sessions on 8026 and Vite with `VITE_API_BASE_URL=http://127.0.0.1:8026`.
+Only create test files in that private directory (e.g. `blocked.png`, `resigned.png`, `page-last.png`);
+never point the helper at real development avatars for testing. Fixture-only password `ActionFixture@123`:
+Admin `actions-admin`; HR `hr1@actions.test`; Employee `employee11@actions.test`, company `action-1`.
+`employee12` is resigned; `employee13` has no password. Separate browser contexts are required for live HR,
+Employee and Admin sessions. Paste `tests/company-account-actions-browser.js`; `companyActionBrowser()`
+returns real UI helpers for login/search/open/confirm. Open/cancel/confirm only test-owned fixture accounts.
+Use company 21 (departments 211/212, avatar `page-last.png`) as the sole row on page 2 at size 20, then verify
+page 1/size 20/filter/total after deletion using fixture `inspect` and the private file. Companies 1/3 must reject
+deletion for active/resigned employees. Check stale state, Offline/verify (no write retry), keyboard and widths.
+The fixture is consumptive; create a new private DB before repeating all browser flows. Stop owned servers;
+private DB/storage/logs remain available for inspection and must not be committed.
+
+Issue #26 verification (2026-12-14): **62/62** on Windows PHP 8.2.12/Node 22.17.0/MySQL 8.0.39 and three consecutive
+**62/62** runs on Ubuntu 24.04/PHP 8.2.36/Node 22.24.0/MySQL 8.0.46, zero skips. Regression **216/216** on both
+platforms: 56 auth/session/business, 58 No13, 36 No1 and 66 No2 list. Frontend **133/133**, database 49 assertions,
+mail 79 assertions, SMTP loopback 3/3, limiter 22/22, config, generic HTTP 4/4, UI-token/contrast 3/3, PHP syntax 45
+files, Composer validate/audit, ESLint, Prettier, production build, actionlint and diff checks passed.
+A disposable-model mutation allowing status 0 through lock/unlock failed both unactivated-account assertions;
+the original model was restored and its full suite passed again.
+Browser verified all lock/unlock/delete/rejection/authorization flows through real UI/PHP/MySQL, persisted
+graph and private avatar removal, pre-lock HR/NV session loss, denied locked logins, eligible old-password
+login after unlock and resigned/passwordless restrictions. Dialog cancel/Escape sent zero writes and restored
+focus; Shift+Tab trapped focus. 1440/768/390/320 layouts had no page/modal overflow. Slow 3G disabled controls,
+prevented duplicate writes and waited for confirmation; Offline showed uncertain outcome and read-only
+verification without resending. Stale-row conflicts required refresh; size 20/page 2 final-row deletion returned
+to page 1 with applied filter/size preserved. Expected 403/401/409/Offline network errors were observed, not
+application exceptions. These are local results, not a new remote Actions run. B's upload integration and
+Issue #27 password resetting remain pending.
 
 ### Mail tests and real SMTP verification
 

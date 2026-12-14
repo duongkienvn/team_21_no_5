@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import {
   companyAccountStatuses,
@@ -17,6 +17,11 @@ import BaseAvatar from '@/components/common/BaseAvatar.vue'
 import BaseBadge from '@/components/common/BaseBadge.vue'
 import BaseAlert from '@/components/common/BaseAlert.vue'
 import BaseEmpty from '@/components/common/BaseEmpty.vue'
+import BaseModal from '@/components/common/BaseModal.vue'
+import {
+  companyAccountActions,
+  useCompanyAccountActions,
+} from '@/composables/admin-company-account-actions'
 
 const auth = useAuthStore()
 const sessionKey = () =>
@@ -34,7 +39,38 @@ const {
   applyFilters,
   resetFilters,
   changePage,
+  refreshAfterAction,
 } = useAdminCompanyAccounts(undefined, sessionKey)
+const actions = useCompanyAccountActions({ sessionKey, refresh: refreshAfterAction })
+const { busy: actionBusy, error: actionError, notice, warning, confirmation } = actions
+const dialogOpen = computed({
+  get: () => !!actions.target.value,
+  set: (open) => {
+    if (!open) actions.cancel()
+  },
+})
+let trigger
+function openAction(action, row, event) {
+  trigger = event.currentTarget
+  actions.open(action, row)
+}
+async function confirmAction() {
+  const current = ++viewAction
+  const session = sessionKey()
+  await actions.confirm()
+  await nextTick()
+  if (current !== viewAction || session !== sessionKey()) return
+  if (!actions.target.value && trigger && !trigger.isConnected) table.value?.$el.focus()
+}
+async function verifyList() {
+  actions.cancel()
+  try {
+    await auth.initialize({ force: true })
+  } catch {
+    /* Store and list expose retryable failures. */
+  }
+  if (sessionKey()) await run(refreshAfterAction)
+}
 const table = ref(null)
 const columns = [
   { key: 'position', label: 'STT' },
@@ -45,14 +81,14 @@ const columns = [
   { key: 'created', label: 'Ngày đăng ký' },
   { key: 'actions', label: 'Thao tác' },
 ]
-let action = 0
-onBeforeUnmount(() => action++)
+let viewAction = 0
+onBeforeUnmount(() => viewAction++)
 async function run(operation) {
-  const current = ++action
+  const current = ++viewAction
   const session = sessionKey()
   await operation()
   await nextTick()
-  if (current !== action || session !== sessionKey()) return
+  if (current !== viewAction || session !== sessionKey()) return
   if (fieldError.value) document.getElementById('accounts-keyword')?.focus()
   else table.value?.$el.focus()
 }
@@ -66,12 +102,13 @@ onMounted(load)
       description="Tìm kiếm tài khoản HR của các công ty trong hệ thống."
     />
     <BaseCard>
-      <form class="accounts-filters" novalidate @submit.prevent="run(applyFilters)">
+      <form class="accounts-filters" novalidate @submit.prevent="!actionBusy && run(applyFilters)">
         <BaseSelect
           id="accounts-status"
           v-model="filters.status"
           label="Trạng thái"
           :options="companyAccountStatuses"
+          :disabled="actionBusy"
         />
         <BaseInput
           id="accounts-keyword"
@@ -80,14 +117,25 @@ onMounted(load)
           placeholder="Email hoặc tên hiển thị"
           maxlength="100"
           :error="fieldError"
+          :disabled="actionBusy"
         />
-        <BaseChoice id="accounts-reset" v-model="filters.reset_requested" label="Yêu cầu reset" />
+        <BaseChoice
+          id="accounts-reset"
+          v-model="filters.reset_requested"
+          label="Yêu cầu reset"
+          :disabled="actionBusy"
+        />
         <div class="accounts-filter-actions">
-          <BaseButton type="submit" :loading="loading">Tìm kiếm</BaseButton>
-          <BaseButton variant="secondary" @click="run(resetFilters)">Xóa bộ lọc</BaseButton>
+          <BaseButton type="submit" :loading="loading" :disabled="actionBusy">Tìm kiếm</BaseButton>
+          <BaseButton variant="secondary" :disabled="actionBusy" @click="run(resetFilters)"
+            >Xóa bộ lọc</BaseButton
+          >
         </div>
       </form>
     </BaseCard>
+    <BaseAlert v-if="notice" class="accounts-notice" :variant="warning ? 'warning' : 'success'">{{
+      notice
+    }}</BaseAlert>
     <BaseCard flush>
       <div class="accounts-summary" role="status">
         <span v-if="pagination">Số tài khoản tìm thấy: {{ pagination.total }}</span>
@@ -115,11 +163,26 @@ onMounted(load)
         <template #cell-created="{ row }"
           ><time :datetime="row.created.replace(' ', 'T')">{{ row.created }}</time></template
         >
-        <template #cell-actions><span class="field-hint">Chưa khả dụng</span></template>
+        <template #cell-actions="{ row }">
+          <div class="account-actions">
+            <BaseButton
+              v-for="action in companyAccountActions(row)"
+              :key="action"
+              variant="ghost"
+              size="sm"
+              :disabled="actionBusy"
+              :aria-label="`${action === 'lock' ? 'Khóa' : action === 'unlock' ? 'Mở khóa' : 'Xóa'} tài khoản ${row.email}`"
+              @click="openAction(action, row, $event)"
+              >{{
+                action === 'lock' ? 'Khóa' : action === 'unlock' ? 'Mở khóa' : 'Xóa'
+              }}</BaseButton
+            >
+          </div>
+        </template>
         <template #empty>
           <div v-if="error" class="accounts-error">
             <BaseAlert variant="danger">{{ error }}</BaseAlert>
-            <BaseButton variant="secondary" @click="run(load)">Thử lại</BaseButton>
+            <BaseButton variant="secondary" @click="run(refreshAfterAction)">Thử lại</BaseButton>
           </div>
           <BaseEmpty
             v-else-if="pagination?.page > pagination?.total_pages"
@@ -148,6 +211,31 @@ onMounted(load)
         @change="(value) => run(() => changePage(value))"
       />
     </BaseCard>
+    <BaseModal
+      v-model="dialogOpen"
+      :title="confirmation?.title || 'Tài khoản công ty'"
+      :description="confirmation?.description || ''"
+      :loading="actionBusy"
+    >
+      <p class="account-confirm-message">{{ confirmation?.message }}</p>
+      <BaseAlert v-if="actionError" variant="danger">{{ actionError }}</BaseAlert>
+      <template #actions>
+        <BaseButton variant="secondary" :disabled="actionBusy" @click="actions.cancel()">{{
+          actionError ? 'Đóng' : 'Hủy'
+        }}</BaseButton>
+        <BaseButton v-if="actionError" variant="primary" @click="verifyList"
+          >Tải lại danh sách</BaseButton
+        >
+        <BaseButton
+          v-else
+          :variant="confirmation?.danger ? 'danger' : 'primary'"
+          :loading="actionBusy"
+          data-account-confirm
+          @click="confirmAction"
+          >{{ confirmation?.label }}</BaseButton
+        >
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -184,6 +272,20 @@ onMounted(load)
 .accounts-pending {
   color: var(--muted);
   font-size: 12px;
+}
+.account-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+.accounts-notice {
+  margin-top: var(--space-4);
+}
+.accounts-notice + .card {
+  margin-top: var(--space-4);
+}
+.account-confirm-message {
+  margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
 }
 .accounts-error {
   max-width: calc(100vw - 4 * var(--space-4));

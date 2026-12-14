@@ -114,6 +114,8 @@ jobs:
           node --test tests/hr-forgot-password-http.test.mjs
       - name: Admin company-account list tests
         run: node --test tests/admin-company-accounts-http.test.mjs
+      - name: Admin company-account action tests
+        run: node --test tests/company-account-actions-http.test.mjs
       - name: Start PHP servers and wait for health checks
         run: |
           mkdir -p .local/ci/sessions

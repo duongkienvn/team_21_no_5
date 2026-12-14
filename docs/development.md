@@ -169,8 +169,9 @@ images. No upload or preview is added.
 
 Empty results use `items:[]`, `total:0`, `total_pages:1`. Out-of-range pages retain the requested page and
 accurate totals with no items, following existing lists; the UI offers a return to page 1. SQL/service failure
-returns generic retryable 503, never raw query details. GET and rejected mutation methods do not modify
-business records; there are no mutation endpoints. Responses remain `no-store` and use shared CORS policy.
+returns generic retryable 503, never raw query details. GET and rejected methods do not modify business
+records; [dedicated actions](#admin-company-account-actions-no2) are separate from this read-only endpoint.
+Responses remain `no-store` and use shared CORS policy.
 
 Search applies only on submit, resetting to page 1 while retaining page size. Draft edits do not fetch or
 alter applied filters; pagination uses applied filters. Clear resets all filters/page/page-size defaults.
@@ -180,10 +181,80 @@ In-flight identical requests are deduplicated; new selections abort older ones. 
 clear rows immediately and abort work; late success/error after abort/unmount is ignored. Retry is explicit.
 
 `reset_requested=1` integrates directly with No1's recorded requests; listing does not consume/clear them
-or change the password. Future No2 actions can use each row's `id`, `status` and `reset_requested`, then
-reload the applied selection: reset only when pending, lock when 1, unlock when 2, no lock/unlock when 0,
-delete subject to later business rules. For now every action cell says **Chưa khả dụng**, without buttons,
-handlers or fake success. All future mutations still need their own server authorization/CSRF/conditions.
+or change the password. Lock/unlock/delete now use each row's `id` and `status` as described below.
+Issue #27 can add reset only when pending, with its own guarded server transaction; no reset button/API exists yet.
+
+## Admin company-account actions (No2)
+
+All routes use the existing envelope, live `require_role('admin')`, native session and CSRF header.
+Body is JSON `{id:positive integer}` (integer/string accepted by shared validation; maximum 2147483647).
+Only the target ID is accepted; role/actor/company/status/email/avatar fields confer no authority.
+
+| Route | Method | Success `data` |
+| --- | --- | --- |
+| `admin-company-account-lock` | POST | `{id,status:2}`; only 1→2 |
+| `admin-company-account-unlock` | POST | `{id,status:1}`; only 2→1 |
+| `admin-company-account` | DELETE | `{id,deleted:true,avatar_cleanup}` |
+
+Status transitions are conditional prepared UPDATEs with expected previous status and checked row count.
+Status 0 cannot be activated this way; repeated/stale transitions return 409 `errors.reason=invalid_status`.
+Missing/deleted targets return 404 `account_not_found`; invalid IDs/body use 422/400/415/413, wrong method 405,
+and auth/CSRF retain the shared 403 contract. FK conflicts (1451/1452), deadlocks (1213) and lock waits (1205)
+return 409 `concurrent_change` after rollback. Other DB errors return 503 `verify_required`: the outcome must
+be checked by reloading before another write, particularly if the connection was lost during commit.
+No SQL text, credentials, avatar paths or stack traces are exposed. These actions do not call SMTP.
+
+Lock/unlock changes only status (plus the schema's automatic `updated` timestamp), preserving credentials,
+activation/token fields and reset requests. Existing auth revalidation revokes company-wide access; no
+employee status updates or additional revocation system are introduced. Unlock never auto-authenticates.
+
+Deletion accepts any HR status but **any Employee record**, including resigned, causes 409 `has_employees`:
+`Công ty đã có dữ liệu nhân viên, không thể xóa. Hãy khóa tài khoản.` The current DB is authoritative.
+In one transaction: resolve company ID from `users`, lock `companies` parent FOR UPDATE, lock/revalidate the
+target user/relationship, then check employees with a **locking/current read**, without status filtering.
+Delete target `users` → company `departments` → `companies`, check single-user/company affected rows and
+commit. Department/Employee manager cycles are safe because no Employee can exist. No Employee, attendance
+or leave record is deleted, FK checks remain enabled, and all failures roll back the graph before file cleanup.
+
+**Lock order for B:** future employee/department creation should lock company first, then the HR account
+and required department, revalidate active HR and insert within that transaction. Existing FK parent checks
+also take shared locks on company rows. An insertion holding that lock first makes deletion wait; after
+its commit, deletion's current Employee read rejects it. If deletion owns the parent first, later insertion
+waits and cannot leave an orphan; a FK/deadlock failure aborts the losing transaction. A status write uses
+only the user row and may serialize before deletion or find the user gone after deletion. Two opposite
+operations may both succeed in a valid serial order; there is no promise of a permanent state after response.
+Keep transaction operations in this order and handle conflicts; never rely on a count made before locking.
+
+### Avatar cleanup handover to B
+
+`upload.php` is absent on this main. `common/company_avatar_cleanup.php` is a narrow post-commit removal
+adapter, not an upload service. It takes the filename read from the locked DB row, never request input.
+Trusted optional `AVATAR_DIRECTORY` sets the physical directory (default `final-api/web/avatar`); keep it
+aligned with API `/avatar/` serving. Configure an absolute, application-owned directory with trusted parents.
+Use fresh unique image basenames for future uploads; never reassign a filename being removed or reuse old
+basenames concurrently. Reference checks cover both users and employees, conservatively retaining shared
+names; they do not serialize a future uncoordinated writer that adds a new reference after the check.
+
+Cleanup accepts only the same image basenames as the list, resolves containment, rejects redirected storage
+roots (including Windows junctions), symlink leaves and nonregular files, and preserves shared references.
+NULL/empty/missing files are safe. Only after confirmed DB commit may an unreferenced regular file be removed.
+The internal optional removal Closure accepts a verified canonical path and returns true only on removal;
+it allows a future B adapter and deterministic I/O failure tests, with no HTTP override.
+
+`avatar_cleanup` is `none`, `missing`, `removed`, `retained` or `pending`. Pending cleanup still returns 200
+with `deleted:true` and the explicit warning that the account is deleted but its avatar needs attention.
+It never claims rollback or retries the delete. A safe server log contains account ID and a validated basename
+(unsafe stored paths are omitted). Operators can check that basename inside configured storage, verify both
+reference tables and remove an orphan through the same checks; use an orphan inventory/backup for invalid
+stored names. Integrate this contract into B's shared upload helper later, without widening No2's scope.
+
+The Vue page reuses BaseModal with exact confirmation wording, focus trap/restoration, disabled pending
+controls and duplicate-submit guards. Status 1 shows Khóa/Xóa, status 2 Mở khóa/Xóa, status 0 only Xóa.
+Confirmed writes refresh applied filters/page size, with a bounded correction to an earlier valid page
+after a final-row deletion. Draft filters are not accidentally applied. Failure/uncertain network outcomes
+offer **Tải lại danh sách** (read/nonce refresh), never an automatic write retry. Logout/unmount/session changes
+abort local work and discard stale feedback; confirmed deletion plus cleanup/list-refresh warning remains
+distinct from an unconfirmed write. Password reset remains Issue #27.
 
 ## Frontend authentication
 

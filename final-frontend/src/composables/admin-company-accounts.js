@@ -48,10 +48,10 @@ export function useAdminCompanyAccounts(request = api.get, sessionKey) {
     loading.value = false
     error.value = ''
   }
-  async function load() {
+  async function load({ force = false } = {}) {
     if (disposed || (sessionKey && !sessionKey())) return
     const key = JSON.stringify(selection.value)
-    if (pending && pendingKey === key) return
+    if (pending && pendingKey === key && !force) return
     clear()
     const controller = new AbortController()
     pending = controller
@@ -133,6 +133,20 @@ export function useAdminCompanyAccounts(request = api.get, sessionKey) {
     selection.value = next
     return load()
   }
+  async function refreshAfterAction() {
+    await load({ force: true })
+    if (
+      pagination.value &&
+      selection.value.page > 1 &&
+      (selection.value.page > pagination.value.total_pages || result.value.items.length === 0)
+    ) {
+      selection.value = {
+        ...selection.value,
+        page: Math.max(1, Math.min(pagination.value.total_pages, selection.value.page - 1)),
+      }
+      await load({ force: true })
+    }
+  }
   if (sessionKey)
     watch(
       sessionKey,
@@ -161,5 +175,6 @@ export function useAdminCompanyAccounts(request = api.get, sessionKey) {
     applyFilters,
     resetFilters,
     changePage,
+    refreshAfterAction,
   }
 }

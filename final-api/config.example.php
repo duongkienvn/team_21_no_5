@@ -8,6 +8,8 @@ return [
     'DB_PASSWORD' => '',
     'CORS_ORIGINS' => 'http://localhost:5173,http://127.0.0.1:5173',
     'SESSION_SECURE' => false, // Set true on HTTPS deployments.
+    // Optional absolute avatar storage directory; default final-api/web/avatar. Never take from request input.
+    // 'AVATAR_DIRECTORY' => '/absolute/path/to/final-api/web/avatar',
     // Mail is checked only when sending. Replace placeholders in ignored local config.
     'SMTP_HOST' => 'smtp.example.invalid',
     'SMTP_PORT' => 587,

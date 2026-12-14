@@ -310,3 +310,61 @@ test('unmount aborts owned work and suppresses late results/errors', async (t) =
     assert.equal(list.loading.value, false)
   }
 })
+
+test('mutation refresh preserves applied filters/size, clamps an empty final page and does not apply draft edits', async (t) => {
+  let total = 21
+  const calls = []
+  const { list } = setup(t, async (_, { params }) => {
+    calls.push(params)
+    return response(params, total)
+  })
+  Object.assign(list.filters, { status: '1', q: 'applied', reset_requested: true })
+  await list.applyFilters()
+  await list.changePage({ page: 1, perPage: 20 })
+  await list.changePage({ page: 2, perPage: 20 })
+  list.filters.q = 'draft'
+  total = 20
+  await list.refreshAfterAction()
+  assert.equal(list.pagination.value.page, 1)
+  assert.deepEqual(
+    calls.slice(-2),
+    [2, 1].map((page) => ({ page, per_page: 20, status: '1', q: 'applied', reset_requested: '1' })),
+  )
+  assert.equal(list.filters.q, 'draft')
+})
+
+test('confirmed mutation refresh aborts an identical earlier read instead of accepting its old data', async (t) => {
+  const pending = deferred()
+  let count = 0,
+    oldSignal
+  const { list } = setup(t, (_, { params, signal }) => {
+    if (++count === 1) {
+      oldSignal = signal
+      return pending.promise
+    }
+    return Promise.resolve(response(params, 20))
+  })
+  const old = list.load()
+  await list.refreshAfterAction()
+  assert.equal(oldSignal.aborted, true)
+  assert.equal(count, 2)
+  pending.resolve(response())
+  await old
+  assert.equal(list.pagination.value.total, 20)
+})
+
+test('mutation refresh recovers an empty page even when a concurrent deletion leaves a stale positive count', async (t) => {
+  const calls = []
+  const { list } = setup(t, async (_, { params }) => {
+    calls.push(params.page)
+    const result = response(params, 21)
+    if (params.page === 2) result.data.items = []
+    return result
+  })
+  await list.changePage({ page: 1, perPage: 20 })
+  await list.changePage({ page: 2, perPage: 20 })
+  await list.refreshAfterAction()
+  assert.deepEqual(calls.slice(-2), [2, 1])
+  assert.equal(list.pagination.value.page, 1)
+  assert.ok(list.rows.value.length)
+})

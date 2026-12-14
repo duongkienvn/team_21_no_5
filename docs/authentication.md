@@ -206,7 +206,7 @@ timestamps. Only the internal helper accepts a test clock; no public clock or by
 The UI displays retry information and preserves input on failure, with explicit retry and no automatic
 write retry. Session limiting meets the assignment but is not comprehensive distributed abuse prevention.
 
-**No2 remains pending:** Admin will consume `users.reset_requested=1` and `reset_requested_at` to review
+**No2 password reset remains pending (#27):** Admin will consume `users.reset_requested=1` and `reset_requested_at` to review
 requests, perform its guarded password update/mail transaction and clear the flag only after success.
 This endpoint only records intent; its success message does not mean a password was changed or sent.
 
@@ -217,6 +217,11 @@ Its intentional cross-company access is limited to HR account metadata from `use
 access to Employee/attendance/leave APIs. Missing/invalid/revoked sessions retain the standard 403 contract,
 and a valid wrong-role session is preserved on `forbidden`. DB failure returns generic 503 without clearing
 identity. See the [list contract and allowed fields](development.md#admin-company-account-list-no2).
+The [No2 mutation endpoints](development.md#admin-company-account-actions-no2) also require live Admin
+authorization and CSRF. Locking changes only HR `users.status`; existing `auth_current` checks then reject
+that HR and all company Employees on their next protected request. New HR/Employee logins are denied.
+Unlocking permits fresh eligible logins, without reviving destroyed sessions or changing Employee status,
+passwords, tokens, pending-reset flags or business history. Resigned/passwordless Employees remain denied.
 
 Register every endpoint through the allowlist in `final-api/web/index.php`.
 Include `app/common/auth.php`; do not open a second session or derive actor/tenant authority from request fields.

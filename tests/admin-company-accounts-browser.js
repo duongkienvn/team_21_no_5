@@ -30,7 +30,7 @@ async function adminCompanyAccountsBrowserTest() {
   document.querySelector('.home-feature[data-feature=accounts] a').click();await ready()
   check(router.currentRoute.value.name==='admin-accounts','Home navigation opens list')
   check(cells().length===10&&count()===27&&cells()[0][2]==='company27@accounts.test','default list/count/date descending')
-  check(cells().every(r=>r[6]==='Chưa khả dụng'),'no fake mutation actions')
+  check(cells().every(r=>r[6].includes('Xóa')&&!r[6].includes('Reset mật khẩu')),'account actions available without premature password reset')
   check(document.querySelector('[aria-label="Trang trước"]').disabled,'first-page previous disabled')
   await search({q:'company01@'});check(count()===1&&cells()[0][3]==='Nguyễn Văn An','email search')
   check(!document.querySelector('tbody .avatar img')&&!!document.querySelector('tbody .avatar .sr-only'),'missing-avatar accessible fallback')
