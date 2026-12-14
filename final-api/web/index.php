@@ -18,6 +18,11 @@ api_init(array_values(array_filter(array_map('trim', explode(',', (string) confi
 ))))));
 
 // Explicit allowlist; never include a file derived from request input.
+$accountActions = ['admin-company-account-lock' => 'lock', 'admin-company-account-unlock' => 'unlock', 'admin-company-account' => 'delete'];
+if (is_string($_GET['route'] ?? null) && isset($accountActions[$_GET['route']])) {
+    require_once __DIR__ . '/../app/controller/admin_company_account_action.php';
+    (new AdminCompanyAccountActionController())->handle($accountActions[$_GET['route']]);
+}
 if (($_GET['route'] ?? '') === 'admin-company-accounts') {
     require_once __DIR__ . '/../app/controller/admin_company_account.php';
     (new AdminCompanyAccountController())->index($_GET);
