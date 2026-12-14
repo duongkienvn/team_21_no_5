@@ -20,6 +20,7 @@ node --test tests/mail-smtp.test.mjs
 php tests/work-time.php
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
+node --test tests/employee-attendance-http.test.mjs
 node --test tests/employee-password-http.test.mjs
 php tests/hr-forgot-password-rate.php
 node --test tests/hr-forgot-password-http.test.mjs
@@ -686,3 +687,20 @@ the local fix has not been pushed or verified by a new remote Actions run.
 Review images show actual seeded identities and unavailable navigation, intentionally differing from the
 kit's fictional names/active demo links. Kit screenshots are [references](ui/screen-specs.md), not delivered
 business features; remaining visual decisions and limitations are in [UI guidelines](ui/ui-guidelines.md).
+
+### Employee attendance history and Home (No14)
+
+`tests/work-time.php` checks time, calendar and status boundaries with a fixed
+clock input. The employee attendance HTTP suite starts its own PHP server and
+creates a random `hrm_employee_attendance_test_*` database with two tenants.
+It drops the database and clears its private session directory during cleanup.
+The cases check saved minutes after config changes, approval/pending and
+half-day totals, memo fields, role and tenant restrictions, and locked or
+resigned accounts. The browser equivalence of the full check-in/out sequence
+depends on #37.
+
+The employee attendance composable and route suites run in `npm test`. For
+browser review, sign in as an employee on desktop and mobile. Check the
+server-derived clock and leave balance, open the history link with the
+keyboard, submit a past month, and scroll the table region. Trigger and recover
+from a failed history read, then navigate back to Home.

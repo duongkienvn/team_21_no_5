@@ -184,6 +184,22 @@ test('the registered attendance view opens from HR navigation and blocks other r
   }
 })
 
+test('employee attendance is linked from Home navigation and restricted to employees', async () => {
+  const router = routerFor('employee')
+  const item = workspaceNavigation('employee', router).find(({ id }) => id === 'attendance')
+  assert.equal(item.unavailable, false)
+  assert.deepEqual(item.to, { name: 'employee-attendance' })
+  await router.push(item.to)
+  assert.equal(router.currentRoute.value.fullPath, '/employee/attendance')
+  assert.equal(router.currentRoute.value.meta.navId, 'attendance')
+  assert.deepEqual(router.currentRoute.value.meta.roles, ['employee'])
+  for (const role of ['admin', 'hr', null]) {
+    const other = routerFor(role)
+    await other.push('/employee/attendance')
+    assert.equal(other.currentRoute.value.name, 'login')
+  }
+})
+
 test('the employee list is linked from HR navigation and protected by the HR role', async () => {
   const hr = routerFor('hr')
   const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'employees')

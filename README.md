@@ -24,6 +24,7 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - A development-only component showcase protected by authentication.
 - MySQL schema and reproducible demo data for two independent companies.
 - HR department list/create, basic employee list and sample monthly attendance, backed by tenant-scoped APIs.
+- Employee monthly attendance history and the read-only Home summary for today and annual leave. Check-in and check-out depend on [#37](https://github.com/duongkienvn/team_21_no_5/issues/37).
 - Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
 - Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; verified independently with isolated fixtures.
 - Public [HR forgot-password requests](docs/authentication.md#hr-forgot-password-requests-no1) with session rate limiting and administrator processing through No2.

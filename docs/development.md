@@ -110,6 +110,7 @@ Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 requ
 Like No13, this view uses a private API client and public CSRF bootstrap without altering the auth store.
 Login's HR recovery link opens it; Employee guidance still directs users to HR.
 Admin-only `GET admin-company-accounts` is described [below](#admin-company-account-list-no2).
+Employee-only attendance reads are described in the [No14 contract](#employee-attendance-history-and-home-no14).
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -347,9 +348,9 @@ analytics/KPIs. Admin has only company-account navigation. Header names/company/
 metadata; Admin always uses a 32px default person icon and only Logout. HR/Employee profiles stay unavailable
 until real routes exist. The presenter builds safe avatar URLs below API `/avatar/`; failed images use a fallback.
 
-In `HomeView.vue`, C can later replace the unavailable bodies at `#employee-attendance` and
-`#employee-leave-summary` with the shared No14 attendance block and server-calculated leave/pending-request
-summary. There is currently no clock, check-in/out, balance calculation, hardcoded business data or business API.
+The Employee branch in `HomeView.vue` mounts `EmployeeAttendanceOverview` in the two No14 panels.
+The [No14 contract](#employee-attendance-history-and-home-no14) covers the history route, today's
+read-only data and the shared check-in/out integration point.
 
 The `@` alias resolves to `src`. Runtime tokens live in `src/assets/tokens.css`, mapped into Tailwind 4 by
 `assets/main.css`; styles are separated into primitives, layouts, showcase, login and Home. Reuse existing
@@ -617,3 +618,52 @@ employment days with no punches can show V, after the end time for today or on
 a past date. Join and resignation dates are inclusive. A punch on a non-work day
 can still receive an attendance status. The helper contains no I/O, quota or
 approval workflow. Verify the config contract against saved settings when #34 lands.
+
+## Employee attendance history and Home (No14)
+
+| Method | Route | Response data |
+| --- | --- | --- |
+| GET | `employee-attendance` | `month`, `current_month`, `days`, `summary`, `leave` |
+| GET | `employee-attendance-overview` | `current_month`, offset-aware `server_time`, `today`, `leave` |
+
+Both use `index.php?route=…` and the existing Employee session with active HR
+revalidation. Reads use the session company and employee IDs. History accepts an
+optional `month=YYYY-MM` (1000–9999), defaults to the server month in
+`Asia/Ho_Chi_Minh`, and rejects future, invalid or array values with 422. Four
+prepared reads after auth fetch employment and schedule, saved punches, approved
+leave overlapping the range, and quota/pending totals. Home reads only today's
+punches and approved leave. Neither payload includes IPs or employee IDs.
+
+Daily rows provide `date`, ISO `weekday`, `is_work_day`, the #36 `status`, local
+`check_in`/`check_out` as `HH:MM:SS` or NULL, stored minute fields when
+applicable, `edited_reason`, and `approved_leave` as display labels. Past months
+show every date; the server month stops at today. Out-of-employment days without
+punches are gray. Current company work days classify historical dates because the
+schema stores no schedule history. The saved late, early and work minutes are
+preserved. The leave labels use the No16 codes until #33 supplies their shared map.
+
+The monthly work card counts complete punches during employment, including valid
+punches on non-work days. With exactly one approved half-day on a work day, credit
+is 0.5 only when the punch interval overlaps the other scheduled half for positive
+time. The scheduled break divides the halves; the shift midpoint divides a
+schedule without a break. Two occupied slots or a full-day request display as
+full leave, with complete punches counted independently as attendance. An open
+punch can contribute late minutes while contributing zero days worked. The leave
+card counts approved scheduled halves within the selected month and employment
+dates, including future approved dates in the selected server month, and shows
+the unpaid portion separately. The daily table still ends at today.
+
+The `leave` object follows No15 and is independent of the selected month.
+`annual_remaining` is the employee entitlement minus stored `days` for annual
+type 1 with status 1 or 2 and start date in the server year. Negative balances
+remain visible. `pending_count` counts all pending requests for the employee
+across types and years. These read-only results can be used while leave workflows
+are under development.
+
+The Employee route is `/employee/attendance`. The Home clock advances from the
+server response for display and resynchronizes after returning to a visible tab
+or reaching the next local day. Once #37 supplies its reusable controls and real
+mutation endpoints, mount those controls on Home and the history page. Refresh
+history after a confirmed mutation only if it shows the server month. Keep the
+user's selection for earlier months. Verify the shared #34 configuration and #33
+leave labels when their remaining functionality lands.

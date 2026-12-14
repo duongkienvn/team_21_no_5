@@ -196,6 +196,9 @@
 
 ### No14 — Chấm công NV + khối nhanh Home · BB · T4
 
+- [x] **#38 — phần chỉ đọc:** lịch sử/thẻ theo tháng và Home NV hiển thị đồng hồ, dữ liệu hôm nay, phép năm còn lại, số đơn chờ. Đối chiếu bằng fixture hai tenant. [Contract](development.md#employee-attendance-history-and-home-no14)
+- [ ] **#38 — tích hợp #37:** dùng chung khối thao tác, nhận kết quả ghi, làm mới lịch sử đúng tháng và nghiệm thu trọn luồng login → check-in → check-out.
+
 - [ ] **Mục tiêu/quyền:** NV tự công, chỉ eid/cid từ session; HR còn hoạt động; C gắn cùng khối chấm công vào Home do A quản lý.
 - [ ] **DB/backend:** đọc cấu hình/hôm nay/lịch sử tháng; check-in NOW()/REMOTE_ADDR, UNIQUE employee/date chống trùng; check-out ghi giờ/IP server, được bấm lại có xác nhận; không gửi giờ từ browser.
 - [ ] **Tính công:** muộn chỉ khi vào>start+grace, số phút tính từ start (không trừ grace); sớm=max(0,end−out); work=out−in−phần giao nghỉ trưa, không trừ toàn bộ nếu không giao. Không checkout bù qua ngày; quên ra hiển thị T, HR sửa.

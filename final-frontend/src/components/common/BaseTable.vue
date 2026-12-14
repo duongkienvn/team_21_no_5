@@ -5,6 +5,7 @@ defineProps({
   columns: { type: Array, required: true },
   rows: { type: Array, required: true },
   rowKey: { type: String, default: 'id' },
+  rowClass: { type: Function, default: undefined },
   caption: { type: String, required: true },
   loading: Boolean,
 })
@@ -28,7 +29,7 @@ defineProps({
           <td :colspan="columns.length"><BaseLoading /></td>
         </tr>
         <template v-else>
-          <tr v-for="(row, index) in rows" :key="row[rowKey]">
+          <tr v-for="(row, index) in rows" :key="row[rowKey]" :class="rowClass?.(row)">
             <slot name="row" :row="row" :index="index">
               <td v-for="column in columns" :key="column.key" :class="{ 'cell-wrap': column.wrap }">
                 <slot :name="`cell-${column.key}`" :row="row">{{ row[column.key] }}</slot>

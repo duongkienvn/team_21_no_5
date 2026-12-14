@@ -212,3 +212,29 @@ function work_time_status(
 
     return '';
 }
+
+/** Work credit for two saved punches. Only a single leave slot changes work credit. */
+function work_time_attended_units(string $date, array $attendance, array $leaveSlots, array $schedule): int
+{
+    if (!isset($attendance['check_in'], $attendance['check_out'])) {
+        return 0;
+    }
+    if (count($leaveSlots) !== 1) {
+        return 2;
+    }
+
+    // Use the configured break to divide the halves, or the shift midpoint without a break.
+    $midpoint = intdiv($schedule['start'] + $schedule['end'], 2);
+    [$start, $end] = isset($leaveSlots[1])
+        ? [$schedule['break_end'] ?? $midpoint, $schedule['end']]
+        : [$schedule['start'], $schedule['break_start'] ?? $midpoint];
+
+    try {
+        $in = work_time_punch_seconds($date, $attendance['check_in'], 'check_in');
+        $out = work_time_punch_seconds($date, $attendance['check_out'], 'check_out');
+    } catch (InvalidArgumentException) {
+        // Historical rows may contain invalid punches. Keep them visible without granting half credit.
+        return 0;
+    }
+    return (int) (min($out, $end) > max($in, $start));
+}

@@ -128,5 +128,21 @@ $requests = [
 workCase('dedup and overlap precedence', [1 => 3, 2 => 2], fn () => work_time_leave_slots($requests));
 workCase('dedup and overlap precedence reversed', [1 => 3, 2 => 2], fn () => work_time_leave_slots(array_reverse($requests)));
 
+foreach ([
+    ['13:00', '16:00', [1 => 1], $schedule, 1],
+    ['08:30', '12:00', [1 => 1], $schedule, 0],
+    ['08:30', '13:00', [1 => 1], $schedule, 0],
+    ['08:30', '13:00:01', [1 => 1], $schedule, 1],
+    ['09:00', '12:00', [2 => 3], $schedule, 1],
+    ['12:59:59', '13:10', [1 => 1], $noBreak, 1],
+    ['08:30', '17:00', [1 => 1, 2 => 2], $schedule, 2],
+    ['08:30', null, [], $schedule, 0],
+] as [$in, $out, $slots, $config, $expected]) {
+    workCase("work credit $in/$out", $expected, fn () => work_time_attended_units('2024-02-29', [
+        'check_in' => "2024-02-29 $in",
+        'check_out' => $out === null ? null : "2024-02-29 $out",
+    ], $slots, $config));
+}
+
 echo "work_time: $passed passed, $failed failed." . PHP_EOL;
 exit((int) ($failed > 0));

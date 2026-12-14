@@ -32,7 +32,13 @@ export const featureRoutes = {
       component: () => import('../views/AttendanceView.vue'),
     },
   ],
-  employee: [],
+  employee: [
+    {
+      path: 'attendance',
+      name: 'employee-attendance',
+      component: () => import('../views/EmployeeAttendanceView.vue'),
+    },
+  ],
 }
 
 export function createAppRoutes({
