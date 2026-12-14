@@ -6,13 +6,14 @@ import { createServer } from 'node:net'
 import { mkdirSync, mkdtempSync, readFileSync, openSync, closeSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { passwordRace } from './employee-password-race.mjs'
 
 test('public employee password setup with isolated MySQL and real PHP HTTP', async (t) => {
   const php = process.env.PHP_BIN || 'php'
   const env = { ...process.env, DB_NAME: `hrm_password_test_${randomBytes(6).toString('hex')}`, SMTP_HOST: '' }
   mkdirSync('.local', { recursive: true })
   const directory = mkdtempSync(resolve('.local/employee-password-'))
-  const fixture = (mode, input = {}) => JSON.parse(execFileSync(php, ['tests/employee-password-fixture.php', mode], { env, input: JSON.stringify(input), encoding: 'utf8' }))
+  const fixture = (mode, input = {}) => JSON.parse(execFileSync(php, ['tests/employee-password-fixture.php', mode], { env, input: JSON.stringify(input), encoding: 'utf8', timeout: 10000 }))
   let { tokens } = fixture('create')
   const reset = () => { tokens = fixture('reset').tokens }
   const servers = [], bases = []
@@ -26,18 +27,36 @@ test('public employee password setup with isolated MySQL and real PHP HTTP', asy
     servers.push(spawn(php, ['-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${port}`, '-t', 'final-api/web'], { env: n === 2 ? { ...env, DB_PORT: '1' } : env, stdio: ['ignore', log, log] }))
     bases.push(`http://127.0.0.1:${port}/index.php?route=`)
   }
+  const pending = new Set()
+  const idle = async (base = bases[0]) => {
+    const response = await fetch(base + 'employee-password', { signal: AbortSignal.timeout(5000) })
+    assert.equal(response.status, 200, 'owned PHP worker reaches the completion barrier')
+    await response.arrayBuffer()
+  }
+  // Every test, including a failed one, settles its HTTP work before restoring the next fixture.
+  t.afterEach(async () => {
+    await Promise.allSettled([...pending])
+    await Promise.all(bases.slice(0, 2).map((base) => idle(base)))
+    reset()
+  })
   const client = (base = bases[0]) => ({
     cookie: '', csrf: '',
-    async request(route, { method = 'GET', body, raw, csrf = this.csrf, headers = {} } = {}) {
-      const response = await fetch(base + route, { method,
-        headers: { ...(this.cookie ? { Cookie: this.cookie } : {}), ...(csrf ? { 'X-CSRF-Token': csrf } : {}), ...(body !== undefined || raw !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
-        body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
-      })
-      const cookie = response.headers.get('set-cookie')
-      if (cookie) this.cookie = cookie.split(';')[0]
-      const payload = response.status === 204 ? null : await response.json()
-      if (payload?.data?.csrf_token) this.csrf = payload.data.csrf_token
-      return { response, payload }
+    request(route, { method = 'GET', body, raw, csrf = this.csrf, headers = {}, signal } = {}) {
+      const work = (async () => {
+        const response = await fetch(base + route, { method,
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+          headers: { ...(this.cookie ? { Cookie: this.cookie } : {}), ...(csrf ? { 'X-CSRF-Token': csrf } : {}), ...(body !== undefined || raw !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+          body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
+        })
+        const cookie = response.headers.get('set-cookie')
+        if (cookie) this.cookie = cookie.split(';')[0]
+        const payload = response.status === 204 ? null : await response.json()
+        if (payload?.data?.csrf_token) this.csrf = payload.data.csrf_token
+        return { response, payload }
+      })()
+      pending.add(work)
+      work.then(() => pending.delete(work), () => pending.delete(work))
+      return work
     },
     info(token, options = {}) { return this.request('employee-password-info', { method: 'POST', body: { token }, ...options }) },
     save(token, password = 'NewFixture@123', extras = {}) { return this.request('employee-password', { method: 'POST', body: { token, password, password_confirmation: password, ...extras } }) },
@@ -49,7 +68,7 @@ test('public employee password setup with isolated MySQL and real PHP HTTP', asy
   for (let n = 0; n < 3; n++) {
     let ready = false
     for (let i = 0; i < 60; i++) {
-      try { if ((await fetch(bases[n] + 'employee-password')).status === 200) { ready = true; break } } catch { /* owned server only */ }
+      try { if ((await fetch(bases[n] + 'employee-password', { signal: AbortSignal.timeout(1000) })).status === 200) { ready = true; break } } catch { /* owned server only */ }
       await delay(100)
     }
     assert.ok(ready)
@@ -197,30 +216,46 @@ test('public employee password setup with isolated MySQL and real PHP HTTP', asy
     reset()
   })
   for (const mutation of ['replace', 'expire', 'resign']) await t.test(`${mutation} committed while password UPDATE waits on row lock is rechecked`, async () => {
-    const locker = spawn(php, ['tests/employee-password-fixture.php', 'hold-mutation'], { env, stdio: ['pipe', 'pipe', 'pipe'] })
-    const exited = new Promise((r) => locker.once('exit', r))
-    const locked = new Promise((accept, reject) => {
-      locker.stdout.once('data', (data) => { try { assert.equal(JSON.parse(data.toString()).locked, true); accept() } catch { reject(new Error('Row-lock fixture failed')) } })
-      locker.once('error', reject)
+    await passwordRace({ php, env, mutation, save: () => anonymous.save(tokens.invite), settle: idle, reset,
+      verify(result) {
+        assertInvalid(result)
+        assert.equal(inspect().has_password, false)
+        assert.equal(inspect('reset').old_valid, true)
+        assert.equal(inspect('beta').old_valid, true)
+      },
     })
-    locker.stdin.write(JSON.stringify({ mutation }) + '\n')
-    await locked
-    const saving = anonymous.save(tokens.invite)
-    try {
-      let waiting = false
-      for (let n = 0; n < 50; n++) {
-        if (fixture('waiting').waiting) { waiting = true; break }
-        await delay(50)
-      }
-      assert.ok(waiting, 'real HTTP UPDATE is blocked behind the fixture row lock')
-    } finally {
-      locker.stdin.end('release\n')
-      assert.equal(await exited, 0)
-    }
-    assertInvalid(await saving)
-    assert.equal(inspect().has_password, false)
-    reset()
   })
+  for (const fault of ['observation-timeout', 'assertion', 'request-rejection', 'early-exit', 'unexpected-exit', 'readiness-timeout']) {
+    await t.test(`race cleanup isolates fixtures after ${fault}`, async () => {
+      const original = new Error('Deliberate race assertion failure.')
+      let savingFinished = false
+      const save = async () => {
+        try {
+          if (fault === 'request-rejection') {
+            const controller = new AbortController(); controller.abort(original)
+            return await anonymous.request('employee-password', { method: 'POST', body: { token: tokens.invite }, signal: controller.signal })
+          }
+          return await anonymous.save(tokens.invite)
+        } finally { savingFinished = true }
+      }
+      await assert.rejects(passwordRace({ php, env, mutation: fault === 'early-exit' ? 'unknown' : 'replace', save, settle: idle, reset,
+        ...(fault === 'observation-timeout' ? { waitTimeout: 0 } : {}),
+        ...(fault === 'readiness-timeout' ? { readyTimeout: 0 } : {}),
+        onBlocked({ pid }) {
+          if (fault === 'assertion') throw original
+          if (fault === 'unexpected-exit') process.kill(pid, 'SIGKILL')
+        },
+      }), (error) => {
+        if (fault === 'assertion' || fault === 'request-rejection') assert.equal(error, original, 'original failure is preserved')
+        return true
+      })
+      if (!['early-exit', 'readiness-timeout'].includes(fault)) assert.equal(savingFinished, true, 'pending save settled before fixture reset')
+      assert.equal(inspect().has_password, false, 'cleanup restored the invitation before returning the failure')
+      assert.equal(inspect('reset').old_valid, true)
+      assert.equal(inspect('beta').old_valid, true)
+      assert.equal((await anonymous.info(tokens.invite)).response.status, 200)
+    })
+  }
   await t.test('duplicate tokens fail closed rather than modifying two tenants', async () => {
     fixture('duplicate', { token: tokens.invite })
     assertInvalid(await anonymous.info(tokens.invite)); assertInvalid(await anonymous.save(tokens.invite))

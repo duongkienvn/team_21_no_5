@@ -51,20 +51,43 @@ if (in_array($mode, ['create', 'reset'], true)) {
 $id = $ids[$input['kind'] ?? 'invite'] ?? null;
 if (!$id) { throw new RuntimeException('Unknown password fixture account.'); }
 if ($mode === 'hold-mutation') {
+    $pdo->exec('SET SESSION innodb_lock_wait_timeout=3');
     $pdo->beginTransaction();
-    $sql = match ($input['mutation'] ?? '') {
-        'replace' => 'UPDATE employees SET password_token=? WHERE id=?',
-        'expire' => 'UPDATE employees SET token_expired=DATE_SUB(NOW(),INTERVAL 1 SECOND) WHERE id=?',
-        'resign' => 'UPDATE employees SET status=2 WHERE id=?',
-        default => throw new RuntimeException('Unknown row-lock mutation.'),
-    };
-    $pdo->prepare($sql)->execute($input['mutation'] === 'replace' ? [bin2hex(random_bytes(32)), $id] : [$id]);
-    echo "{\"locked\":true}\n"; flush();
-    if (trim(fgets(STDIN) ?: '') === 'release') { $pdo->commit(); } else { $pdo->rollBack(); }
+    try {
+        $sql = match ($input['mutation'] ?? '') {
+            'replace' => 'UPDATE employees SET password_token=? WHERE id=?',
+            'expire' => 'UPDATE employees SET token_expired=DATE_SUB(NOW(),INTERVAL 1 SECOND) WHERE id=?',
+            'resign' => 'UPDATE employees SET status=2 WHERE id=?',
+            default => throw new RuntimeException('Unknown row-lock mutation.'),
+        };
+        $pdo->prepare($sql)->execute($input['mutation'] === 'replace' ? [bin2hex(random_bytes(32)), $id] : [$id]);
+        echo json_encode(['locked' => true, 'connection_id' => (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn(), 'employee_id' => $id]) . "\n";
+        flush();
+        if (trim(fgets(STDIN) ?: '') === 'release') { $pdo->commit(); }
+    } finally {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+    }
 } elseif ($mode === 'waiting') {
-    $q = $pdo->prepare("SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state='LOCK WAIT'
-        AND trx_mysql_thread_id IN (SELECT ID FROM information_schema.processlist WHERE DB=?)");
-    $q->execute([$name]); echo json_encode(['waiting' => (int) $q->fetchColumn() > 0]);
+    $connectionId = $input['connection_id'] ?? null;
+    if (!is_int($connectionId) || $connectionId < 1) { throw new RuntimeException('A specific blocker connection is required.'); }
+    // INNODB_TRX is cached; rapid polling can indefinitely postpone its refresh. Read live lock edges.
+    $q = $pdo->prepare("SELECT waiter.PROCESSLIST_ID AS waiter_connection_id
+        FROM performance_schema.data_lock_waits w
+        JOIN performance_schema.data_locks requested
+          ON requested.ENGINE=w.ENGINE AND requested.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
+        JOIN performance_schema.data_locks held
+          ON held.ENGINE=w.ENGINE AND held.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID
+        JOIN performance_schema.threads blocker ON blocker.THREAD_ID=w.BLOCKING_THREAD_ID
+        JOIN performance_schema.threads waiter ON waiter.THREAD_ID=w.REQUESTING_THREAD_ID
+        WHERE blocker.PROCESSLIST_ID=? AND held.OBJECT_SCHEMA=? AND held.OBJECT_NAME='employees'
+          AND held.INDEX_NAME='PRIMARY' AND held.LOCK_DATA=? AND held.LOCK_STATUS='GRANTED'
+          AND requested.OBJECT_SCHEMA=? AND requested.OBJECT_NAME='employees'
+          AND requested.INDEX_NAME='PRIMARY' AND requested.LOCK_DATA=? AND requested.LOCK_STATUS='WAITING'
+          AND waiter.PROCESSLIST_INFO LIKE 'UPDATE employees SET password =%' LIMIT 1");
+    $q->execute([$connectionId, $name, (string) $id, $name, (string) $id]);
+    $waiter = $q->fetchColumn();
+    echo json_encode(['waiting' => $waiter !== false, 'waiter_connection_id' => $waiter === false ? null : (int) $waiter,
+        'blocker_connection_id' => $connectionId, 'employee_id' => $id]);
 } elseif ($mode === 'inspect') {
     $q = $pdo->prepare('SELECT password,password_token,token_expired,status,last_login FROM employees WHERE id=?');
     $q->execute([$id]); $row = $q->fetch();
