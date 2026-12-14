@@ -6,6 +6,7 @@ import { workspaceNavigation } from '@/navigation/workspace'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
 import BaseIcon from '@/components/common/BaseIcon.vue'
+import EmployeeAttendanceOverview from '@/components/attendance/EmployeeAttendanceOverview.vue'
 const auth = useAuthStore()
 const router = useRouter()
 const features = computed(() =>
@@ -51,18 +52,7 @@ const description = computed(
       class="employee-home-panels"
       aria-label="Không gian cá nhân"
     >
-      <!-- C integrates the shared No14 attendance panel here when its API is implemented. -->
-      <BaseCard id="employee-attendance" title="Chấm công nhanh">
-        <p class="home-panel-icon"><BaseIcon name="clock" /></p>
-        <p>Chấm công đầu ngày và cuối ngày sẽ được mở khi chức năng chấm công sẵn sàng.</p>
-        <p class="home-unavailable"><BaseIcon name="info" />Chưa khả dụng</p>
-      </BaseCard>
-      <!-- C integrates the server-calculated leave balance/pending requests here. -->
-      <BaseCard id="employee-leave-summary" title="Thông tin nghỉ phép">
-        <p class="home-panel-icon"><BaseIcon name="calendar" /></p>
-        <p>Phép năm còn lại và đơn chờ duyệt sẽ hiển thị khi chức năng nghỉ phép sẵn sàng.</p>
-        <p class="home-unavailable"><BaseIcon name="info" />Chưa khả dụng</p>
-      </BaseCard>
+      <EmployeeAttendanceOverview />
     </section>
 
     <section class="home-functions" aria-labelledby="home-functions-title">

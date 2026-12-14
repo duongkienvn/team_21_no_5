@@ -56,6 +56,14 @@ if (($_GET['route'] ?? '') === 'login') {
     require_once __DIR__ . '/../app/controller/login.php';
     (new LoginController(new LoginModel(db())))->store($input);
 }
+if (in_array($_GET['route'] ?? '', ['employee-attendance-check-in', 'employee-attendance-check-out'], true)) {
+    require_once __DIR__ . '/../app/controller/employee_attendance.php';
+    (new EmployeeAttendanceController())->record($_GET['route'] === 'employee-attendance-check-out');
+}
+if (in_array($_GET['route'] ?? '', ['employee-attendance', 'employee-attendance-overview'], true)) {
+    require_once __DIR__ . '/../app/controller/employee_attendance.php';
+    (new EmployeeAttendanceController())->show($_GET, $_GET['route'] === 'employee-attendance');
+}
 if (($_GET['route'] ?? '') === 'attendance') {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);

@@ -17,8 +17,10 @@ not on PATH (PowerShell example: `$env:PHP_BIN='C:\xampp\php\php.exe'`). No PHP 
 php tests/config.php
 php tests/mail.php
 node --test tests/mail-smtp.test.mjs
+php tests/work-time.php
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
+node --test tests/employee-attendance-http.test.mjs
 node --test tests/employee-password-http.test.mjs
 php tests/hr-forgot-password-rate.php
 node --test tests/hr-forgot-password-http.test.mjs
@@ -685,3 +687,26 @@ the local fix has not been pushed or verified by a new remote Actions run.
 Review images show actual seeded identities and unavailable navigation, intentionally differing from the
 kit's fictional names/active demo links. Kit screenshots are [references](ui/screen-specs.md), not delivered
 business features; remaining visual decisions and limitations are in [UI guidelines](ui/ui-guidelines.md).
+
+### Employee attendance history and Home (No14)
+
+`tests/work-time.php` checks time, calendar and status boundaries with a fixed
+clock input. The employee attendance HTTP suite starts two PHP workers and
+creates a random `hrm_employee_attendance_test_*` database with two tenants.
+It drops the database and clears its private session directory during cleanup.
+Independent sessions race while a CLI fixture holds the employee lock, then
+the tests verify the single check-in and the winning first or repeated checkout
+in the database. A CLI-only injected clock checks grace, partial break overlap
+and midnight, including a date change while resolving a checkout. The tests
+also cover CSRF, authorization, spoofed IDs/time/IP, history, saved totals,
+and employees whose HR account was locked or whose employment ended.
+
+The frontend suite checks the shared store, clock cleanup, stale responses,
+mutation recovery and history refresh. For browser review at desktop and
+mobile widths, sign in as an employee, record check-in from Home and checkout
+from today's controls in history. Return to Home and cancel, then confirm a
+checkout update. Verify the new history and summary, then perform an update
+with a past month open and verify the selection is preserved. If simulating a
+lost POST response, verify from the fixture that the mutation was delivered
+and that the UI reconciles with GET before another write. Use only a
+disposable database when verifying these write flows.

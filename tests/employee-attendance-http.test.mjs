@@ -1,0 +1,335 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, openSync, closeSync, rmSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+test('employee attendance history and Home use real PHP sessions and scoped database records', async (t) => {
+  const php = process.env.PHP_BIN || 'php'
+  const env = { ...process.env, DB_NAME: `hrm_employee_attendance_test_${randomBytes(6).toString('hex')}` }
+  const directory = mkdtempSync(join(tmpdir(), 'employee-attendance-'))
+  const fixture = (operation) => execFileSync(php, ['tests/employee-attendance-fixture.php', operation], { env, timeout: 20000 })
+  const workers = []
+  const client = (worker = 0) => {
+    let cookie = ''
+    let token = ''
+    return async (route, method = 'GET', body, headers = {}) => {
+      const response = await fetch(workers[worker].base + route, {
+        method,
+        headers: { Cookie: cookie, 'X-CSRF-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(6000),
+      })
+      const json = await response.json()
+      cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
+      token = json.data?.csrf_token ?? token
+      assert.equal(json.code, response.status)
+      assert.equal(json.success, response.ok)
+      return json
+    }
+  }
+  async function startWorker(index) {
+    const socket = createServer()
+    await new Promise((resolve, reject) => {
+      socket.once('error', reject)
+      socket.listen(0, '127.0.0.1', resolve)
+    })
+    const port = socket.address().port
+    await new Promise((resolve) => socket.close(resolve))
+    const path = join(directory, `http-${index}.log`)
+    const log = openSync(path, 'a')
+    const server = spawn(php, ['-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${port}`, '-t', 'final-api/web'], {
+      env, stdio: ['ignore', log, log],
+    })
+    const closed = new Promise((resolve) => server.once('close', resolve))
+    workers.push({ base: `http://127.0.0.1:${port}/index.php?route=`, server, closed, log, path })
+    let startupError
+    server.once('error', (error) => { startupError = error })
+    const deadline = performance.now() + 6000
+    while (performance.now() < deadline && server.exitCode === null && !startupError) {
+      try {
+        if ((await client(index)('health')).success) return
+      } catch {
+        // PHP may still be starting.
+      }
+      await delay(40)
+    }
+    assert.fail(startupError?.message || readFileSync(path, 'utf8'))
+  }
+  const accepted = () => workers.map(({ path }) => [...readFileSync(path, 'utf8').matchAll(/Accepted/g)].length)
+  async function race(actions) {
+    const owner = spawn(php, ['tests/employee-attendance-fixture.php', 'hold-punch'], {
+      env, stdio: ['pipe', 'pipe', 'inherit'], timeout: 7000, killSignal: 'SIGKILL',
+    })
+    const closed = once(owner, 'close')
+    let outcomes
+    try {
+      const [message] = await once(owner.stdout, 'data', { signal: AbortSignal.timeout(4000) })
+      assert.equal(message.toString().trim(), 'ready')
+      const before = accepted()
+      outcomes = Promise.allSettled(actions.map((send) => send()))
+      const deadline = performance.now() + 3000
+      while (performance.now() < deadline && !accepted().every((count, index) => count > before[index])) {
+        await delay(10)
+      }
+      assert.ok(accepted().every((count, index) => count > before[index]), 'both PHP workers accepted a request while the employee row was held')
+    } finally {
+      owner.stdin.end()
+      await outcomes
+      assert.equal((await closed)[0], 0)
+    }
+    return (await outcomes).map((outcome) => {
+      if (outcome.status === 'rejected') throw outcome.reason
+      return outcome.value
+    })
+  }
+  try {
+    fixture('create')
+    await startWorker(0)
+    await startWorker(1)
+    const login = async (username, company_code = '', worker = 0) => {
+      const request = client(worker)
+      await request('session')
+      const response = await request('login', 'POST', { username, company_code, password: 'Demo@123' })
+      assert.equal(response.code, 200, response.message)
+      return request
+    }
+    const get = async (request, route) => {
+      const response = await request(route)
+      assert.equal(response.code, 200, response.message)
+      return response.data
+    }
+    const history = 'employee-attendance'
+    const overview = 'employee-attendance-overview'
+    const february = history + '&month=2024-02'
+    const employee = await login('employee01@example.test', 'technova')
+    const coworker = await login('employee02@example.test', 'technova')
+    const otherTenant = await login('employee01@example.test', 'codewave')
+    const row = (result, day) => result.days.find(({ date }) => date === `2024-02-${day}`)
+
+    await t.test('role, method and active employee/HR are enforced through the existing auth contract', async () => {
+      const admin = await login('admin')
+      const hr = await login('hr@technova.test')
+      for (const route of [history, overview]) {
+        assert.equal((await client()(route)).errors.auth, 'unauthenticated')
+        assert.equal((await admin(route)).errors.auth, 'forbidden')
+        assert.equal((await hr(route)).errors.auth, 'forbidden')
+        assert.equal((await employee(route, 'POST')).code, 405)
+      }
+    })
+
+    await t.test('server default month, leap year, month length and validation', async () => {
+      const home = await get(employee, overview)
+      assert.match(home.server_time, /\+07:00$/)
+      assert.equal(home.today.date, home.server_time.slice(0, 10))
+      const current = await get(employee, history)
+      assert.equal(current.month, current.current_month)
+      assert.equal(current.days.at(-1).date, home.today.date)
+      assert.equal((await get(employee, february)).days.length, 29)
+      assert.equal((await get(employee, history + '&month=2024-03')).days.length, 31)
+      assert.equal((await get(employee, history + '&month=2024-04')).days.length, 30)
+      for (const invalidMonth of ['month=2024-13', 'month=9999-01', 'month=2024-2', 'month=2024-02-29', 'month=', 'month[]=2024-02', 'month=%202024-02']) {
+        const response = await employee(history + '&' + invalidMonth)
+        assert.equal(response.code, 422)
+        assert.ok(response.errors.month)
+      }
+    })
+
+    await t.test('saved minutes, work/leave totals, overlapping requests and status priority', async () => {
+      fixture('change-config')
+      const result = await get(employee, february)
+      assert.deepEqual(result.summary, {
+        work_days: 4.5, late_count: 3, late_minutes: 28, early_count: 3, leave_days: 5, unpaid_leave_days: 0.5,
+      })
+      for (const [day, status] of [
+        ['01', 'gray'], ['02', 'M'], ['03', '✓'], ['05', 'P'], ['07', '½P'], ['08', 'KL'],
+        ['09', '½P'], ['12', 'T'], ['13', 'MS'], ['14', 'V'], ['15', 'V'], ['29', 'P'],
+      ]) assert.equal(row(result, day).status, status, day)
+      assert.equal(row(result, '02').work_minutes, 439)
+      assert.equal(row(result, '02').late_minutes, 17)
+      assert.equal(row(result, '02').edited_reason, 'Bổ sung theo HR')
+      assert.equal(row(result, '03').is_work_day, false)
+      assert.equal(row(result, '07').early_minutes, 42)
+      assert.equal(row(result, '12').check_out, null)
+      assert.equal(row(result, '12').work_minutes, null)
+      assert.deepEqual(row(result, '08').approved_leave, ['Nghỉ ốm', 'Nghỉ không lương'])
+      assert.equal((await get(employee, history + '&month=2024-03')).summary.leave_days, 2)
+      assert.doesNotMatch(JSON.stringify(result), /192\.0\.2\.5|check_in_ip|employee_id|company_id|Cùng công ty|Khác công ty/)
+    })
+
+    await t.test('No15 quota follows server year, excludes other types and can be negative', async () => {
+      const past = await get(employee, february)
+      const home = await get(employee, overview + '&company_id=2&employee_id=21')
+      assert.deepEqual(past.leave, home.leave)
+      assert.equal(home.leave.annual_remaining, -1.5)
+      assert.equal(home.leave.pending_count, 3)
+      assert.equal(home.leave.year, Number(home.today.date.slice(0, 4)))
+    })
+
+    const checkIn = 'employee-attendance-check-in'
+    const checkOut = 'employee-attendance-check-out'
+    const observed = (today) => ({
+      expected_date: today.date,
+      expected_check_in: today.check_in,
+      expected_check_out: today.check_out,
+    })
+    const state = () => JSON.parse(fixture('punch-state'))
+    const own = () => state().find(({ employee_id }) => employee_id === 1)
+    const anotherSession = await login('employee01@example.test', 'technova', 1)
+    let first
+    let snapshot
+    const waitPast = async (time) => {
+      const deadline = performance.now() + 4000
+      while (performance.now() < deadline) {
+        const home = await get(employee, overview)
+        if (home.server_time.slice(0, 19).replace('T', ' ') > time) return
+        await delay(30)
+      }
+      assert.fail('server clock did not advance')
+    }
+
+    await t.test('mutation method, auth, CSRF, validation and no missing-checkout carryover', async () => {
+      const today = (await get(employee, overview)).today
+      const body = observed(today)
+      const admin = await login('admin')
+      const hr = await login('hr@technova.test')
+      assert.equal((await client()(checkIn, 'POST', body)).errors.auth, 'unauthenticated')
+      for (const route of [checkIn, checkOut]) {
+        assert.equal((await admin(route, 'POST', body)).errors.auth, 'forbidden')
+        assert.equal((await hr(route, 'POST', body)).errors.auth, 'forbidden')
+        assert.equal((await employee(route)).code, 405)
+        assert.equal((await employee(route, 'POST', body, { 'X-CSRF-Token': '' })).errors.auth, 'csrf')
+        assert.equal((await employee(route, 'POST', body, { 'X-CSRF-Token': 'invalid' })).errors.auth, 'csrf')
+        assert.equal((await employee(route, 'POST', { expected_date: ['2024-02-29'] })).code, 422)
+        assert.equal((await employee(route, 'POST', { ...body, expected_date: '2024-02-30' })).code, 422)
+        assert.equal((await employee(route, 'POST', { ...body, expected_date: '2024-02-29' })).errors.attendance, 'date_changed')
+      }
+      assert.equal((await employee(checkOut, 'POST', { expected_date: today.date })).code, 422)
+      assert.equal((await employee(checkOut, 'POST', body)).message, 'Bạn chưa check-in hôm nay.')
+      assert.equal((await get(employee, overview)).has_missing_checkout, true)
+      assert.equal(row(await get(employee, february), '12').status, 'T')
+      assert.equal((await coworker(checkIn, 'POST', body)).errors.attendance, 'outside_employment')
+      assert.equal(own(), undefined)
+    })
+
+    await t.test('independent check-in sessions produce one server-stamped punch on approved leave and a non-work day', async () => {
+      fixture('prepare-punch')
+      const home = await get(employee, overview)
+      assert.equal(home.today.is_work_day, false)
+      assert.ok(home.today.approved_leave.includes('Nghỉ ốm'))
+      assert.equal(home.today.action, 'check-in')
+      assert.deepEqual(Object.keys(home.schedule).sort(), ['break_end', 'break_start', 'late_grace_minutes', 'work_days', 'work_end', 'work_start'])
+      const body = { expected_date: home.today.date, company_id: 2, employee_id: 21, check_in: '2024-01-01 00:00:00', work_date: '2024-01-01', ip: '192.0.2.255' }
+      const forwarded = { 'X-Forwarded-For': '192.0.2.255' }
+      const results = await race([
+        () => employee(checkIn, 'POST', body, forwarded),
+        () => anotherSession(checkIn, 'POST', body, forwarded),
+      ])
+      assert.deepEqual(results.map(({ code }) => code).sort(), [200, 409])
+      const result = results.find(({ success }) => success)
+      const duplicate = results.find(({ success }) => !success)
+      assert.equal(duplicate.errors.attendance, 'already_checked_in')
+      assert.equal(duplicate.message, `Bạn đã check-in hôm nay lúc ${result.data.today.check_in.slice(0, 5)}.`)
+      assert.equal(duplicate.data.today.check_in, result.data.today.check_in)
+      first = own()
+      assert.equal(state().length, 2)
+      assert.equal(first.company_id, 1)
+      assert.equal(first.work_date, home.today.date)
+      assert.equal(first.check_in, `${home.today.date} ${result.data.today.check_in}`)
+      assert.equal(first.check_out, null)
+      assert.equal(first.check_in_ip, '127.0.0.1')
+      assert.equal(first.late_minutes, result.data.today.late_minutes)
+      assert.ok(first.check_in >= home.server_time.slice(0, 19).replace('T', ' '))
+      assert.ok(first.check_in <= result.data.server_time.slice(0, 19).replace('T', ' '))
+      assert.doesNotMatch(JSON.stringify(result), /check_in_ip|127\.0\.0\.1|employee_id|company_id/)
+      assert.equal((await otherTenant(checkIn, 'POST', body)).errors.attendance, 'record_without_check_in')
+      assert.equal(state().find(({ employee_id }) => employee_id === 21).edited_reason, 'Chờ kiểm tra của HR')
+      assert.deepEqual(own(), first)
+      snapshot = result.data.today
+    })
+
+    await t.test('first and repeated checkout races require the observed state and preserve saved audit', async () => {
+      fixture('punch-audit-and-config')
+      await waitPast(first.check_in)
+      const before = (await get(employee, history)).summary.work_days
+      const body = { ...observed(snapshot), employee_id: 21, company_id: 2, check_out: '01:00:00' }
+      const wrongCheckIn = snapshot.check_in === '00:00:00' ? '00:00:01' : '00:00:00'
+      assert.equal((await employee(checkOut, 'POST', { ...body, expected_check_in: wrongCheckIn })).errors.attendance, 'checkout_conflict')
+      assert.equal(own().check_out, null)
+      const sendBoth = (expectation) => race([
+        () => employee(checkOut, 'POST', expectation, { 'X-Forwarded-For': '192.0.2.255' }),
+        () => anotherSession(checkOut, 'POST', expectation, { 'X-Forwarded-For': '192.0.2.255' }),
+      ])
+      for (const [expected, original] of [[body, null], [null, 'repeat']]) {
+        const prior = own()
+        if (original === 'repeat') await waitPast(prior.check_out)
+        const request = expected ?? observed((await get(employee, overview)).today)
+        const results = await sendBoth(request)
+        assert.deepEqual(results.map(({ code }) => code).sort(), [200, 409])
+        assert.equal(results.find(({ code }) => code === 409).errors.attendance, 'checkout_conflict')
+        const current = own()
+        assert.equal(current.check_in, first.check_in)
+        assert.equal(current.check_in_ip, first.check_in_ip)
+        assert.equal(current.late_minutes, first.late_minutes)
+        assert.equal(current.edited_by, 1)
+        assert.equal(current.edited_reason, 'HR kiểm tra')
+        assert.equal(current.check_out_ip, '127.0.0.1')
+        assert.equal(current.work_minutes, Math.floor((Date.parse(current.check_out.replace(' ', 'T') + '+07:00') - Date.parse(first.check_in.replace(' ', 'T') + '+07:00')) / 60000))
+        assert.equal((await employee(checkOut, 'POST', request)).errors.attendance, 'checkout_conflict')
+        assert.deepEqual(own(), current)
+      }
+      assert.equal((await get(employee, history)).summary.work_days, before + 1)
+      assert.equal((await get(employee, overview)).today.action, 'repeat-check-out')
+    })
+
+    await t.test('fixed model clock verifies midnight, out at/before in, grace and partial break in stored data', () => {
+      const fixed = JSON.parse(fixture('fixed-punch'))
+      assert.deepEqual(fixed.errors, ['checkout_too_soon', 'checkout_too_soon', 'date_changed', 'date_changed'])
+      assert.deepEqual(fixed.rows, [
+        { check_in: '2025-03-01 08:35:01', check_out: '2025-03-01 12:30:01', late_minutes: 5, early_minutes: 299, work_minutes: 204 },
+        { check_in: '2025-03-02 08:35:00', check_out: null, late_minutes: 0, early_minutes: 0, work_minutes: 0 },
+      ])
+    })
+
+    await t.test('tenant and coworker isolation, employment bounds and session revocation', async () => {
+      assert.equal(row(await get(employee, february + '&company_id=2&employee_id=21'), '02').work_minutes, 439)
+      assert.equal(row(await get(coworker, february + '&company_id=1&employee_id=1'), '02').work_minutes, 777)
+      assert.equal(row(await get(otherTenant, february + '&company_id=1&employee_id=1'), '02').work_minutes, 888)
+      const march = await get(coworker, history + '&month=2024-03')
+      assert.equal(march.days.find(({ date }) => date === '2024-03-14').status, 'V')
+      assert.equal(march.days.find(({ date }) => date === '2024-03-15').status, 'gray')
+      const today = (await get(otherTenant, overview)).today
+      fixture('lock-hr')
+      assert.equal((await anotherSession(checkIn, 'POST', observed(today))).errors.auth, 'invalid_session')
+      assert.equal((await employee(history)).errors.auth, 'invalid_session')
+      assert.equal((await employee(overview)).errors.auth, 'unauthenticated')
+      assert.equal((await otherTenant(overview)).code, 200)
+      fixture('unlock-hr')
+      const previouslyActive = await login('employee01@example.test', 'codewave', 1)
+      fixture('resign')
+      assert.equal((await previouslyActive(checkOut, 'POST', observed(today))).errors.auth, 'invalid_session')
+      assert.equal((await otherTenant(history)).errors.auth, 'invalid_session')
+    })
+  } finally {
+    await Promise.all(workers.map(async ({ server, closed, log }) => {
+      if (server.exitCode === null && server.signalCode === null) server.kill()
+      const terminate = setTimeout(() => server.kill('SIGKILL'), 3000)
+      try {
+        await closed
+      } finally {
+        clearTimeout(terminate)
+        closeSync(log)
+      }
+    }))
+    try {
+      fixture('drop')
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+})

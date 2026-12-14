@@ -192,16 +192,14 @@
 - [ ] **Phụ thuộc:** A auth, B upload/define, header. Không có NC riêng.
 
 ## Checklist chi tiết C
+- [x] **#36 — work_time:** helper thuần, unit tests và hợp đồng dùng chung cho No11/No14/No16. Đối chiếu luồng cập nhật cấu hình sau #34. [Contract](development.md#shared-work-time-no11--no14--no16)
 
 ### No14 — Chấm công NV + khối nhanh Home · BB · T4
 
-- [ ] **Mục tiêu/quyền:** NV tự công, chỉ eid/cid từ session; HR còn hoạt động; C gắn cùng khối chấm công vào Home do A quản lý.
-- [ ] **DB/backend:** đọc cấu hình/hôm nay/lịch sử tháng; check-in NOW()/REMOTE_ADDR, UNIQUE employee/date chống trùng; check-out ghi giờ/IP server, được bấm lại có xác nhận; không gửi giờ từ browser.
-- [ ] **Tính công:** muộn chỉ khi vào>start+grace, số phút tính từ start (không trừ grace); sớm=max(0,end−out); work=out−in−phần giao nghỉ trưa, không trừ toàn bộ nếu không giao. Không checkout bù qua ngày; quên ra hiển thị T, HR sửa.
-- [ ] **Frontend:** đồng hồ khởi từ giờ server; status, nút check-in/out, giờ công ty, lưu ý ngoài ngày làm vẫn được công; lịch sử mỗi ngày tới hôm nay, thẻ ngày công/muộn/sớm/nghỉ/phép còn; ghi chú HR sửa.
-- [ ] **Validation/quy tắc:** tháng không tương lai; chặn check-in lần hai, checkout trước check-in; đổi cấu hình không tính lại phút cũ; đơn phép đã duyệt hiển thị đúng.
-- [ ] **Nghiệm thu/kiểm thử:** double click/concurrent check-in chỉ một dòng; đúng ngưỡng grace/qua ngưỡng; vào/ra trong và ngoài nghỉ trưa, không nghỉ trưa; ngoài work_days; thiếu checkout, checkout lại; tenant/eid giả bị bỏ qua.
-- [ ] **Phụ thuộc:** A login/Home/mail; B cấu hình/nhân viên; C sở hữu work_time.php. Không có NC riêng.
+- [x] **#37 — ghi công NV.** Check-in/check-out dùng giờ server, session và CSRF. Bản ghi thiếu giờ vào cần HR kiểm tra. Cập nhật giờ ra có xác nhận và kiểm tra lại dữ liệu đã thấy.
+- [x] **#38 — lịch sử và Home NV.** Hai màn hình dùng cùng khối ghi công. Lịch sử và thẻ tải lại cho tháng hiện tại sau khi ghi hoặc xác minh kết quả, giữ nguyên khi đang xem tháng cũ.
+- [x] **Nghiệm thu local.** Fixture đối chiếu phút, phép, dữ liệu hai tenant, yêu cầu đồng thời và biên nửa đêm. Chromium desktop/mobile kiểm tra ghi công, hủy và xác nhận cập nhật giờ ra, mất phản hồi POST và thu hồi phiên.
+- [ ] **Tích hợp liên issue.** Đối chiếu giờ làm từ luồng lưu cấu hình #34 và nhãn loại nghỉ chung từ #33. [Hợp đồng và cách kiểm thử](development.md#employee-attendance-history-and-home-no14)
 
 ### No11 — HR bảng công tháng · BB T2/T4; NC T5
 
