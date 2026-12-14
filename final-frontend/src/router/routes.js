@@ -55,6 +55,12 @@ export function createAppRoutes({
       meta: { title: 'Đặt mật khẩu nhân viên' },
     },
     {
+      path: '/forgot-password',
+      name: 'hr-forgot-password',
+      component: () => import('../views/HrForgotPasswordView.vue'),
+      meta: { title: 'Quên mật khẩu' },
+    },
+    {
       path: '/auth/unavailable',
       name: 'auth-unavailable',
       component: statusView,

@@ -105,6 +105,9 @@ The public entry point is `index.php?route=...`, with an explicit allowlist in
 T2 business routes also include HR `GET attendance`, `GET employees`, `GET/POST departments` and
 `GET department-manager-options`; all enforce session/tenant authorization, with CSRF on writes.
 Public No13 bootstrap/verify/save routes are defined in the [employee password contract](authentication.md#employee-invitation-and-password-reset-no13).
+Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 request contract](authentication.md#hr-forgot-password-requests-no1).
+Like No13, this view uses a private API client and public CSRF bootstrap without altering the auth store.
+Login's HR recovery link opens it; Employee guidance still directs users to HR.
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:

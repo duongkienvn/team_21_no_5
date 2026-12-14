@@ -65,9 +65,9 @@
 - [x] **Frontend T2:** form giữ dữ liệu/lỗi từng trường; menu/Home đúng vai trò; nâng cấp wiring header dùng chung của B ở mức cần thiết, giữ BaseAvatar. T2 chỉ khung Home, không triển khai nghiệp vụ C.
 - [ ] **Frontend T4:** phối hợp C gắn chấm công nhanh và thông tin phép từ API vào hai vùng Home NV đã chuẩn bị.
 - [x] **Validation/quy tắc:** login ID bắt buộc, ≥4 ký tự; password bắt buộc, ≥6; company code ≤20. NV sai công ty/email/password/trạng thái dùng cùng lỗi chung. Không cho chuyển sang thử HR khi đã nhập mã công ty.
-- [ ] **T4 quên mật khẩu HR:** validate email; chỉ đặt `reset_requested=1`, cập nhật thời điểm nếu users.status=1; không tự gửi email; cùng thông báo dù email không tồn tại; quá 5 lần/10 phút/cùng phiên thì chặn. NV liên hệ HR.
+- [x] **T4 quên mật khẩu HR — Issue #20:** public `/forgot-password`, GET/POST `hr-forgot-password`; validate email, UPDATE nguyên tử chỉ `users.status=1`, đặt cờ và làm mới thời điểm; phản hồi chung, không đổi mật khẩu/token/gửi mail. Rolling window 5 lần/600 giây dưới khóa PHP session; NV liên hệ HR. [Contract](authentication.md#hr-forgot-password-requests-no1).
 - [x] **Nghiệm thu/kiểm thử T2:** login/logout năm tài khoản mẫu qua Vue/PHP/MySQL, API sai vai trò403, khóa HR làm cả công ty mất quyền ở request kế tiếp, NV nghỉ việc bị chặn, tenant/email giống nhau đúng công ty. Home kiểm tra desktop1440/laptop1024/mobile390/320, dropdown/drawer/focus, offline giữ phiên và retry, refresh/session revoke; backend/frontend regression pass.
-- [ ] **Nghiệm thu/kiểm thử T4:** giới hạn gửi yêu cầu, email không tồn tại và cờ không bị nhân đôi.
+- [x] **Nghiệm thu/kiểm thử quên mật khẩu T4:** fixture DB/session riêng; kiểm tra trạng thái DB, email không tồn tại, cờ/thời điểm, giới hạn và đồng thời/biên600 giây, khóa HR trong lúc UPDATE, CSRF/phiên ba vai trò, lỗi DB/không SMTP; regression Windows/Linux và browser desktop/mobile. [Cách chạy](testing.md#hr-forgot-password-tests-no1). No2 Admin xử lý yêu cầu và khối Home NV của C vẫn chưa hoàn tất.
 - [x] **Bàn giao T2:** [auth/session/authorization](authentication.md) và [cách đăng ký routes/menu cho B/C](development.md#registering-bc-views) đã có trong tài liệu tích hợp. Dữ liệu tổ chức/header giữ ownership B; khối Home nghiệp vụ C còn chờ T4. Không có NC ở No1.
 
 ### No2 — Admin quản lý tài khoản công ty · BB · T4
@@ -298,7 +298,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 ### T4 — cuối tuần 4, thêm khoảng 55%, hạn cộng dồn
 
 - [ ] **Issue #18 — Mail dùng chung:** đã có SMTP/TLS PHPMailer, cấu hình, API/result contract, link SPA và test tự động; [hướng dẫn A/B/C](development.md#shared-email-service), [test mailbox thủ công](testing.md#mail-tests-and-real-smtp-verification). Chưa nghiệm thu gửi/nhận SMTP thật do chưa có credentials và mailbox test được cho phép; không đánh dấu hoàn tất T4.
-- [ ] **A:** hoàn thiện No1 quên mật khẩu + phối hợp Home NV; No2 quản lý tài khoản/reset; No3/No4 đăng ký/kích hoạt; No13 đặt password; mail thật dùng chung, session/CSRF/quyền đã tích hợp.
+- [ ] **A:** No1 quên mật khẩu và No13 đã triển khai/kiểm thử độc lập; còn phối hợp Home NV, No2 quản lý tài khoản/reset, No3/No4 đăng ký/kích hoạt và mail thật dùng chung; session/CSRF/quyền đã tích hợp.
 - [ ] **B:** No6 cấu hình; No7 sửa và đầy đủ BB (popup vẫn NC); No8 đầy đủ bộ lọc/thao tác; No9/No10 đăng ký/sửa NV và mail mời/gửi lại; phối hợp token72h.
 - [ ] **C:** No11 lưới tháng/tổng/sửa công BB; No14 công/lịch sử và Home nhanh; No16 tạo đơn/tính phép; No12 duyệt/từ chối/mail, chống trùng/vượt phép và sai tenant.
 - [ ] **Hồ sơ chung:** PHP + Vue đã ghép, SQL cập nhật, checklist theo A/B/C, danh sách lỗi còn lại.
