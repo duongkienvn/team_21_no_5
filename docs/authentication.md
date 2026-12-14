@@ -206,9 +206,13 @@ timestamps. Only the internal helper accepts a test clock; no public clock or by
 The UI displays retry information and preserves input on failure, with explicit retry and no automatic
 write retry. Session limiting meets the assignment but is not comprehensive distributed abuse prevention.
 
-**No2 password reset remains pending (#27):** Admin will consume `users.reset_requested=1` and `reset_requested_at` to review
-requests, perform its guarded password update/mail transaction and clear the flag only after success.
-This endpoint only records intent; its success message does not mean a password was changed or sent.
+**No2 password reset (#27):** Admin reviews pending requests and calls the
+[guarded password/mail transaction](development.md#admin-hr-password-reset-no2). No1 only records intent;
+its success message does not mean a password was changed or sent. No2 requires a live Admin and CSRF;
+HR/Employee cannot call it. Targets resolve solely from `users`, never `admins` or `employees`.
+Reset eligibility is `reset_requested=1`, independent of status: status 0/2 remains 0/2 and still cannot
+log in with the new password. Password reset preserves existing session policy; it does not revoke
+already valid HR sessions or log anyone in. New login verifies the new bcrypt hash after commit.
 
 ## PHP helpers and tenant isolation
 

@@ -182,7 +182,7 @@ clear rows immediately and abort work; late success/error after abort/unmount is
 
 `reset_requested=1` integrates directly with No1's recorded requests; listing does not consume/clear them
 or change the password. Lock/unlock/delete now use each row's `id` and `status` as described below.
-Issue #27 can add reset only when pending, with its own guarded server transaction; no reset button/API exists yet.
+Issue #27 adds pending-request password reset through the [dedicated contract below](#admin-hr-password-reset-no2).
 
 ## Admin company-account actions (No2)
 
@@ -428,9 +428,8 @@ replace the SMTP peer. Production callers omit it. Internal `mail_settings` retu
 These snippets describe future call sites; they do not implement business routes or token persistence.
 
 ```php
-// A, No2: after the guarded password UPDATE, inside the caller's transaction.
-$result = mail_send($hrEmail, 'HRM — Mật khẩu mới', "Mật khẩu mới: $temporaryPassword");
-// Caller commits on success; rolls back on failure, preserving the old hash/reset_requested.
+// A, No2: AdminHrPasswordResetModel owns the guarded UPDATE → shared mail_send → COMMIT.
+// Its exact subject/body and rollback/uncertainty contract are documented below.
 
 // A, No3: business code generates/persists a secure token with its 24-hour expiry.
 $activationUrl = mail_token_url('hr_activation', $activationToken);
@@ -473,3 +472,64 @@ are implemented; HR `/activate` is still proposed and unregistered. Neither flow
 the frontend server's SPA fallback and any Vite/router subpath base consistently. For C's future No16 HR
 notification, propose `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
 tenant authorization, not an activation token. Business code must not log token URLs.
+
+## Admin HR password reset (No2)
+
+`POST index.php?route=admin-company-account-reset-password`, JSON `{ "id": 123 }`, live Admin session
+and `X-CSRF-Token`. ID is a positive scalar integer/string, maximum 2147483647; other body fields are
+ignored. Recipient/name/company/pending flag come exclusively from the target `users` row.
+
+| HTTP | Result within `{success,code,message,data,errors}` |
+| --- | --- |
+| 200 | `Đã gửi mật khẩu mới tới {email}.`; `data:{id,email,reset_requested:0}`; mail accepted and commit confirmed |
+| 403 | Standard auth/CSRF failure; revalidate Admin even with a previous valid cookie |
+| 405 / 422 | POST required / invalid ID; no mail or password change |
+| 404 | `errors.reason:account_not_found`, including a deleted account |
+| 409 | `reset_not_pending` when flag is not 1; `concurrent_change` for bounded lock/FK conflicts |
+| 502 | `Không gửi được email, vui lòng thử lại.`; `reason:mail_failed`, DB rollback confirmed; `mail_outcome:not_submitted` for configuration/invalid message, otherwise `unknown` |
+| 503 | `reset_service_unavailable` before confirmed mail acceptance, or `reset_outcome_unknown` after mail acceptance/uncertain commit or rollback; investigate before replay |
+
+Only `reset_requested=1` is eligible. Status 0/2 may reset but stays unchanged and still denies login.
+Exactly 10 ASCII letters/digits are generated with guaranteed uppercase/lowercase/digit selections,
+seven further selections and Fisher–Yates shuffling, all using `random_int()`. Store only bcrypt via
+`password_hash()`, compatible with current Login. Plaintext exists temporarily in memory solely for
+hashing and the specified email; it never enters API data, Vue/session/storage/logs or artifacts.
+
+Transaction order: discover company ID → shared current lock on company (`FOR SHARE`) → exclusive
+current lock on user (`FOR UPDATE`) → recheck relation/flag → generate/hash → conditional
+`UPDATE users SET password=:hash,reset_requested=0 WHERE id=:id AND reset_requested=1` → verify one
+affected row → `mail_send()` → COMMIT only for strict mail success. Any pre-commit failure rolls back;
+preserve `reset_requested_at`, status, activation fields and all unrelated state. No Employee records
+are selected. Parent-before-user matches #26 deletion; locks concern only this company/account.
+Session InnoDB wait timeout is temporarily 5 seconds, then restored; shared mail retains bounded SMTP
+timeouts. Locks are held while sending, so slow SMTP can cause another operation to time out safely.
+
+Two Admin workers serialize on the user: one consumes this pending cycle, the loser returns conflict
+without generating/sending/replacing the committed hash. A failed mail attempt rolls back, permitting
+a later deliberate attempt. No1 UPDATE ordered after the reset's user lock waits, then sets flag 1 with
+a new timestamp after reset commits; the new request remains pending. If No1 obtains the row first,
+reset sees that committed request and can consume it. The boolean schema has no request/version ID;
+these are database-order semantics, not global deduplication across independent later requests.
+Lock/unlock serialize on user without changing the reset result. Delete first prevents reset mail;
+reset first prevents deletion until mail/commit, after which deletion may legitimately succeed.
+
+The shared service sends plain UTF-8 with exact No2 subject `[Quản lý nhân sự (HRM)] Mật khẩu mới của bạn`
+and required greeting/instructions. It references future No5 T5 profile password change, which is not
+implemented here. Emailing a password is required by the assignment and exposes it to mailbox/provider
+access; no forced-change, token workflow, queue or session-revocation infrastructure is added.
+
+SMTP and MySQL cannot commit atomically. SMTP acceptance is not inbox receipt/read confirmation; a
+disconnect can lose the acknowledgement, COMMIT can fail afterward, and HTTP success can be lost.
+Rollback cannot recall accepted mail. A 502 confirms DB rollback but transport failure may still have
+an unknown SMTP outcome; 503 `reset_outcome_unknown` never claims rollback or success. Inspect pending
+state and safe operational diagnostics, investigate delivery, and decide deliberately before another
+attempt. Neither service nor Vue automatically retries a send/write. Diagnostics are fixed strings,
+never provider/SQL exception messages, message bodies or credentials.
+
+Vue extends the existing action composable and BaseModal: reset appears exactly when pending across
+all statuses. Cancel/Escape sends nothing; busy disables controls and repeated confirmation. Confirmed
+success refreshes applied filters/size with existing page correction; pending-filter rows disappear.
+Already-processed conflict closes the stale dialog, warns and refreshes. Mail failure preserves pending
+state with explicit close/verify/reopen; uncertain outcomes require verification, never automatic replay.
+Logout/role/session changes and unmount abort owned work and suppress late results. The Admin never
+receives the temporary credential. See [test and external inbox boundaries](testing.md#admin-hr-password-reset-tests-no2).

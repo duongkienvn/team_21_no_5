@@ -20,6 +20,7 @@ import BaseEmpty from '@/components/common/BaseEmpty.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
 import {
   companyAccountActions,
+  companyAccountActionLabel,
   useCompanyAccountActions,
 } from '@/composables/admin-company-account-actions'
 
@@ -171,11 +172,9 @@ onMounted(load)
               variant="ghost"
               size="sm"
               :disabled="actionBusy"
-              :aria-label="`${action === 'lock' ? 'Khóa' : action === 'unlock' ? 'Mở khóa' : 'Xóa'} tài khoản ${row.email}`"
+              :aria-label="`${companyAccountActionLabel(action)} tài khoản ${row.email}`"
               @click="openAction(action, row, $event)"
-              >{{
-                action === 'lock' ? 'Khóa' : action === 'unlock' ? 'Mở khóa' : 'Xóa'
-              }}</BaseButton
+              >{{ companyAccountActionLabel(action) }}</BaseButton
             >
           </div>
         </template>
