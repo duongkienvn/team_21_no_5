@@ -131,6 +131,65 @@ pre-session CSRF token. It is a public bootstrap, not business authorization. We
 without a nonce can acquire one; malformed identities, corrupt nonces or multiple role contexts are destroyed.
 Health checks and CORS preflight do not open/read a session.
 
+## HR account activation (No4)
+
+Public Vue `/activate?token=...` is the implemented target of
+`mail_token_url('hr_activation', $token)`, preserving the course `activate.php?token=...` semantics.
+It is not guest-only: anonymous/Admin/HR/Employee visitors may open or refresh it. Opening a valid link
+automatically bootstraps CSRF and sends one POST; there is no extra required confirmation.
+
+| Method / route | Request | Successful `data` |
+| --- | --- | --- |
+| `GET hr-activation` | No token in API URL; bootstrap only, never activates | `{csrf_token}` |
+| `POST hr-activation` | JSON `{token}`, `X-CSRF-Token` | `{activated:true}` after confirmed commit |
+
+Responses retain `{success,code,message,data,errors}`. The success message is exactly
+`Kích hoạt tài khoản thành công. Bạn có thể đăng nhập.`. Missing/malformed/non-scalar/uppercase tokens,
+unknown/used/deleted links, status other than 0, NULL expiry or duplicate tokens return **404**,
+`errors:{link:"invalid"}`, `data:null`, with `Liên kết kích hoạt không hợp lệ hoặc đã được sử dụng.`.
+A uniquely found status-0 token with `token_expired < NOW()` returns **410**, `errors:{link:"expired"}`,
+`data:null`, with `Liên kết kích hoạt đã hết hạn. Vui lòng đăng ký lại.`. Equality is valid.
+DB/lock/service/commit failures return **503**, `errors:{activation:"unavailable"}`, not an invalid or
+expired verdict; an unchanged still-valid row after UPDATE also represents service failure. Shared
+method/JSON/origin/CSRF checks retain their existing 405/400/415/413/403 contracts.
+
+Only lowercase ASCII hex64 strings are accepted. Prepared statements resolve `users` exclusively by
+token; supplied ID/email/company/status/expiry cannot select an account or change the rules. No identity,
+password, activation token or expiry is returned. The existing nullable schema is retained: successful
+activation sets `status=1,activation_token=NULL,token_expired=NULL`; NULL represents the specification's
+empty/consumed token, matching the established No13 convention. Password/reset flags/company state remain
+unchanged. Token creation and its registration-time +24-hour expiry belong to No3, not this endpoint.
+
+Within a transaction, a nonlocking lookup checks uniqueness, then a PRIMARY user lock serializes consumers,
+followed by a current token-range lock and uniqueness/identity recheck. Current reads evaluate expiry only
+after the blocking lock is acquired: MySQL NOW() is fixed at statement start. The conditional UPDATE repeats
+ID/token/status=0/expiry>=NOW() and requires exactly one affected row. Expiry/state is reclassified safely
+after a zero-row UPDATE. Commit must succeed before returning success. A second concurrent consumer or
+replay gets invalid; replacement/deletion/status changes cannot activate the stale target. Lock waits are
+bounded to 5 seconds for this transaction and the previous session setting is restored. No automatic DB
+mutation retry is performed. Duplicate matching tokens across any statuses fail closed.
+
+GET/POST use public session/CSRF helpers without `auth_current`, login, session regeneration or role changes.
+The session file lock is released before DB work, so two tabs sharing one cookie are protected by the DB
+predicate rather than serial PHP session locking. Existing identities, cookies and CSRF survive success,
+invalid/expired links and service errors, including a session whose HR has subsequently been locked.
+The normal next protected request still performs its usual revalidation. Vue uses a private instance of
+the existing API client and never changes the global auth store. The Login link retains the usual Home
+redirect for an already authenticated visitor; signing in as another account requires deliberate logout.
+
+No4 API responses are `no-store`/`no-referrer`; SPA HTML has the early no-referrer meta policy. Token stays
+in its original email URL to support refresh, and is sent to PHP only in POST JSON, never Web Storage,
+session data, response bodies or application logs. Parameters are marked sensitive and service logs are
+static messages. As for No13, deployments must serve `/activate` with SPA fallback and **no-store HTML
+headers**, redact/omit its query from web-server/proxy logs, and exclude URLs/request bodies from analytics
+and error reporting. PHP/Vue cannot guarantee redaction in upstream infrastructure or browser history.
+
+Network/server errors have explicit retry; no timer or automatic replay is used. If a response is lost
+after commit, a deliberate retry returns invalid/used, never fabricated success. Token changes and unmount
+abort owned requests and ignore late responses. [No3 handover](development.md#hr-activation-and-no3-handover)
+defines the currently unavailable registration-again destination; [tests](testing.md#hr-activation-tests-no4)
+verify No4 independently while #29/inbox integration remains pending.
+
 ## Cookies and CSRF
 
 PHP uses strict mode, cookies only, an HttpOnly `hrm_session` cookie, `SameSite=Lax`, path `/` and session lifetime.

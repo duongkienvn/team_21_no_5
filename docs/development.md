@@ -105,6 +105,7 @@ The public entry point is `index.php?route=...`, with an explicit allowlist in
 T2 business routes also include HR `GET attendance`, `GET employees`, `GET/POST departments` and
 `GET department-manager-options`; all enforce session/tenant authorization, with CSRF on writes.
 Public No13 bootstrap/verify/save routes are defined in the [employee password contract](authentication.md#employee-invitation-and-password-reset-no13).
+Public `/activate` and GET/POST `hr-activation` follow the [No4 activation contract](authentication.md#hr-account-activation-no4).
 Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 request contract](authentication.md#hr-forgot-password-requests-no1).
 Like No13, this view uses a private API client and public CSRF bootstrap without altering the auth store.
 Login's HR recovery link opens it; Employee guidance still directs users to HR.
@@ -468,7 +469,7 @@ generate, store, expire, consume or replace tokens; those checks belong in the f
 | `employee_password` | `/employee/password?token=...` | No9/No10/No13 `employee_password.php?token=...`; 64 hex characters from `bin2hex(random_bytes(32))`, 72 hours, single use; resend replaces token, successful setup clears token/expiry |
 
 The employee-password route and its [public token APIs](authentication.md#employee-invitation-and-password-reset-no13)
-are implemented; HR `/activate` is still proposed and unregistered. Neither flow automatically logs in. Configure
+and HR [activation](authentication.md#hr-account-activation-no4) are implemented. Neither flow automatically logs in. Configure
 the frontend server's SPA fallback and any Vite/router subpath base consistently. For C's future No16 HR
 notification, propose `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
 tenant authorization, not an activation token. Business code must not log token URLs.
@@ -533,3 +534,35 @@ Already-processed conflict closes the stale dialog, warns and refreshes. Mail fa
 state with explicit close/verify/reopen; uncertain outcomes require verification, never automatic replay.
 Logout/role/session changes and unmount abort owned work and suppress late results. The Admin never
 receives the temporary credential. See [test and external inbox boundaries](testing.md#admin-hr-password-reset-tests-no2).
+
+## HR activation and No3 handover
+
+No4 (#28) implements `HrActivationModel`, `HrActivationController`, GET/POST `hr-activation`, the public
+`HrActivationView` and its request-owning composable. It reuses session/CSRF, the shared API client,
+AuthLayout and Quiet Workspace alerts/loading/focus patterns. There is no schema migration: `users`
+already has nullable `activation_token`/`token_expired` and the token index. No4 performs no registration,
+token issuance, mail/resend, expired-account cleanup or automatic login.
+
+No3 (#29) must implement and verify the following integration:
+
+1. Persist companies/users according to No3, with `users.status=0`, a unique lowercase hex64 token from
+   `bin2hex(random_bytes(32))`, and `token_expired=registration time +24 hours` using the database clock.
+   Reject/replace a collision during issuance; No4 deliberately fails closed on ambiguous token data.
+2. Use `mail_token_url('hr_activation', $token)` and the securely configured `FRONTEND_PUBLIC_URL`;
+   never build URLs from request Host/email/ID. It opens Vue `/activate?token=...`, which automatically
+   activates via CSRF-protected POST. No4 consumes the token to NULL and clears expiry to NULL.
+3. Implement registration at canonical Vue **`/register`**, route name **`hr-register`**. Replace No4's
+   explicit `Đăng ký lại · Chưa khả dụng` notice with its real RouterLink, and wire Login's currently
+   unavailable registration entry to the same destination. No4 currently renders no dead link/fake form.
+4. Preserve distinct 404 invalid/used and 410 expired states from No4. An expired account is not deleted
+   or resent here; No3 owns its original registration-again/old-account cleanup rules. Do not add a
+   No4 resend endpoint, token issuance endpoint or mandatory activation confirmation step.
+5. With an authorized isolated account/mailbox, verify registration → actual inbox link → No4 → Login;
+   check inclusive expiry, replay, existing Admin/HR/Employee sessions, and registration-again navigation.
+   No4's independent fixture/loopback evidence does not establish No3 or real inbox acceptance.
+
+The page automatically processes a new valid-format token once per mounted token value. It shows the
+three exact No4 outcomes; network/service errors offer intentional retry with acknowledgement-loss
+guidance. It ignores stale responses, prevents duplicate retry while loading and stores no credentials.
+Returning to Login preserves an existing identity/Home redirect. Deployment must apply the
+[token URL privacy policy](authentication.md#hr-account-activation-no4) to HTML, logs and analytics.

@@ -55,6 +55,12 @@ export function createAppRoutes({
       meta: { title: 'Đăng nhập', guestOnly: true },
     },
     {
+      path: '/activate',
+      name: 'hr-activation',
+      component: () => import('../views/HrActivationView.vue'),
+      meta: { title: 'Kích hoạt tài khoản HR' },
+    },
+    {
       path: '/employee/password',
       name: 'employee-password',
       component: () => import('../views/EmployeePasswordView.vue'),

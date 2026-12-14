@@ -108,6 +108,8 @@ jobs:
         run: node --test tests/login-http.test.mjs tests/session-http.test.mjs
       - name: Employee password token integration tests
         run: node --test tests/employee-password-http.test.mjs
+      - name: HR activation token integration tests
+        run: node --test tests/hr-activation-http.test.mjs
       - name: HR forgot-password request tests
         run: |
           php tests/hr-forgot-password-rate.php
