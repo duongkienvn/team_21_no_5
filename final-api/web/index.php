@@ -10,11 +10,18 @@ require_once __DIR__ . '/../app/common/auth.php';
 // Prepare cookie policy without opening an anonymous session for the health probe.
 auth_configure_session();
 
+$employeePasswordRoute = in_array($_GET['route'] ?? '', ['employee-password', 'employee-password-info'], true);
+if ($employeePasswordRoute) { header('Referrer-Policy: no-referrer'); }
+
 api_init(array_values(array_filter(array_map('trim', explode(',', (string) config(
     'CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'
 ))))));
 
 // Explicit allowlist; never include a file derived from request input.
+if ($employeePasswordRoute) {
+    require_once __DIR__ . '/../app/controller/employee_password.php';
+    (new EmployeePasswordController())->handle($_GET['route'] === 'employee-password-info');
+}
 if (in_array($_GET['route'] ?? '', ['session', 'logout'], true)) {
     require_once __DIR__ . '/../app/controller/session.php';
     $controller = new SessionController();

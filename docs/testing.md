@@ -19,6 +19,7 @@ php tests/mail.php
 node --test tests/mail-smtp.test.mjs
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
+node --test tests/employee-password-http.test.mjs
 ```
 
 Configuration tests cover precedence and empty values. Database tests create a random `hrm_phase0_test_*`
@@ -35,6 +36,47 @@ tenant-wide revocation; password removal; metadata refresh and temporary databas
 `tests/login-fixture.php` and `tests/session-fixture.php` are CLI-only, limited to test database/session paths.
 Role and tenant SQL checks call the real helpers through those fixtures, without a test endpoint or an auth
 bypass in the public application. New business APIs must add their own cross-tenant and employee-ownership cases.
+
+### Employee password tests (No13)
+
+`node --test tests/employee-password-http.test.mjs` creates a fresh `hrm_password_test_*` database and private
+session/log directory under `.local/`, then runs two independent PHP workers plus an unavailable-DB server.
+The CLI-only `tests/employee-password-fixture.php` refuses all other DB names. It imports schema/seed and
+adds its own companies/users/departments/employees; No13 never needs No9/No10 or SMTP to run these tests.
+Generated tokens stay in memory/private fixture files; no token-issuing production endpoint is installed.
+
+Coverage includes uniform invalid links, malformed input, Vietnamese validation, 8/32-character and long
+Unicode passwords, exact expiry boundary, persisted hashes/cleared columns, old/new real login, token/status
+changes, concurrent consumption across two PHP workers, tenant isolation with identical emails, duplicate
+tokens, CSRF/method/origin/cache/referrer policy, preserved sessions including locked HR, DB failures and logs.
+Row-lock barriers also commit token replacement, expiry and resignation between the model's read and UPDATE;
+the HTTP request must be observed waiting on an actual InnoDB row lock before the fixture releases it.
+Frontend `npm test` also covers composable loading/retry/uncertain POSTs/stale responses/unmount and public
+router deep links for anonymous/Admin/HR/Employee visitors. Use PHP with native `argon2id` support.
+
+For browser review, create a **new** isolated fixture database (PowerShell, from the repo root):
+
+```powershell
+New-Item -ItemType Directory -Force .local/password-browser-sessions | Out-Null
+$env:DB_NAME='hrm_password_test_'+[Guid]::NewGuid().ToString('N').Substring(0,12)
+'{}' | php tests/employee-password-fixture.php create > .local/password-browser.json
+php -d "session.save_path=$((Resolve-Path .local/password-browser-sessions).Path)" -S 127.0.0.1:8019 -t final-api/web
+```
+
+Keep this terminal's DB configuration. In another terminal, set `VITE_API_BASE_URL=http://127.0.0.1:8019`
+and run Vite from `final-frontend/`. Use tokens only from the ignored fixture JSON to open a valid link.
+Paste `tests/employee-password-browser.js` into DevTools, then call
+`employeePasswordBrowserTest(tokens, 'invite')` / `employeePasswordBrowserTest(tokens, 'reset')`, where
+`tokens` is the fixture JSON's token map. The harness is a manual review script, never imported by the app.
+It consumes its invitation/reset tokens, so create a new database before repeating the full flow. Never
+commit fixture JSON, passwords, raw links or screenshots containing tokens/passwords. Check the persisted
+result without printing a hash/token, e.g. pipe `{"kind":"invite","candidate":"BrowserInvite@123"}` to
+`php tests/employee-password-fixture.php inspect` (the candidate is a test-only password).
+
+Also test hard refresh/direct link, loading with throttling, Offline/retry, keyboard Tab/Space/Enter and
+focus indicators at desktop/mobile widths. Both No13 and existing Login must use the real isolated PHP/MySQL
+backend. Stop owned test servers afterward; databases are retained for inspection. Real email invitation,
+resend and inbox-to-No13 integration remain pending B's No9/No10 and authorized SMTP verification.
 
 Lint every PHP source/test file. Bash:
 
@@ -259,6 +301,18 @@ Composer strict validation/install/audit, npm locked install/lint/format/build, 
 restoring it returned the suite to green. Login/session/business/health checks ran with SMTP unconfigured.
 No external SMTP delivery or new GitHub Actions run was performed; an authorized mailbox and provider
 credentials remain required for the manual smoke procedure above. No browser/UI changes were made.
+
+No13 review (2026-12-14): 52 new PHP/MySQL HTTP tests, 56 existing auth/session/business tests,
+79 mail assertions, 3 SMTP loopback tests, 49 DB assertions, configuration check, 4 HTTP and 3 UI-token tests,
+and 77 frontend tests passed. PHP syntax (33 files), Composer validation/install/audit, ESLint, Prettier,
+production build, actionlint and diff checks passed. A mutation removing the UPDATE token guard was caught
+by the deterministic row-lock replacement test; the restored implementation passed the full suite.
+Browser review used isolated fixtures: 23 invitation assertions at desktop and 26 reset assertions at mobile,
+with real Login and persisted password/token checks. Hard refresh/deep link, loading under throttling,
+Offline/retry for both preview and an uncertain POST, keyboard Tab/Space/Enter/focus and no horizontal overflow
+at 320/390/768/1024/1440px were verified. Expected 404/401/Offline requests emitted their browser network
+errors; normal rendering had no application exceptions. This is fixture-based verification, not real email
+delivery, No9/No10 integration, a new remote Actions run or a complete assistive-technology audit.
 
 ### Existing review screenshots
 

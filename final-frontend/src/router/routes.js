@@ -49,6 +49,12 @@ export function createAppRoutes({
       meta: { title: 'Đăng nhập', guestOnly: true },
     },
     {
+      path: '/employee/password',
+      name: 'employee-password',
+      component: () => import('../views/EmployeePasswordView.vue'),
+      meta: { title: 'Đặt mật khẩu nhân viên' },
+    },
+    {
       path: '/auth/unavailable',
       name: 'auth-unavailable',
       component: statusView,

@@ -36,6 +36,70 @@ record exists; an HR password or status failure never falls back to Admin. Demo 
 `password_verify`, including Admin: no legacy Admin hashing algorithm was provided by the starter, so none
 is guessed or silently converted. Accounts awaiting password setup have a NULL password.
 
+## Employee invitation and password reset (No13)
+
+The public Vue route is `/employee/password?token=...`, matching
+`mail_token_url('employee_password', $token)`. It is outside role-protected workspace children and is not
+guest-only: anonymous, Admin, HR and Employee visitors can all open it directly or refresh it.
+
+API requests use the standard JSON envelope at `index.php?route=...`:
+
+| Method / route | Request | Successful `data` |
+| --- | --- | --- |
+| `GET employee-password` | No token or credentials in URL | `{csrf_token}` only |
+| `POST employee-password-info` | JSON `{token}`, `X-CSRF-Token` | `{company_name, company_code, employee_code, employee_name, employee_email}` |
+| `POST employee-password` | JSON `{token, password, password_confirmation}`, `X-CSRF-Token` | Same minimal identity, after the committed update |
+
+The first GET reuses `auth_start`/`auth_csrf_token` and the existing cookie; it never calls `auth_current`,
+changes a role or destroys an existing identity. Both POSTs require the existing synchronizer nonce and
+origin allowlist. The public page uses a private instance of the shared API client, keeping this nonce in
+memory and leaving the global auth store untouched. After a CSRF/session change, explicitly recheck the
+link; POSTs are never retried automatically. Login navigation follows the existing guest-only guard:
+an already authenticated visitor returns to their Home and must log out to sign in as someone else.
+
+Tokens are lowercase 64-character hexadecimal strings from `bin2hex(random_bytes(32))`. No13 validates
+format and uses prepared statements to find the account only by token, `status=1` and
+`token_expired >= NOW()` in the DB's `+07:00` session timezone. Missing, malformed, expired, consumed,
+replaced or resigned cases all return the same **404**, `errors:{link:"invalid"}`, `data:null` and message:
+“Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng liên hệ HR để được cấp lại liên kết.”
+Service/DB failures instead return **503**, not an invalid-link verdict. Wrong methods return 405;
+malformed JSON/type/size uses the existing 400/415/413 rules. Missing/wrong CSRF returns 403 `errors.auth=csrf`.
+
+Password validation returns **422** with `errors.password` / `errors.password_confirmation` and the original
+Vietnamese messages. Passwords are not trimmed: 8–32 Unicode code points, at least one Unicode letter and
+one digit `0–9`; confirmation must match exactly. Arrays/objects/invalid text/NUL are rejected. No13 hashes
+with native **Argon2id**, verified by the unchanged employee `password_verify()` login path. PHP must expose
+`argon2id` in `password_algos()` (verified on local PHP 8.2.12 and required by the integration suite); otherwise
+save fails safely with 503. This avoids bcrypt truncation for multibyte passwords longer than 72 bytes.
+
+There is no schema change. A single conditional UPDATE rechecks the server-resolved employee ID, token,
+expiry and working status while setting the password hash and clearing both token columns to NULL. Its
+affected-row count must be one; simultaneous/replayed/replaced requests cannot both succeed. An ambiguous
+duplicate token fails closed. The old password remains valid until the update succeeds; No13 never issues
+tokens, sends mail, creates authenticated sessions or automatically logs the employee in.
+
+**HR-lock distinction:** No13 follows its explicit employee-status/token predicate and does not add an HR
+status restriction. A working employee can set a valid token's password while HR is locked. Login and
+protected APIs still require active HR and retain their existing revocation behavior. Opening No13 alone
+does not revalidate or destroy an existing locked-HR session.
+
+All No13 JSON responses are `Cache-Control: no-store` and `Referrer-Policy: no-referrer`; the SPA HTML also
+sets an early `no-referrer` meta policy. Tokens travel in JSON bodies, not API query strings. No token or
+password enters Web Storage. Password fields clear on route change/unmount, success or uncertain writes;
+request state is local to the component.
+Only a static service failure message is logged. No raw SQL exception, hash, token or password is returned.
+On a lost save acknowledgement, the UI requires a link recheck instead of claiming success or retrying.
+
+The original email query remains in the browser URL to support refresh. Deployment must serve this SPA
+route with history fallback and no-store headers, redact/omit its query from proxy/web-server access logs,
+and avoid logging API request bodies or sending this URL to analytics/error reporting. PHP/Vite cannot
+control upstream access logs; this is a deployment requirement, not a claim of infrastructure-wide redaction.
+
+Member B owns issuance: persist a new random token and `token_expired = issuance + 72 hours`, replacing
+the previous token on resend while leaving the old password unchanged. Build the URL with the shared mail
+helper, include company code/email, and apply No9/No10 delivery-failure rules. No13 fixture verification does
+not establish real SMTP or No9/No10 end-to-end integration; those must be checked after B implements them.
+
 ## Session payload
 
 Successful login and session responses contain these keys in `data`:

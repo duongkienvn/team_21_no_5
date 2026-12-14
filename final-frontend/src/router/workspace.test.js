@@ -29,6 +29,20 @@ const routerFor = (role, features) => {
   return router
 }
 
+test('employee password direct links and fresh-router refresh stay public for all roles', async () => {
+  const url = '/employee/password?token=' + 'a'.repeat(64)
+  for (const role of [null, 'admin', 'hr', 'employee']) {
+    for (let refresh = 0; refresh < 2; refresh++) {
+      const router = routerFor(role)
+      await router.push(url)
+      assert.equal(router.currentRoute.value.name, 'employee-password')
+      assert.equal(router.currentRoute.value.query.token, 'a'.repeat(64))
+      assert.equal(router.currentRoute.value.meta.guestOnly, undefined)
+      assert.equal(router.currentRoute.value.meta.requiresAuth, undefined)
+    }
+  }
+})
+
 test('entry/login select the real role Home, including refresh/deep links', async () => {
   for (const role of [null, 'admin', 'hr', 'employee']) {
     const router = routerFor(role)
