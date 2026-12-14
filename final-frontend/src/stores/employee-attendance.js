@@ -48,8 +48,12 @@ export function useAttendancePunches(sessionKey, { get = api.get, post = api.pos
   async function punch(observed) {
     const session = sessionKey()
     const today = overview.data.value?.today
-    if (!session || mutation || recovery || overview.loading.value || !observed?.action) return
-    if (!samePunches(observed, today) || observed.action !== today?.action) {
+    if (!session || mutation || recovery || !observed?.action) return
+    if (
+      overview.loading.value ||
+      !samePunches(observed, today) ||
+      observed.action !== today?.action
+    ) {
       feedback.value = {
         error: true,
         message: 'Dữ liệu chấm công đã thay đổi. Hãy kiểm tra giờ đã lưu.',
@@ -105,6 +109,8 @@ export function useAttendancePunches(sessionKey, { get = api.get, post = api.pos
 
   function clear() {
     mutation?.abort()
+    overview.cancel()
+    overview.data.value = null
     mutation = null
     recovery = null
     submitting.value = false

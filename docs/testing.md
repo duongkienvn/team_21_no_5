@@ -691,16 +691,22 @@ business features; remaining visual decisions and limitations are in [UI guideli
 ### Employee attendance history and Home (No14)
 
 `tests/work-time.php` checks time, calendar and status boundaries with a fixed
-clock input. The employee attendance HTTP suite starts its own PHP server and
+clock input. The employee attendance HTTP suite starts two PHP workers and
 creates a random `hrm_employee_attendance_test_*` database with two tenants.
 It drops the database and clears its private session directory during cleanup.
-The cases check saved minutes after config changes, approval/pending and
-half-day totals, memo fields, role and tenant restrictions, and locked or
-resigned accounts. The browser equivalence of the full check-in/out sequence
-depends on #37.
+Independent sessions race while a CLI fixture holds the employee lock, then
+the tests verify the single check-in and the winning first or repeated checkout
+in the database. A CLI-only injected clock checks grace, partial break overlap
+and midnight, including a date change while resolving a checkout. The tests
+also cover CSRF, authorization, spoofed IDs/time/IP, history, saved totals,
+and employees whose HR account was locked or whose employment ended.
 
-The employee attendance composable and route suites run in `npm test`. For
-browser review, sign in as an employee on desktop and mobile. Check the
-server-derived clock and leave balance, open the history link with the
-keyboard, submit a past month, and scroll the table region. Trigger and recover
-from a failed history read, then navigate back to Home.
+The frontend suite checks the shared store, clock cleanup, stale responses,
+mutation recovery and history refresh. For browser review at desktop and
+mobile widths, sign in as an employee, record check-in from Home and checkout
+from today's controls in history. Return to Home and cancel, then confirm a
+checkout update. Verify the new history and summary, then perform an update
+with a past month open and verify the selection is preserved. If simulating a
+lost POST response, verify from the fixture that the mutation was delivered
+and that the UI reconciles with GET before another write. Use only a
+disposable database when verifying these write flows.

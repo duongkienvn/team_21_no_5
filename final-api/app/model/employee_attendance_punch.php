@@ -160,7 +160,7 @@ final class EmployeeAttendancePunchModel
         }
 
         $timestamp = $now->format('Y-m-d H:i:s');
-        if ($timestamp <= ($checkOut ?? $checkIn)) {
+        if ($timestamp <= $checkIn || ($checkOut !== null && $timestamp <= $checkOut)) {
             throw new ApiException(409, 'Giờ ra mới phải sau giờ vào và giờ ra đã lưu. Vui lòng thử lại sau.', [
                 'attendance' => 'checkout_too_soon',
             ]);

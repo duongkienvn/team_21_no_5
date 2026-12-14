@@ -110,7 +110,7 @@ Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 requ
 Like No13, this view uses a private API client and public CSRF bootstrap without altering the auth store.
 Login's HR recovery link opens it; Employee guidance still directs users to HR.
 Admin-only `GET admin-company-accounts` is described [below](#admin-company-account-list-no2).
-Employee-only attendance reads are described in the [No14 contract](#employee-attendance-history-and-home-no14).
+Employee attendance reads and writes are described in the [No14 contract](#employee-attendance-history-and-home-no14).
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -350,7 +350,7 @@ until real routes exist. The presenter builds safe avatar URLs below API `/avata
 
 The Employee branch in `HomeView.vue` mounts `EmployeeAttendanceOverview` in the two No14 panels.
 The [No14 contract](#employee-attendance-history-and-home-no14) covers the history route, today's
-read-only data and the shared check-in/out integration point.
+attendance data and the shared check-in/out controls.
 
 The `@` alias resolves to `src`. Runtime tokens live in `src/assets/tokens.css`, mapped into Tailwind 4 by
 `assets/main.css`; styles are separated into primitives, layouts, showcase, login and Home. Reuse existing
@@ -624,15 +624,18 @@ approval workflow. Verify the config contract against saved settings when #34 la
 | Method | Route | Response data |
 | --- | --- | --- |
 | GET | `employee-attendance` | `month`, `current_month`, `days`, `summary`, `leave` |
-| GET | `employee-attendance-overview` | `current_month`, offset-aware `server_time`, `today`, `leave` |
+| GET | `employee-attendance-overview` | `current_month`, offset-aware `server_time`, `schedule`, `today`, `has_missing_checkout`, `leave` |
+| POST | `employee-attendance-check-in` | Overview fields and `recorded_date` |
+| POST | `employee-attendance-check-out` | Overview fields and `recorded_date` |
 
-Both use `index.php?route=…` and the existing Employee session with active HR
+All four routes use `index.php?route=…` and the existing Employee session with active HR
 revalidation. Reads use the session company and employee IDs. History accepts an
 optional `month=YYYY-MM` (1000–9999), defaults to the server month in
 `Asia/Ho_Chi_Minh`, and rejects future, invalid or array values with 422. Four
 prepared reads after auth fetch employment and schedule, saved punches, approved
-leave overlapping the range, and quota/pending totals. Home reads only today's
-punches and approved leave. Neither payload includes IPs or employee IDs.
+leave overlapping the range, and quota/pending totals. Overview reads today's
+punches and approved leave, plus a flag when prior days are missing checkout.
+Attendance payloads exclude IPs and employee IDs.
 
 Daily rows provide `date`, ISO `weekday`, `is_work_day`, the #36 `status`, local
 `check_in`/`check_out` as `HH:MM:SS` or NULL, stored minute fields when
@@ -660,10 +663,49 @@ remain visible. `pending_count` counts all pending requests for the employee
 across types and years. These read-only results can be used while leave workflows
 are under development.
 
-The Employee route is `/employee/attendance`. The Home clock advances from the
-server response for display and resynchronizes after returning to a visible tab
-or reaching the next local day. Once #37 supplies its reusable controls and real
-mutation endpoints, mount those controls on Home and the history page. Refresh
-history after a confirmed mutation only if it shows the server month. Keep the
-user's selection for earlier months. Verify the shared #34 configuration and #33
-leave labels when their remaining functionality lands.
+### Punch requests and conflicts
+
+Both POST routes use the existing session, JSON envelope and `X-CSRF-Token`
+header. Check-in accepts `{ "expected_date": "2026-12-14" }`. Checkout also
+requires `expected_check_in` and `expected_check_out` from the overview's
+`today` object. The values are local `HH:MM:SS` or NULL. NULL
+`expected_check_out` attempts the first checkout. A saved time in that field
+explicitly confirms replacement of that exact checkout. The confirmation dialog
+freezes the observed punches when opened. Its displayed time previews the
+server-derived clock. The backend uses the actual server time at processing.
+
+The expected date and times are comparison values. The actor comes from the
+verified session, the IP from `REMOTE_ADDR` and the new punch date/time from
+`Asia/Ho_Chi_Minh`. Extra IDs, IPs and proposed timestamps have no effect.
+The transaction locks the scoped employee row, rechecks the employment and
+company/HR state, and locks the attendance row for checkout. The UNIQUE index
+also protects check-in. Checkout compares both observed punches under the lock,
+requires a strictly later new time, and updates only checkout fields and its
+calculated minutes. The date is rechecked after a possible wait. Current company
+settings apply to the operation, and the original check-in, late minutes and HR
+audit remain intact.
+
+HTTP 409 returns the current overview in `data` and a reason in
+`errors.attendance`. Reasons include `already_checked_in`,
+`record_without_check_in`, `not_checked_in`, `checkout_conflict`,
+`checkout_too_soon`, `date_changed` and `outside_employment`.
+A second write in the already stored second is rejected because the schema stores
+punches at second precision. An attendance row missing check-in requires HR
+review. An open punch from a previous day remains visible in history.
+
+### Shared controls and refresh
+
+The Employee route is `/employee/attendance`. It and Home mount the same
+`EmployeeAttendanceOverview`, connected to the employee attendance store.
+The clock advances from the server timestamp and the elapsed time since the
+snapshot was received. The component owns the timer and refreshes on tab
+visibility or local date change. The store owns a pending POST across navigation.
+A successful response applies the overview directly. A failed or uncertain POST
+triggers a new GET before another write is possible. No POST is replayed
+automatically.
+
+The history view reloads the displayed month when a confirmed or recovered
+write changes data for the current server month. It supersedes any earlier GET
+for that month and keeps the month selector value. A past month remains
+selected and uses its existing rows. Verify the shared #34 configuration UI
+and #33 leave labels when they land.

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectScope, nextTick, ref } from 'vue'
-import { formatWorkMinutes, useEmployeeAttendance } from './employee-attendance.js'
+import {
+  formatWorkMinutes,
+  useAttendanceClock,
+  useEmployeeAttendance,
+} from './employee-attendance.js'
 
 function setup(t, route = 'employee-attendance') {
   const key = ref('tenant1/employee1/session1')
@@ -115,4 +119,63 @@ test('format work minutes preserves missing and zero values', () => {
   assert.equal(formatWorkMinutes(null), '—')
   assert.equal(formatWorkMinutes(0), '0 giờ 0 phút')
   assert.equal(formatWorkMinutes(443), '7 giờ 23 phút')
+})
+
+test('refresh after a punch supersedes a current-month read without replacing an unsent month', async (t) => {
+  const { calls, state } = setup(t)
+  calls[0].reply({ current_month: '2024-04', month: '2024-04' })
+  await nextTick()
+  const old = state.load()
+  state.draftMonth.value = '2024-02'
+  const refresh = state.refreshCurrentMonth('2024-04', '2024-04')
+  assert.equal(calls[1].signal.aborted, true)
+  calls[2].reply({ current_month: '2024-04', month: '2024-04', summary: { work_days: 1 } })
+  await refresh
+  calls[1].reply({ current_month: '2024-04', month: '2024-04', summary: { work_days: 0 } })
+  await old
+  assert.equal(state.data.value.summary.work_days, 1)
+  assert.equal(state.draftMonth.value, '2024-02')
+  const past = state.submit()
+  assert.equal(calls[3].signal.aborted, false)
+  await state.refreshCurrentMonth('2024-04', '2024-04')
+  assert.equal(calls.length, 4)
+  calls[3].reply({ current_month: '2024-04', month: '2024-02' })
+  await past
+  assert.equal(state.data.value.month, '2024-02')
+  assert.equal(state.draftMonth.value, '2024-02')
+})
+
+test('a mounted clock uses elapsed time since the server read, refreshes once at midnight and cleans up', () => {
+  const source = ref({ server_time: '2024-04-30T23:59:58+07:00', today: { date: '2024-04-30' } })
+  const scope = effectScope()
+  let elapsed = 1500
+  let stopped = false
+  let tick
+  let refreshes = 0
+  const clock = scope.run(() =>
+    useAttendanceClock(
+      () => source.value,
+      () => 500,
+      () => refreshes++,
+      {
+        elapsed: () => elapsed,
+        everySecond(callback) {
+          tick = callback
+          return 10
+        },
+        stop(timer) {
+          assert.equal(timer, 10)
+          stopped = true
+        },
+      },
+    ),
+  )
+  assert.equal(clock.value, '23:59:59')
+  elapsed = 2500
+  tick()
+  tick()
+  assert.equal(clock.value, '00:00:00')
+  assert.equal(refreshes, 1)
+  scope.stop()
+  assert.equal(stopped, true)
 })

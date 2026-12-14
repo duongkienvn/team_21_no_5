@@ -84,6 +84,84 @@ if (in_array($operation, ['create', 'drop'], true)) {
 }
 
 switch ($operation) {
+    case 'hold-punch':
+        db()->beginTransaction();
+        try {
+            db()->query('SELECT id FROM employees WHERE company_id = 1 AND id = 1 FOR UPDATE')->fetch();
+            echo "ready\n";
+            fflush(STDOUT);
+            fgets(STDIN);
+        } finally {
+            db()->rollBack();
+        }
+        break;
+    case 'prepare-punch':
+        $today = new DateTimeImmutable('now');
+        $offDay = ((int) $today->format('N') % 7) + 1;
+        $statement = db()->prepare("UPDATE companies SET work_start = '08:30', work_end = '17:30',
+                                    break_start = '12:00', break_end = '13:00', work_days = ? WHERE id = 1");
+        $statement->execute([(string) $offDay]);
+        $statement = db()->prepare(
+            "INSERT INTO leave_requests (company_id, employee_id, leave_type, start_date, end_date, half_day, days, status, reason)
+             VALUES (1,1,2,?,?,0,1,2,'Nghỉ hôm nay')"
+        );
+        $statement->execute([$today->format('Y-m-d'), $today->format('Y-m-d')]);
+        db()->exec("INSERT INTO attendances (company_id, employee_id, work_date, edited_by, edited_reason)
+                    VALUES (2,21,CURRENT_DATE,2,'Chờ kiểm tra của HR')");
+        break;
+    case 'punch-state':
+        $statement = db()->query(
+            'SELECT company_id, employee_id, work_date, check_in, check_out, check_in_ip, check_out_ip,
+                    late_minutes, early_minutes, work_minutes, edited_by, edited_reason
+             FROM attendances WHERE work_date = CURRENT_DATE AND employee_id IN (1, 2, 21)
+             ORDER BY employee_id'
+        );
+        echo json_encode($statement->fetchAll(), JSON_THROW_ON_ERROR);
+        break;
+    case 'reset-today':
+        db()->exec('DELETE FROM attendances WHERE company_id = 1 AND employee_id = 1 AND work_date = CURRENT_DATE');
+        break;
+    case 'punch-audit-and-config':
+        db()->exec("UPDATE attendances SET edited_by = 1, edited_reason = 'HR kiểm tra'
+                    WHERE company_id = 1 AND employee_id = 1 AND work_date = CURRENT_DATE");
+        db()->exec("UPDATE companies SET work_start = '00:00', work_end = '23:59:59',
+                    break_start = NULL, break_end = NULL WHERE id = 1");
+        break;
+    case 'fixed-punch':
+        require_once __DIR__ . '/../final-api/app/model/employee_attendance_punch.php';
+        db()->exec("UPDATE companies SET work_start = '08:30', work_end = '17:30',
+                     break_start = '12:00', break_end = '13:00', late_grace_minutes = 5, work_days = '1,2,3,4,5' WHERE id = 1");
+        $point = new DateTimeImmutable('2025-03-01 08:35:01');
+        $model = new EmployeeAttendancePunchModel(db(), static function () use (&$point) { return $point; });
+        $model->record(1, 1, '192.0.2.1', '2025-03-01', null);
+        $expected = ['check_in' => '08:35:01', 'check_out' => null];
+        $errors = [];
+        foreach (['2025-03-01 08:35:00', '2025-03-01 08:35:01', '2025-03-02 00:00:00'] as $time) {
+            $point = new DateTimeImmutable($time);
+            try {
+                $model->record(1, 1, '192.0.2.1', '2025-03-01', $expected);
+            } catch (ApiException $error) {
+                $errors[] = $error->errors['attendance'];
+            }
+        }
+        $timestamps = ['2025-03-01 23:59:59', '2025-03-02 00:00:00'];
+        $midnight = new EmployeeAttendancePunchModel(db(), static function () use (&$timestamps) {
+            return new DateTimeImmutable(array_shift($timestamps));
+        });
+        try {
+            $midnight->record(1, 1, '192.0.2.1', '2025-03-01', $expected);
+        } catch (ApiException $error) {
+            $errors[] = $error->errors['attendance'];
+        }
+        $point = new DateTimeImmutable('2025-03-01 12:30:01');
+        $model->record(1, 1, '192.0.2.1', '2025-03-01', $expected);
+        $point = new DateTimeImmutable('2025-03-02 08:35:00');
+        $model->record(1, 1, '192.0.2.1', '2025-03-02', null);
+        $statement = db()->query("SELECT check_in, check_out, late_minutes, early_minutes, work_minutes
+                         FROM attendances WHERE company_id=1 AND employee_id=1
+                         AND work_date BETWEEN '2025-03-01' AND '2025-03-02' ORDER BY work_date");
+        echo json_encode(['errors' => $errors, 'rows' => $statement->fetchAll()], JSON_THROW_ON_ERROR);
+        break;
     case 'lock-hr':
         db()->exec('UPDATE users SET status = 2 WHERE company_id = 1');
         break;
