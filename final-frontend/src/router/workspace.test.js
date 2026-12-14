@@ -69,6 +69,23 @@ test('entry/login select the real role Home, including refresh/deep links', asyn
     }
   }
 })
+
+test('Admin company accounts activates the existing navigation item and restricts both route and deep links', async () => {
+  const admin = routerFor('admin')
+  const links = workspaceNavigation('admin', admin).filter(({ id }) => id === 'accounts')
+  assert.equal(links.length, 1)
+  assert.deepEqual(links[0].to, { name: 'admin-accounts' })
+  await admin.push(links[0].to)
+  assert.equal(admin.currentRoute.value.fullPath, '/admin/accounts')
+  assert.deepEqual(admin.currentRoute.value.meta.roles, ['admin'])
+  assert.equal(admin.currentRoute.value.meta.navId, 'accounts')
+  for (const role of [null, 'hr', 'employee']) {
+    const router = routerFor(role)
+    await router.push('/admin/accounts')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
+  }
+})
 test('wrong role URLs stay blocked without redirect loops; Foundation is protected', async () => {
   for (const role of ['admin', 'hr', 'employee'])
     for (const target of ['admin', 'hr', 'employee']) {

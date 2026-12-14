@@ -212,6 +212,12 @@ This endpoint only records intent; its success message does not mean a password 
 
 ## PHP helpers and tenant isolation
 
+No2's read-only `GET admin-company-accounts` calls `require_role('admin')` before query validation/work.
+Its intentional cross-company access is limited to HR account metadata from `users`; it grants no Admin
+access to Employee/attendance/leave APIs. Missing/invalid/revoked sessions retain the standard 403 contract,
+and a valid wrong-role session is preserved on `forbidden`. DB failure returns generic 503 without clearing
+identity. See the [list contract and allowed fields](development.md#admin-company-account-list-no2).
+
 Register every endpoint through the allowlist in `final-api/web/index.php`.
 Include `app/common/auth.php`; do not open a second session or derive actor/tenant authority from request fields.
 PDO parameters below are optional, allowing a feature to use the same connection/transaction; the default is `db()`.

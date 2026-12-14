@@ -108,6 +108,7 @@ Public No13 bootstrap/verify/save routes are defined in the [employee password c
 Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 request contract](authentication.md#hr-forgot-password-requests-no1).
 Like No13, this view uses a private API client and public CSRF bootstrap without altering the auth store.
 Login's HR recovery link opens it; Employee guidance still directs users to HR.
+Admin-only `GET admin-company-accounts` is described [below](#admin-company-account-list-no2).
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -126,6 +127,63 @@ For a new feature, register its controller through the allowlist, check method a
 and scope every resource query using the [tenant helpers and SQL examples](authentication.md#php-helpers-and-tenant-isolation).
 Client-side navigation metadata is never backend authorization. Use PDO prepared statements and add
 cross-tenant/role tests with the feature; do not put mock success handlers in the public API.
+
+## Admin company-account list (No2)
+
+Vue `/admin/accounts` (`admin-accounts`) uses the existing Admin workspace/guard, Home shortcut and sidebar
+entry. It calls **GET `index.php?route=admin-company-accounts`** through the shared authenticated API client.
+The server revalidates Admin before validation/query work; anonymous, HR, Employee and invalid/revoked
+sessions are denied using the standard auth contract. This is intentional cross-company access to `users`
+only, without tenant filters or joins to employee/business records. Client role/company/user IDs confer no authority.
+
+| Query parameter | Default | Accepted values / semantics |
+| --- | --- | --- |
+| `status` | omitted/empty | All; otherwise exactly `0`, `1`, `2`. Zero means Chưa kích hoạt, not empty |
+| `q` | empty | UTF-8 string, at most 100 characters before existing ASCII `trim`; partial email OR display name |
+| `reset_requested` | `0` | Exactly `0` (no restriction) or `1` (pending only) |
+| `page` | `1` | Positive integer, maximum 1000000, following shared pagination validation |
+| `per_page` | `10` | Exactly 10 or 20 |
+
+Filters use AND between status, keyword and pending groups. `%`, `_`, backslash and `!` in the keyword
+are **literal characters**: bound LIKE patterns use explicit `ESCAPE '!'`. Existing `utf8mb4_unicode_ci`
+matching is preserved, including case/accent behavior. Arrays/objects, invalid enums/Boolean values,
+invalid UTF-8/NUL keywords, overlength and invalid/oversized pagination return 422 with field-keyed `errors`.
+The count and list reuse one WHERE/parameter construction. Sort uses the original `users.created DESC,
+users.id DESC` including seconds, even though the display format is minute precision. LIMIT/OFFSET are
+bound integers; the existing page cap bounds the offset to 19999980. Existing status/reset indexes suffice;
+no schema change or speculative index is added. There is no full-table fetch or N+1 query.
+
+Success 200 uses the shared envelope and message `Đã tải danh sách tài khoản công ty.`:
+
+```json
+{"items":[{"id":12,"avatar":null,"email":"hr@example.test","name":"Nguyễn Văn An","status":1,"created":"2026-12-01 08:30","reset_requested":1}],"pagination":{"page":1,"per_page":10,"total":1,"total_pages":1}}
+```
+
+The example is `data`, not a separate envelope. Exactly these seven item fields are returned. There are
+no company/private employee records, hashes, activation tokens, expiries or session fields. Registration
+dates are formatted in MySQL as `Y-m-d H:i` in the configured project timezone; Vue never converts them
+through UTC. Avatar is a nullable image basename: ASCII letters/digits/dot/underscore/hyphen, beginning
+with a letter/digit, maximum 250 bytes, extension png/jpg/jpeg/gif. Unsafe stored paths/URLs become null.
+Vue defensively builds an encoded URL below API `/avatar/`; shared BaseAvatar falls back on missing/broken
+images. No upload or preview is added.
+
+Empty results use `items:[]`, `total:0`, `total_pages:1`. Out-of-range pages retain the requested page and
+accurate totals with no items, following existing lists; the UI offers a return to page 1. SQL/service failure
+returns generic retryable 503, never raw query details. GET and rejected mutation methods do not modify
+business records; there are no mutation endpoints. Responses remain `no-store` and use shared CORS policy.
+
+Search applies only on submit, resetting to page 1 while retaining page size. Draft edits do not fetch or
+alter applied filters; pagination uses applied filters. Clear resets all filters/page/page-size defaults.
+Like the department list, state is component-local: a hard refresh/deep link restores Admin through the
+session and starts at default filters/page 1/size 10; no query or account data is stored in browser storage.
+In-flight identical requests are deduplicated; new selections abort older ones. Logout/session/role changes
+clear rows immediately and abort work; late success/error after abort/unmount is ignored. Retry is explicit.
+
+`reset_requested=1` integrates directly with No1's recorded requests; listing does not consume/clear them
+or change the password. Future No2 actions can use each row's `id`, `status` and `reset_requested`, then
+reload the applied selection: reset only when pending, lock when 1, unlock when 2, no lock/unlock when 0,
+delete subject to later business rules. For now every action cell says **Chưa khả dụng**, without buttons,
+handlers or fake success. All future mutations still need their own server authorization/CSRF/conditions.
 
 ## Frontend authentication
 
