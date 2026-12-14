@@ -108,6 +108,10 @@ jobs:
         run: node --test tests/login-http.test.mjs tests/session-http.test.mjs
       - name: Employee password token integration tests
         run: node --test tests/employee-password-http.test.mjs
+      - name: HR forgot-password request tests
+        run: |
+          php tests/hr-forgot-password-rate.php
+          node --test tests/hr-forgot-password-http.test.mjs
       - name: Start PHP servers and wait for health checks
         run: |
           mkdir -p .local/ci/sessions

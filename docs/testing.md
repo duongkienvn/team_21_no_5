@@ -20,6 +20,8 @@ node --test tests/mail-smtp.test.mjs
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
 node --test tests/employee-password-http.test.mjs
+php tests/hr-forgot-password-rate.php
+node --test tests/hr-forgot-password-http.test.mjs
 ```
 
 Configuration tests cover precedence and empty values. Database tests create a random `hrm_phase0_test_*`
@@ -94,6 +96,47 @@ process-list database while the legacy query returned zero; Argon2id/HTTP had al
 The old cleanup then skipped awaiting the save/reset after a failed assertion, contaminating the later
 duplicate-token and Unicode tests. Those cases passed independently on fresh fixtures. Production code,
 password hashing, UPDATE predicates and CI enforcement remain unchanged.
+
+### HR forgot-password tests (No1)
+
+`php tests/hr-forgot-password-rate.php` runs 22 deterministic assertions with an internal fake clock:
+five/six attempts, rolling expiry, exactly 600 seconds, blocked attempts, stale/future state, isolation and
+bounded history. No HTTP clock override is installed. `node --test tests/hr-forgot-password-http.test.mjs`
+runs 36 tests (35 cases plus parent) with a fresh `hrm_forgot_test_*` DB, private sessions/logs, two PHP
+workers and an unavailable-DB worker. The CLI fixture imports only schema and creates all its own HR,
+Admin, Employee and company data; it does not depend on demo/No13 seeds, SMTP or No2 implementation.
+
+Assertions check actual DB state and protected-field fingerprints, uniform responses for all eligibility
+cases, shared email across account types, pending timestamps, 100/101-character validation, CSRF/CORS,
+malformed input counting, 429/Retry-After, expired/stale sessions, eight simultaneous submissions with only
+five accepted, unchanged identities/cookies/nonce across all roles, old-password login and generic DB 503.
+A loopback SMTP trap verifies zero connections; logs must contain no submitted email/password/token.
+The single status-race test observes the exact `users.PRIMARY` row 1 UPDATE wait through Performance Schema,
+then commits the account lock. It needs the same Performance Schema SELECT permissions as No13.
+Every test drains pending work and crosses worker barriers before resetting fixtures; child readiness,
+observation, HTTP and cleanup have deadlines. Only owned processes are stopped. Test DBs are retained.
+
+For browser review, create fresh fixtures and private sessions as for No13, replacing its DB prefix with
+`hrm_forgot_test_`, fixture with `tests/hr-forgot-password-fixture.php`, and PHP port with 8020. Pipe `{}`
+on stdin to `create` (it emits no credentials). Start Vite with `VITE_API_BASE_URL=http://127.0.0.1:8020`.
+In a fresh browser context open `/login`, paste `tests/hr-forgot-password-browser.js` into DevTools and run
+`hrForgotPasswordBrowserTest()`. Its 27 assertions exercise real components/API/login and consume five
+anonymous attempts plus the sixth 429. The isolated fixture-only password is `ForgotFixture@123`;
+do not use it for real accounts. Inspect DB flags/timestamps with `{}` piped to fixture `inspect` using the
+same `DB_NAME`. Also verify mobile/keyboard, direct-link refresh and Offline/explicit retry manually.
+
+Issue #20 review (2026-12-14): Windows PHP 8.2.12/MySQL 8.0.39 and Ubuntu 24.04 PHP 8.2.36/Node 22.24.0/
+MySQL 8.0.46 both passed **36/36 HTTP and 22/22 rate assertions**; Linux also passed No13 **58/58**
+and auth/session/business **56/56**, with zero skipped tests.
+Regression: **56** auth/session/department/employee/attendance tests, **58** No13 tests, **93** frontend tests,
+**49** DB assertions, **79** mail assertions, **3** SMTP loopback tests, configuration check, **4** HTTP and
+**3** UI-token/contrast tests; PHP syntax (38 files), Composer validation/audit, ESLint, Prettier, production
+build and actionlint passed. A temporary inclusive-expiry mutation failed the exact-boundary assertion;
+the restored limiter passed all 22 assertions. Browser: 27 harness assertions, persisted HR flag/timestamp
+and old-password login, unchanged Admin/Employee identity, desktop 1440/mobile 390/320 without overflow,
+keyboard focus/error, direct-link refresh, Slow 3G loading/duplicate prevention and Offline/explicit retry.
+These are local results, not a new remote GitHub Actions run. No2 Admin processing
+and real mail delivery remain outside this workflow.
 
 Lint every PHP source/test file. Bash:
 

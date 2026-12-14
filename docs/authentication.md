@@ -160,6 +160,56 @@ Errors use the shared envelope with `data:null` and an `errors` object.
 The existing API client and Pinia store implement these distinctions and reject stale responses.
 See [frontend authentication](development.md#frontend-authentication) for their public interface.
 
+## HR forgot-password requests (No1)
+
+`/forgot-password` is public for anonymous and already authenticated visitors. Login links here for HR;
+Employees still contact their company's HR. Returning to `/login` retains the existing Home redirect for
+authenticated visitors. Requests neither establish nor replace identity, rotate session/CSRF, or validate
+the current account. The public API uses the same native cookie, CORS/origin and CSRF helpers as No13.
+
+| Route (`index.php?route=…`) | Method | Contract |
+| --- | --- | --- |
+| `hr-forgot-password` | GET | Bootstrap only: `data:{csrf_token}`; does not consume an attempt |
+| `hr-forgot-password` | POST | JSON `{email:string}` with `X-CSRF-Token`; no account IDs or role accepted as authority |
+
+Normalize surrounding ASCII whitespace like Login, preserving case. Email is required, valid and at most
+100 characters after normalization; reject non-string/malformed values. Validation 422 uses `errors.email`:
+`Hãy nhập email.` or `Email không đúng định dạng.`. Database collation determines case-insensitive lookup.
+
+One prepared statement performs `UPDATE users SET reset_requested=1, reset_requested_at=NOW()
+WHERE email=:email AND status=1`. This refreshes a pending request without another record and guards against
+concurrent locking. No Admin/Employee row, password, activation/token field or schema is changed.
+There is no mail call, token/password generation, row-count response or account-dependent lookup/branch.
+Eligible, missing, inactive, locked, Admin-only and Employee-only emails all receive the same 200 envelope:
+
+```json
+{"success":true,"code":200,"message":"Đã ghi nhận yêu cầu. Nếu email đã đăng ký, mật khẩu mới sẽ được gửi tới email sau khi quản trị viên xác nhận.","data":null,"errors":{}}
+```
+
+Real DB failure returns generic retryable 503, never a false acknowledgement or SQL detail. All responses
+are `no-store` with `Referrer-Policy: no-referrer`. Request bodies and raw database errors are not logged.
+
+Rate limiting uses a **rolling 600-second window** with at most five integer timestamps under
+`hr_forgot_password_attempts` in the native PHP session. Reserve an attempt while holding the session lock,
+then close it before body parsing/DB work. This serializes concurrent reservations across PHP workers.
+Every CSRF-valid POST reaching this reservation counts, including malformed JSON/content-type/oversize,
+validation failure and DB 503. GET, preflight, rejected origins/methods/CSRF and already blocked requests
+do not count. Changing email does not reset the quota; separate sessions are independent. Existing auth
+session creation/destruction retains its normal lifecycle, so logging in/out starts a new quota.
+
+The sixth attempt returns 429 with message `Vui lòng thử lại sau.`, `data:null`,
+`errors:{rate_limit:"hr_forgot_password",retry_after:N}` and matching `Retry-After` header (1–600 seconds).
+Attempts with timestamp `<= now-600` expire: the exact 600-second boundary becomes eligible, and remaining
+recent attempts stay counted. Blocked requests do not extend the window. Stale/malformed entries are
+discarded; future entries are clamped to the current time after clock rollback. History never exceeds five
+timestamps. Only the internal helper accepts a test clock; no public clock or bypass parameter exists.
+The UI displays retry information and preserves input on failure, with explicit retry and no automatic
+write retry. Session limiting meets the assignment but is not comprehensive distributed abuse prevention.
+
+**No2 remains pending:** Admin will consume `users.reset_requested=1` and `reset_requested_at` to review
+requests, perform its guarded password update/mail transaction and clear the flag only after success.
+This endpoint only records intent; its success message does not mean a password was changed or sent.
+
 ## PHP helpers and tenant isolation
 
 Register every endpoint through the allowlist in `final-api/web/index.php`.

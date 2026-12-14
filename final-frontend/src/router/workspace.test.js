@@ -43,6 +43,17 @@ test('employee password direct links and fresh-router refresh stay public for al
   }
 })
 
+test('HR forgot-password direct links stay public and return-to-login follows existing role guards', async () => {
+  for (const role of [null, 'admin', 'hr', 'employee']) {
+    const router = routerFor(role)
+    await router.push('/forgot-password')
+    assert.equal(router.currentRoute.value.name, 'hr-forgot-password')
+    assert.equal(router.currentRoute.value.meta.guestOnly, undefined)
+    await router.push('/login')
+    assert.equal(router.currentRoute.value.name, role ? `${role}-home` : 'login')
+  }
+})
+
 test('entry/login select the real role Home, including refresh/deep links', async () => {
   for (const role of [null, 'admin', 'hr', 'employee']) {
     const router = routerFor(role)

@@ -169,9 +169,9 @@ async function submit() {
       </fieldset>
       <div class="login-future">
         <span>Đăng ký công ty <small>· T4</small></span
-        ><span>Quên mật khẩu? <small>· T4</small></span>
+        ><RouterLink to="/forgot-password">Quên mật khẩu HR?</RouterLink>
       </div>
-      <p class="field-hint">Đăng ký và quên mật khẩu HR chưa khả dụng tại checkpoint T2.</p>
+      <p class="field-hint">Đăng ký công ty chưa khả dụng.</p>
     </form>
     <p class="login-footer">
       Nhân viên quên mật khẩu? Liên hệ HR của công ty để được cấp lại link đặt mật khẩu.
