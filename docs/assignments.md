@@ -72,6 +72,8 @@
 
 ### No2 — Admin quản lý tài khoản công ty · BB · T4
 
+- [x] **Issue #21 — Danh sách/tìm kiếm chỉ đọc:** `/admin/accounts` và GET `admin-company-accounts`, chỉ Admin đã revalidate; bật menu/Home hiện có, xem users toàn hệ thống với đúng 7 trường, không dữ liệu NV/hash/token. Lọc status 0/1/2, email OR tên Unicode, yêu cầu reset; AND giữa nhóm lọc, LIKE ký tự thường, sort created/id giảm dần, count và phân trang 10/20 server-side. [Contract](development.md#admin-company-account-list-no2).
+- [x] **Nghiệm thu phần chỉ đọc:** fixture 27 tài khoản/27 công ty, tests quyền/thu hồi phiên, lọc/ký tự đặc biệt/sort/phân trang/không ghi DB, tích hợp No1 yêu cầu reset; frontend state/stale/session, browser desktop/tablet/mobile và Linux/MySQL tương đương CI. [Cách chạy/kết quả](testing.md#admin-company-account-tests-no2). Khóa/mở/xóa/reset mật khẩu và popup ảnh lớn chưa triển khai; No2 tổng thể vẫn chưa hoàn tất.
 - [ ] **Mục tiêu/quyền:** chỉ Admin tìm tài khoản HR, khóa/mở, xóa có điều kiện và reset khi HR đã yêu cầu; không đọc hồ sơ nhân sự.
 - [ ] **DB:** users + companies; chỉ kiểm tra tồn tại employees để chặn xóa; tìm status, email/name LIKE, reset_requested; created giảm dần, phân trang 10/20.
 - [ ] **Backend:** khóa/mở có điều kiện status cũ để chống xử lý lặp. Có employees thì không xóa; chưa có thì xóa users, departments, companies trong transaction, dọn avatar sau thành công.

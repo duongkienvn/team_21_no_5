@@ -18,6 +18,10 @@ api_init(array_values(array_filter(array_map('trim', explode(',', (string) confi
 ))))));
 
 // Explicit allowlist; never include a file derived from request input.
+if (($_GET['route'] ?? '') === 'admin-company-accounts') {
+    require_once __DIR__ . '/../app/controller/admin_company_account.php';
+    (new AdminCompanyAccountController())->index($_GET);
+}
 if (($_GET['route'] ?? '') === 'hr-forgot-password') {
     require_once __DIR__ . '/../app/controller/hr_forgot_password.php';
     (new HrForgotPasswordController())->handle();

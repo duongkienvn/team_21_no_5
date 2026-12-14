@@ -12,8 +12,8 @@ with a Vietnamese interface based on the Quiet Workspace design system.
 
 T2 also includes tenant-scoped HR department listing/creation, the basic employee list and sample monthly
 attendance data (merged PRs [#14](https://github.com/duongkienvn/team_21_no_5/pull/14)–[#17](https://github.com/duongkienvn/team_21_no_5/pull/17), closed issues #9–#12).
-Company administration, remaining organization/attendance features, leave, registration and profile
-workflows remain planned. Their navigation entries stay unavailable until implemented.
+Admin company-account listing/search is available. Account mutations, remaining organization/attendance
+features, leave, registration and profile workflows remain planned. Their navigation entries stay unavailable until implemented.
 See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 
 ## Key Features
@@ -27,6 +27,7 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
 - Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; verified independently with isolated fixtures.
 - Public [HR forgot-password requests](docs/authentication.md#hr-forgot-password-requests-no1) with session rate limiting; administrator processing through No2 remains pending.
+- Admin [company-account listing/search](docs/development.md#admin-company-account-list-no2) across companies, with status/pending-reset filters and server pagination; account mutations remain pending.
 
 ![HR workspace showing role-specific navigation and unavailable business features](docs/ui/review/home-hr-desktop.png)
 

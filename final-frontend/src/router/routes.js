@@ -2,7 +2,13 @@ import { workspaceRoles, workspaceFeatures, homeForRole } from '../navigation/wo
 
 // B/C register real view components here. Missing implementations have no routes or links.
 export const featureRoutes = {
-  admin: [],
+  admin: [
+    {
+      path: 'accounts',
+      name: 'admin-accounts',
+      component: () => import('../views/AdminCompanyAccountsView.vue'),
+    },
+  ],
   hr: [
     {
       path: 'departments/new',

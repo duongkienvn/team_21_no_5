@@ -22,6 +22,7 @@ node --test tests/login-http.test.mjs tests/session-http.test.mjs
 node --test tests/employee-password-http.test.mjs
 php tests/hr-forgot-password-rate.php
 node --test tests/hr-forgot-password-http.test.mjs
+node --test tests/admin-company-accounts-http.test.mjs
 ```
 
 Configuration tests cover precedence and empty values. Database tests create a random `hrm_phase0_test_*`
@@ -154,6 +155,53 @@ Get-ChildItem final-api/app,final-api/web,tests -Recurse -File -Filter *.php | F
 }
 php -l final-api/config.example.php
 ```
+
+### Admin company-account tests (No2)
+
+`node --test tests/admin-company-accounts-http.test.mjs` runs 66 tests (65 cases plus parent) against a new
+`hrm_accounts_test_*` DB. The CLI-only fixture imports schema without demo seeds and creates 27 HR accounts
+in 27 companies, all statuses, pending flags, Unicode/special/long names, exact created ties and differing
+seconds in one minute, safe/missing/unsafe avatar basenames, one Admin and one Employee. It requires only
+the existing test DB credentials, PHP 8.2/Node 22/MySQL 8.0 and no SMTP/Performance Schema instrumentation.
+
+Coverage: anonymous/wrong-role/forged/invalid/revoked/logged-out sessions, cross-company scope and exact
+seven-field allowlist; local timestamp formatting/order, status 0/1/2/all, email OR name/Unicode/collation,
+literal `%`/`_`/backslash/quotes/`!`, combined AND filters, pending 0/1, matching totals, page sizes 10/20,
+last/empty/out-of-range pages, no duplicates/missing IDs, malformed/oversized queries, read-only DB snapshots,
+method/CORS checks and generic DB 503 preserving identity. The No1 integration submits a real forgot-password
+request, inspects flag/timestamp/protected password/token fingerprints, finds the HR in the Admin pending
+filter and authenticates with the old password. Tests drain outstanding requests and reach an idle-worker
+barrier before restoring fixtures; readiness, HTTP, fixture calls and owned-process cleanup have deadlines.
+No concurrent row-lock machinery is needed for this list. Databases are retained for inspection.
+
+Frontend `npm test` covers presentation/status/pending/avatar, initial/draft/applied/cleared filters,
+status 0, combined search, pagination/numbering, validation/empty/errors/retry/malformed payloads, duplicate
+in-flight requests, stale results/errors/unmount and session changes; route tests cover Admin navigation
+and anonymous/HR/Employee restrictions. Query state resets to defaults on hard refresh, as existing lists.
+
+For browser review, use a fresh DB with the fixture prefix above, pipe `{}` to
+`php tests/admin-company-accounts-fixture.php create`, and start PHP with a private session directory under
+`.local/` on 8021. In a second terminal use `VITE_API_BASE_URL=http://127.0.0.1:8021` for Vite. The fixture-only
+password is `AccountsFixture@123`; Admin login ID `accounts-admin`, active HR `hr.active@accounts.test`,
+Employee `employee@accounts.test` with company code `account-2`. Paste
+`tests/admin-company-accounts-browser.js` into DevTools and run `adminCompanyAccountsBrowserTest()` from
+a fresh browser context at `/login`. It consumes the initial No1 flag state, so create a new DB to repeat.
+It optionally checks a temporary `/avatar/accounts-fixture.png` if installed for manual review; never commit
+this image or private logs/sessions/fixture output. Inspect safely with `{}` piped to fixture `inspect`.
+Also check real missing-file fallback, keyboard, Offline/retry, refresh and desktop/tablet/mobile layout.
+
+Issue #21 verification (2026-12-14): new API **66/66** on Windows PHP 8.2.12/Node 22.17.0/MySQL 8.0.39.
+Ubuntu 24.04/PHP 8.2.36/Node 22.24.0/MySQL 8.0.46 passed the five HTTP suites **216/216** (66 new, 58 No13,
+36 No1 and 56 auth/session/business), zero skipped. A status 0 filter mutation failed the targeted DB assertion;
+After restoring the model, the final suite passed 66/66. Windows regressions passed 150/150 (the other four HTTP suites).
+Also passed: frontend 111/111, database 49 assertions, mail 79 assertions, SMTP loopback 3/3, No1 limiter 22/22,
+config, generic HTTP 4/4, UI-token/contrast 3/3, PHP syntax 41 files, Composer validate/audit, ESLint, Prettier,
+production build, actionlint and diff checks. Browser harness passed 36 assertions with the temporary PNG:
+real Admin Login/Home/sidebar, filters/pages/counts, avatar fallback/rendering, No1→pending integration and
+HR/Employee login/route/API denial. Manual 1440/1024/768/390/320 checks found no page overflow; long 100-character
+email wrapped inside the scrolling table. Keyboard focus/Enter, hard refresh defaults, Offline/explicit retry,
+Slow 3G loading/cleared rows, one request for duplicate submits and canceled searches preserving focus were verified. These are local results,
+not a new remote GitHub Actions run. Account mutations, uploads and image-preview popup remain unimplemented.
 
 ### Mail tests and real SMTP verification
 
