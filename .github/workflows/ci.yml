@@ -106,6 +106,8 @@ jobs:
         run: php tests/database.php
       - name: Authentication, session and attendance integration tests
         run: node --test tests/login-http.test.mjs tests/session-http.test.mjs
+      - name: Employee password token integration tests
+        run: node --test tests/employee-password-http.test.mjs
       - name: Start PHP servers and wait for health checks
         run: |
           mkdir -p .local/ci/sessions

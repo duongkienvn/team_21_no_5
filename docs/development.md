@@ -104,6 +104,7 @@ The public entry point is `index.php?route=...`, with an explicit allowlist in
 
 T2 business routes also include HR `GET attendance`, `GET employees`, `GET/POST departments` and
 `GET department-manager-options`; all enforce session/tenant authorization, with CSRF on writes.
+Public No13 bootstrap/verify/save routes are defined in the [employee password contract](authentication.md#employee-invitation-and-password-reset-no13).
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -330,13 +331,13 @@ Links use only `FRONTEND_PUBLIC_URL`, never `Host`, forwarded headers, request s
 `http_build_query(..., PHP_QUERY_RFC3986)` encodes the `token` query parameter. The link helper does not
 generate, store, expire, consume or replace tokens; those checks belong in the feature's backend.
 
-| Purpose | Proposed Vue path | Original semantics retained |
+| Purpose | Vue path | Original semantics retained |
 | --- | --- | --- |
 | `hr_activation` | `/activate?token=...` | No3/No4 `activate.php?token=...`; `bin2hex(random_bytes(32))`, 24 hours, single use; clear token/expiry on activation |
 | `employee_password` | `/employee/password?token=...` | No9/No10/No13 `employee_password.php?token=...`; 64 hex characters from `bin2hex(random_bytes(32))`, 72 hours, single use; resend replaces token, successful setup clears token/expiry |
 
-These routes are proposed for subsequent issues and are **not registered yet**. A must add guest-accessible
-views outside role-protected workspace children and connect their token APIs; no automatic login. Configure
+The employee-password route and its [public token APIs](authentication.md#employee-invitation-and-password-reset-no13)
+are implemented; HR `/activate` is still proposed and unregistered. Neither flow automatically logs in. Configure
 the frontend server's SPA fallback and any Vite/router subpath base consistently. For C's future No16 HR
 notification, propose `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
 tenant authorization, not an activation token. Business code must not log token URLs.

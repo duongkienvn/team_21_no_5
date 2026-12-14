@@ -25,6 +25,7 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - MySQL schema and reproducible demo data for two independent companies.
 - HR department list/create, basic employee list and sample monthly attendance, backed by tenant-scoped APIs.
 - Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
+- Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; verified independently with isolated fixtures.
 
 ![HR workspace showing role-specific navigation and unavailable business features](docs/ui/review/home-hr-desktop.png)
 

@@ -111,12 +111,12 @@
 
 ### No13 — NV đặt mật khẩu · BB · T4
 
-- [ ] **Mục tiêu/quyền:** public qua `employee_password.php?token=…` trong email; hiển thị công ty/mã, mã NV/tên/email; không tự login nếu đang có phiên vai trò khác.
-- [ ] **DB/backend:** tìm employee token chưa hết hạn và status=1; khi lưu kiểm tra lại; hash password, xóa password_token và token_expired (NULL) trong cùng cập nhật.
-- [ ] **Frontend:** password/confirm và trạng thái hoàn tất; thông báo login bằng mã công ty/email; sai hoặc hết hạn dùng chung khối liên kết không hợp lệ.
-- [ ] **Validation/quy tắc:** password 8–32, chữ/số, confirm khớp; token một lần, 72 giờ; không nhận employee_id thay token.
-- [ ] **Nghiệm thu/kiểm thử:** token hết hạn, dùng lại, bị thay khi gửi lại, NV đã nghỉ; password cũ vẫn đúng đến khi đặt mới thành công.
-- [ ] **Phụ thuộc:** B No9/No10 sinh và gửi token; A/B thống nhất tham số `token`, hạn 72 giờ và URL Vue tương ứng, không thay nghiệp vụ link gốc. Không có NC riêng.
+- [x] **Mục tiêu/quyền:** public `/employee/password?token=…` giữ semantics link gốc; hiển thị công ty/mã, mã NV/tên/email; không yêu cầu login hoặc đổi phiên Admin/HR/NV. [Contract No13](authentication.md#employee-invitation-and-password-reset-no13).
+- [x] **DB/backend:** PHP Model–Controller, token prepared statement, `status=1`, hạn `>=NOW()`; conditional UPDATE/hash Argon2id/xóa hai cột token NULL, kiểm tra affected rows chống replay và hai workers đồng thời; không đổi schema.
+- [x] **Frontend:** AuthLayout/Quiet Workspace, loading/identity/form/invalid/success/error-retry; password visibility, field errors/focus, chặn submit lặp, không dùng response cũ sau đổi token/unmount; không tự login.
+- [x] **Validation/quy tắc:** password 8–32 ký tự Unicode, chữ/số, confirm khớp; token lowercase hex64 một lần, hạn72h do B phát hành; không nhận employee_id/company_id làm quyền; CSRF/public bootstrap, no-store/no-referrer và lỗi DB riêng.
+- [x] **Nghiệm thu/kiểm thử No13 độc lập:** fixture DB riêng hai tenant/trùng email, invitation và reset qua browser/DB/Login API; token sai/hết hạn/boundary/đã dùng/thay thế/NV nghỉ, race hai workers, mật khẩu cũ giữ đến khi lưu; desktop/mobile và các checks regression. [Cách chạy và giới hạn](testing.md#employee-password-tests-no13).
+- [ ] **Tích hợp email thực tế:** contract `token`, hex64/hạn72h và URL Vue qua mail helper đã có; còn chờ B No9/No10 phát hành/gửi lại và kiểm thử inbox → No13. Fixture không thay nghiệm thu SMTP thật. Không có NC riêng.
 
 ### Batch xóa user chưa kích hoạt · NC · T5 tùy chọn
 
