@@ -96,12 +96,12 @@
 
 ### No4 — Kích hoạt email HR · BB · T4
 
-- [ ] **Mục tiêu/quyền:** public bằng token; kích hoạt một lần.
-- [ ] **DB/backend:** tìm token prepared statement và status=0; còn hạn thì status=1, token rỗng, token_expired=NULL; cập nhật có điều kiện để tránh dùng lại.
-- [ ] **Frontend:** thành công + link login; thiếu/sai/đã dùng token cùng thông báo không hợp lệ; hết hạn có link đăng ký lại, không gửi lại link.
-- [ ] **Validation/quy tắc:** token phải tồn tại, chưa dùng, chưa hết hạn; không nhận account ID để kích hoạt tùy ý.
-- [ ] **Nghiệm thu/kiểm thử:** token đúng/sai/thiếu/hết hạn/đã dùng/bị batch xóa; chỉ đúng tài khoản được kích hoạt.
-- [ ] **Phụ thuộc:** No3 và mail A. Không có NC riêng.
+- [x] **Mục tiêu/quyền — Issue #28:** public `/activate?token=…`, tự xử lý một lần qua POST với public CSRF; giữ phiên Admin/HR/NV, không tự login. [Contract](authentication.md#hr-account-activation-no4).
+- [x] **DB/backend:** lowercase hex64, prepared statements, khóa PRIMARY rồi token range/current read; chỉ status=0 và expiry>=NOW(), UPDATE điều kiện/affected rows; status=1, token=NULL/expiry=NULL theo quy ước schema, giữ password/reset/company. Hết hạn khác invalid, service lỗi503 riêng; không phát hành/resend/xóa account.
+- [x] **Frontend độc lập:** AuthLayout/Quiet Workspace, loading và ba thông báo đúng No4; link Login giữ guard hiện có, lỗi mạng/server có retry chủ đích, chống lặp/stale/unmount và focus. Đăng ký lại ghi rõ chưa khả dụng vì #29 chưa có route; không tạo dead link/fake form.
+- [x] **Validation/quy tắc:** token scalar đúng format, duy nhất, còn hạn; không dùng ID/email/company từ client. Chống replay, trạng thái0/1/2, NULL expiry/duplicate fail closed; không lộ token/identity trong response/log/storage.
+- [x] **Nghiệm thu độc lập:** fixtures MySQL riêng, 54 HTTP tests gồm biên hạn/đồng thời cùng-khác cookie/thay token/xóa/đổi status/hết hạn lúc chờ, session preservation và HR Login; 160 frontend tests tổng, regression Windows/Ubuntu và browser desktop/mobile. [Bằng chứng/cách chạy](testing.md#hr-activation-tests-no4).
+- [ ] **Tích hợp/nghiệm thu No3 + inbox:** #29 còn phải phát hành token24h/gửi email thật, mở `/register` (`hr-register`) và nối link đăng ký lại/Login, kiểm tra luồng inbox→No4. [Handover](development.md#hr-activation-and-no3-handover). Không có NC riêng No4; không đánh dấu đã nghiệm thu email thật.
 
 ### No5 — Hồ sơ HR · BB · T5
 
@@ -301,7 +301,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 ### T4 — cuối tuần 4, thêm khoảng 55%, hạn cộng dồn
 
 - [ ] **Issue #18 — Mail dùng chung:** đã có SMTP/TLS PHPMailer, cấu hình, API/result contract, link SPA và test tự động; [hướng dẫn A/B/C](development.md#shared-email-service), [test mailbox thủ công](testing.md#mail-tests-and-real-smtp-verification). Chưa nghiệm thu gửi/nhận SMTP thật do chưa có credentials và mailbox test được cho phép; không đánh dấu hoàn tất T4.
-- [ ] **A:** No1 quên mật khẩu, No13 và No2 danh sách/khóa/mở/xóa/reset đã triển khai/kiểm thử độc lập; còn phối hợp Home NV, upload B, No3/No4 đăng ký/kích hoạt và nghiệm thu inbox thật dùng chung; session/CSRF/quyền đã tích hợp.
+- [ ] **A:** No1 quên mật khẩu, No13, No2 danh sách/khóa/mở/xóa/reset và No4 kích hoạt đã triển khai/kiểm thử độc lập; còn phối hợp Home NV, upload B, No3 đăng ký và nghiệm thu inbox thật/tích hợp No3→No4; session/CSRF/quyền đã tích hợp.
 - [ ] **B:** No6 cấu hình; No7 sửa và đầy đủ BB (popup vẫn NC); No8 đầy đủ bộ lọc/thao tác; No9/No10 đăng ký/sửa NV và mail mời/gửi lại; phối hợp token72h.
 - [ ] **C:** No11 lưới tháng/tổng/sửa công BB; No14 công/lịch sử và Home nhanh; No16 tạo đơn/tính phép; No12 duyệt/từ chối/mail, chống trùng/vượt phép và sai tenant.
 - [ ] **Hồ sơ chung:** PHP + Vue đã ghép, SQL cập nhật, checklist theo A/B/C, danh sách lỗi còn lại.

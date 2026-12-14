@@ -54,6 +54,21 @@ test('HR forgot-password direct links stay public and return-to-login follows ex
   }
 })
 
+test('activation email direct links and fresh-router refresh preserve access for every identity', async () => {
+  for (const role of [null, 'admin', 'hr', 'employee']) {
+    for (let refresh = 0; refresh < 2; refresh++) {
+      const router = routerFor(role)
+      await router.push('/activate?token=' + 'a'.repeat(64))
+      assert.equal(router.currentRoute.value.name, 'hr-activation')
+      assert.equal(router.currentRoute.value.meta.guestOnly, undefined)
+      assert.equal(router.currentRoute.value.meta.requiresAuth, undefined)
+      assert.equal(router.currentRoute.value.query.token, 'a'.repeat(64))
+      await router.push('/login')
+      assert.equal(router.currentRoute.value.name, role ? `${role}-home` : 'login')
+    }
+  }
+})
+
 test('entry/login select the real role Home, including refresh/deep links', async () => {
   for (const role of [null, 'admin', 'hr', 'employee']) {
     const router = routerFor(role)

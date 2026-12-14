@@ -27,6 +27,7 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
 - Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; verified independently with isolated fixtures.
 - Public [HR forgot-password requests](docs/authentication.md#hr-forgot-password-requests-no1) with session rate limiting and administrator processing through No2.
+- Public [HR email activation](docs/authentication.md#hr-account-activation-no4): single-use 24-hour links, distinct invalid/expired states and preserved sessions; verified independently, with No3 registration/inbox integration pending.
 - Admin [company-account management](docs/development.md#admin-company-account-actions-no2): cross-company search/pagination, lock/unlock, transactional deletion and [HR password reset](docs/development.md#admin-hr-password-reset-no2) through shared mail. External inbox acceptance remains pending.
 
 ![HR workspace showing role-specific navigation and unavailable business features](docs/ui/review/home-hr-desktop.png)

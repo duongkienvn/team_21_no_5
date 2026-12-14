@@ -123,7 +123,7 @@ function mail_escape_html(#[SensitiveParameter] string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-/** Proposed SPA routes only; token lifecycle/validation belongs to the business feature. */
+/** SPA link contract; token lifecycle/validation belongs to the business feature. */
 function mail_token_url(string $purpose, #[SensitiveParameter] string $token): string
 {
     $routes = ['hr_activation' => '/activate', 'employee_password' => '/employee/password'];

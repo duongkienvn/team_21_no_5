@@ -41,6 +41,93 @@ tenant-wide revocation; password removal; metadata refresh and temporary databas
 Role and tenant SQL checks call the real helpers through those fixtures, without a test endpoint or an auth
 bypass in the public application. New business APIs must add their own cross-tenant and employee-ownership cases.
 
+### HR activation tests (No4)
+
+No3 registration (#29) is not required to run No4 independently. Use PHP 8.2, Node 22 and disposable
+MySQL 8 with CREATE DATABASE plus SELECT on Performance Schema lock/threads tables. Set `PHP_BIN`
+to the local executable (e.g. `C:/xampp/php/php.exe` on Windows) and the DB environment to that test
+service; do not use production data. Run:
+
+```sh
+node --test tests/hr-activation-http.test.mjs
+cd final-frontend
+npm test
+```
+
+The CLI-only fixture refuses DB names outside `hrm_activation_test_<12 random hex>`. It creates
+multiple companies, status-0 valid/expired/NULL-expiry/deleted targets, active/locked targets and real
+Admin/HR/Employee login accounts. Synthetic tokens travel only through private parent pipes/RAM;
+tests never print token-bearing assertions or store token maps/screenshots. PHP workers have private
+`.local/activation-*` sessions/logs, retained for inspection, and no SMTP configuration. Only owned
+children/transactions are stopped; pending HTTP and same-worker GET barriers complete before reset,
+including after assertions or fetches fail. All readiness, HTTP, lock observations and cleanup are bounded.
+
+54 HTTP tests (53 scenarios plus parent) cover bootstrap/CSRF/method/JSON/origin/privacy, malformed or
+spoofed input, distinct invalid/expired/service outcomes, duplicate tokens across statuses, unchanged
+password/reset/company/other-tenant data, clearing token/expiry, replay, initial denied HR Login and
+successful Login after activation. Sessions/cookies/CSRF survive all three link outcomes for each role;
+a raw locked-HR session is preserved without revalidation. Fixed **connection-local** MySQL timestamps
+verify expiry one second before, exactly equal, and one second after NOW(), without a public clock switch.
+
+Independent PHP workers test replacement/deletion/status/expiry changes during an actual lock wait,
+including natural time expiry while blocked. Two consumers with different cookies **and with the same
+cookie** each yield exactly one 200 and one 404. Performance Schema `data_lock_waits`, `data_locks` and
+`threads` match the owned blocker, exact private schema and users PRIMARY/token-index entry; no
+INNODB_TRX cache polling or sleep-only race proof is used. Fixture owners explicitly materialize the
+old secondary-index lock before replacement/deletion so implicit-lock conversion cannot misattribute
+its thread to the waiter. Production locks the PRIMARY row before the token range to avoid consumer
+deadlocks while clearing the token index. A real bounded InnoDB timeout, deliberate lost HTTP response,
+zero affected rows, SQL failure and assertion-cleanup exercise verify no false success and later progress.
+
+For browser review, start `node tests/hr-activation-browser.mjs` interactively with the same disposable
+DB environment and a free port 5173. It owns PHP/Vite and a nonce-protected loopback launcher outside
+the app. Its printed launch prefix followed by `valid`, `beta`, `expired`, `active`, `locked`,
+`null_expiry`, `deleted` or `missing` redirects using the actual `mail_token_url` helper. It never
+prints the activation token or adds a production route/issuance bypass. Do not log the final URL.
+`tests/hr-activation-browser.js` supplies DevTools helpers. CLI stdin accepts:
+
+```json
+{"action":"inspect"}
+{"action":"reset"}
+{"action":"hold"}
+{"action":"observe"}
+{"action":"release"}
+{"action":"login","email":"hr1@activation.test","expected":200}
+{"action":"stop"}
+```
+
+Use isolated browser contexts. Fixture Admin is `activation-admin`, HR accounts are `hr1@activation.test`
+etc., Employee is `employee@activation.test` with company `activation-2`; initial test-only password is
+`ActivationFixture@123`. Hold gates target 1, observe proves its real HTTP lock wait, release commits the
+holder without activating. It can demonstrate loading, the 5-second service timeout and intentional retry.
+Reset must follow settled operations; Stop drains work and closes only owned servers/launcher/Vite.
+No real SMTP credentials, email sends, registration UI or expired-account cleanup are involved.
+
+Review on 2026-12-14: Windows PHP 8.2.12/Node 22.17.0/MySQL 8.0.39 passed **54/54**; Ubuntu 24.04,
+PHP 8.2.36/Node 22.24.0/MySQL 8.0.46 passed **54/54 on three consecutive runs**, zero skips.
+Both environments passed the existing **321/321 HTTP** tests (56 auth/session/business, 58 No13,
+36 No1, 66 Admin list, 62 actions, 43 HR reset), **160/160 frontend** (142 existing plus 18 No4),
+49 DB assertions, configuration check, 22 rate-limit assertions, 512 generator samples/3 bcrypt checks,
+79 mail assertions, 3 SMTP loopback tests, 4 generic HTTP and 3 UI-token/contrast tests. Composer strict
+validation/audit, locked frontend install, ESLint, Prettier, production builds, PHP syntax (54 files),
+actionlint and diff checks passed. Making expiry strictly greater in the conditional UPDATE broke the
+exact-boundary assertion; restoring the original passed the before/equal/after boundary matrix again.
+These are local/CI-equivalent results, not a new remote GitHub Actions run.
+
+Actual browser used Vue/PHP/isolated MySQL and helper-generated links: automatic activation/DB clear,
+real HR Login, preserved Admin identity and Login→existing Home redirect, replay and hard-refresh invalid,
+expired vs missing, unavailable registration-again notice without a dead link, real DB timeout/retry,
+Offline/retry and Slow 3G success. 1440/1024/768/390/320px had no page overflow; terminal status focus,
+keyboard Login navigation/visible outline and empty Web Storage were checked. Loading had no duplicate
+submit control. Expected 404/410/503/Offline network errors occurred, with no application exceptions.
+No sensitive screenshots or URL artifacts are committed; this is not a complete assistive-technology audit.
+
+No4 is independently verified. No3 must still issue/persist/send its 24-hour token, wire `/register`
+(`hr-register`) into No4/Login and verify registration-again cleanup plus inbox→No4→Login using an
+authorized mailbox. External inbox delivery and that end-to-end No3 integration remain **pending**;
+see [handover](development.md#hr-activation-and-no3-handover) and
+[deployment token-URL privacy requirements](authentication.md#hr-account-activation-no4).
+
 ### Employee password tests (No13)
 
 `node --test tests/employee-password-http.test.mjs` creates a fresh `hrm_password_test_*` database and private
