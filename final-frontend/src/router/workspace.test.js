@@ -101,6 +101,25 @@ test('Admin company accounts activates the existing navigation item and restrict
     assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
   }
 })
+
+test('department edit uses the HR workspace and keeps the existing list and create routes', async () => {
+  const hr = routerFor('hr')
+  await hr.push('/hr/departments/27/edit?q=HCNS&page=2&per_page=20')
+  const edit = hr.currentRoute.value
+  assert.equal(edit.name, 'hr-departments-edit')
+  assert.equal(edit.meta.navId, 'departments')
+  assert.deepEqual(edit.meta.roles, ['hr'])
+  assert.deepEqual(edit.matched.at(-1).props.default(edit), { departmentId: '27' })
+  await hr.push('/hr/departments/new')
+  assert.equal(hr.currentRoute.value.name, 'hr-departments-create')
+  await hr.push('/hr/departments')
+  assert.equal(hr.currentRoute.value.name, 'hr-departments')
+  for (const role of [null, 'admin', 'employee']) {
+    const router = routerFor(role)
+    await router.push('/hr/departments/27/edit')
+    assert.equal(router.currentRoute.value.name, 'login')
+  }
+})
 test('wrong role URLs stay blocked without redirect loops; Foundation is protected', async () => {
   for (const role of ['admin', 'hr', 'employee'])
     for (const target of ['admin', 'hr', 'employee']) {

@@ -1,8 +1,11 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { api } from '../services/api.js'
 
-export function useDepartments(request = api.get, sessionKey) {
-  const selection = ref({ page: 1, per_page: 10 })
+export const departmentRequestKey = Symbol('departmentRequest')
+
+export function useDepartments(request = api.get, sessionKey, initial = {}) {
+  const selection = ref({ page: 1, per_page: 10, ...initial })
+  const keyword = ref(initial.q ?? '')
   const result = ref(null)
   const loading = ref(false)
   const error = ref(false)
@@ -43,8 +46,17 @@ export function useDepartments(request = api.get, sessionKey) {
       if (controller.signal.aborted) return
       if (!Array.isArray(data?.items) || !data.pagination)
         throw new Error('Invalid department list')
+      const lastPage = Math.max(1, data.pagination.total_pages)
+      if (selection.value.page > lastPage && !data.items.length) {
+        selection.value.page = lastPage
+        return load()
+      }
       result.value = data
-      selection.value = { page: data.pagination.page, per_page: data.pagination.per_page }
+      selection.value = {
+        ...selection.value,
+        page: data.pagination.page,
+        per_page: data.pagination.per_page,
+      }
     } catch {
       if (!controller.signal.aborted) error.value = true
     } finally {
@@ -57,9 +69,17 @@ export function useDepartments(request = api.get, sessionKey) {
 
   function changePage({ page, perPage }) {
     selection.value = {
+      ...selection.value,
       page: perPage !== selection.value.per_page ? 1 : page,
       per_page: perPage,
     }
+    return load()
+  }
+
+  function search() {
+    const q = keyword.value.trim()
+    const { per_page } = selection.value
+    selection.value = { page: 1, per_page, ...(q ? { q } : {}) }
     return load()
   }
 
@@ -69,6 +89,7 @@ export function useDepartments(request = api.get, sessionKey) {
       (key) => {
         clear()
         selection.value = { page: 1, per_page: 10 }
+        keyword.value = ''
         if (key) load()
       },
       { flush: 'sync' },
@@ -79,5 +100,6 @@ export function useDepartments(request = api.get, sessionKey) {
     clear()
   })
 
-  return { pagination, rows, loading, error, load, changePage }
+  const filters = computed(() => selection.value)
+  return { pagination, rows, loading, error, keyword, filters, load, changePage, search }
 }

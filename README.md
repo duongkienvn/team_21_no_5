@@ -144,6 +144,7 @@ test environment variables, browser verification and existing screenshots.
 
 For feature integration, start with the [development guide](docs/development.md)
 and [authentication contract](docs/authentication.md).
+For the HR department screens and APIs, see [department management](docs/development.md#department-management-no7).
 The authenticated component showcase is available at `/foundation` in Vite development mode.
 
 ## Documentation

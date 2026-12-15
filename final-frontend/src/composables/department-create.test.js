@@ -193,6 +193,64 @@ test('validation replaces old errors, editing clears the field and server errors
   assert.equal(state.form.code, 'CRT02')
 })
 
+test('edit loads detail and requires an explicit replacement or clearing of a former manager', async (t) => {
+  const updates = []
+  const { state } = setup(t, {
+    id: 20,
+    request: {
+      get: async (route, options) => {
+        if (route === 'department-manager-options') return { data: { items: [] } }
+        assert.equal(route, 'department')
+        assert.deepEqual(options.params, { id: 20 })
+        return { data: { ...valid(), id: 20, manager_id: 3, manager_name: 'Nhân viên cũ' } }
+      },
+      put: async (route, body, options) => {
+        updates.push({ route, body, params: options.params })
+        return { success: true, code: 200, data: { id: 20, ...body } }
+      },
+    },
+  })
+  await Promise.all([state.refreshDetail(), state.refreshManagers()])
+  assert.equal(state.invalidManager.value, true)
+  assert.equal(state.form.manager_id, 3)
+  assert.equal(await state.submit(), false)
+  assert.equal(updates.length, 0)
+  assert.equal(state.errors.value.manager_id, 'Trưởng phòng không hợp lệ.')
+  state.form.manager_id = ''
+  assert.equal(await state.submit(), true)
+  assert.deepEqual(updates, [
+    { route: 'department', body: { ...valid(), manager_id: null }, params: { id: 20 } },
+  ])
+})
+
+test('reused edit route discards a late detail response for the previous ID', async (t) => {
+  const id = ref(1)
+  const oldDetail = deferred()
+  let oldSignal
+  const { state } = setup(t, {
+    id,
+    request: {
+      get: (route, { params, signal }) => {
+        if (route === 'department-manager-options') return Promise.resolve({ data: { items: [] } })
+        if (params.id === 1) {
+          oldSignal = signal
+          return oldDetail.promise
+        }
+        return Promise.resolve({ data: { ...valid(), id: 2, code: 'PK2' } })
+      },
+    },
+  })
+  const firstLoad = state.refreshDetail()
+  id.value = 2
+  assert.equal(oldSignal.aborted, true)
+  await flush()
+  assert.equal(state.form.code, 'PK2')
+  oldDetail.resolve({ data: { ...valid(), id: 1, code: 'PK1' } })
+  await firstLoad
+  assert.equal(state.form.code, 'PK2')
+  assert.equal(state.loadingDetail.value, false)
+})
+
 test('network failure preserves the form, exposes uncertainty and never retries POST', async (t) => {
   let calls = 0
   const { state } = setup(t, {
