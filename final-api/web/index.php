@@ -68,6 +68,10 @@ if (($_GET['route'] ?? '') === 'attendance') {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);
 }
+if (in_array($_GET['route'] ?? '', ['company-settings', 'company-settings-validate'], true)) {
+    require_once __DIR__ . '/../app/controller/company_settings.php';
+    (new CompanySettingsController())->handle($_GET['route'] === 'company-settings-validate');
+}
 if (($_GET['route'] ?? '') === 'department-manager-options') {
     require_once __DIR__ . '/../app/controller/department_create.php';
     (new DepartmentCreateController())->managerOptions();

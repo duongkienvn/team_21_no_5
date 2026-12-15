@@ -111,6 +111,7 @@ Like No13, this view uses a private API client and public CSRF bootstrap without
 Login's HR recovery link opens it; Employee guidance still directs users to HR.
 Admin-only `GET admin-company-accounts` is described [below](#admin-company-account-list-no2).
 Employee attendance reads and writes are described in the [No14 contract](#employee-attendance-history-and-home-no14).
+The HR company settings routes follow the [No6 contract](#hr-company-settings-no6).
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -129,6 +130,47 @@ For a new feature, register its controller through the allowlist, check method a
 and scope every resource query using the [tenant helpers and SQL examples](authentication.md#php-helpers-and-tenant-isolation).
 Client-side navigation metadata is never backend authorization. Use PDO prepared statements and add
 cross-tenant/role tests with the feature; do not put mock success handlers in the public API.
+
+## HR company settings (No6)
+
+HR opens `/hr/company` from Home or the sidebar. All three API operations revalidate the active HR
+session. The POST operations require the existing `X-CSRF-Token` header. The company comes from the
+verified identity. Client `id`, `company_id`, `code` and other unlisted fields have no effect.
+
+| Method | `index.php?route=` | Successful `data` |
+| --- | --- | --- |
+| GET | `company-settings` | Current settings and read-only `code` |
+| POST | `company-settings-validate` | Normalized editable fields for the confirmation step, without a database write |
+| POST | `company-settings` | Saved settings and read-only `code`, including on an unchanged save |
+
+Both POST operations accept the same JSON object of editable fields:
+
+```json
+{
+  "name": "Công ty mẫu",
+  "work_start": "08:30",
+  "work_end": "17:30",
+  "break_start": null,
+  "break_end": null,
+  "work_days": [1, 2, 3, 4, 5],
+  "late_grace_minutes": 5,
+  "annual_leave_days": 12.5
+}
+```
+
+Names are trimmed and limited to 100 Unicode characters. Times use `HH:mm` in `Asia/Ho_Chi_Minh`.
+Working hours must be in ascending order on the same day. An optional break requires both ends
+within the working interval, with its end after its start. Empty break fields normalize to paired
+`null`. A nonempty `work_days` array contains ISO weekday integers from 1 (Monday) to 7 (Sunday).
+The response has sorted unique weekday integers, and MySQL stores them as a comma-separated string.
+Grace takes an integer from 0 to 60. Annual leave takes a number from 0 to 30 in half-day increments.
+
+Field and schedule errors return 422 with the standard envelope. A revoked session returns 403 and
+the shared auth client redirects to login. An unavailable database returns 503 with a public message.
+After an unconfirmed save, the UI offers a fresh GET to compare persisted settings before it enables
+another update. Saved settings feed new attendance operations through `work_time.php` and provide
+default annual leave for newly created employees. Existing attendance minutes and employee quotas are
+preserved. The separate `company-settings-preview.html` entry uses fixtures for UI review.
 
 ## Admin company-account list (No2)
 

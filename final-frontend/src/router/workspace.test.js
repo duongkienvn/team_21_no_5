@@ -184,6 +184,23 @@ test('the registered attendance view opens from HR navigation and blocks other r
   }
 })
 
+test('the real company settings route enables HR Home/sidebar and protects direct URLs', async () => {
+  const hr = routerFor('hr')
+  const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'company')
+  assert.equal(item.unavailable, false)
+  assert.deepEqual(item.to, { name: 'hr-company' })
+  await hr.push(item.to)
+  assert.equal(hr.currentRoute.value.fullPath, '/hr/company')
+  assert.equal(hr.currentRoute.value.meta.navId, 'company')
+  assert.deepEqual(hr.currentRoute.value.meta.roles, ['hr'])
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/company')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
+  }
+})
+
 test('employee attendance is linked from Home navigation and restricted to employees', async () => {
   const router = routerFor('employee')
   const item = workspaceNavigation('employee', router).find(({ id }) => id === 'attendance')

@@ -4,8 +4,8 @@
 
 Commands below run from the repository root unless a different directory is stated.
 Use the [configured runtime](development.md#runtime-and-configuration) and a MySQL account that can create
-isolated test databases. Tests retain those databases for inspection; they do not overwrite the demo database
-or automatically drop their test databases. Never point test setup at production credentials.
+isolated test databases. Some suites retain their test databases for inspection. Never point test
+setup at production credentials.
 
 ## Backend checks
 
@@ -21,6 +21,7 @@ php tests/work-time.php
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
 node --test tests/employee-attendance-http.test.mjs
+node --test tests/company-settings-http.test.mjs
 node --test tests/employee-password-http.test.mjs
 php tests/hr-forgot-password-rate.php
 node --test tests/hr-forgot-password-http.test.mjs
@@ -42,6 +43,18 @@ tenant-wide revocation; password removal; metadata refresh and temporary databas
 `tests/login-fixture.php` and `tests/session-fixture.php` are CLI-only, limited to test database/session paths.
 Role and tenant SQL checks call the real helpers through those fixtures, without a test endpoint or an auth
 bypass in the public application. New business APIs must add their own cross-tenant and employee-ownership cases.
+
+### HR company settings tests (No6)
+
+`node --test tests/company-settings-http.test.mjs` uses a private `hrm_company_settings_test_*`
+database, an isolated PHP server and real login/session cookies. The suite verifies HR-only scope across
+two tenants, method/CSRF and revoked sessions, malformed JSON, validation boundaries, read-only confirmation,
+unchanged saves, write failure rollback, immutable code and persisted `TIME`/`NULL`/ISO/decimal values.
+It checks that the employee attendance API reads the new schedule, a fresh check-in/check-out calculates
+minutes with it and historical rows and employee quotas are preserved. The suite drops its fixture
+database and stops its server in cleanup.
+The frontend suite covers real route metadata, the authenticated client adapter, read-only confirmation,
+stale responses and unconfirmed saves. Desktop and mobile browser acceptance is tracked separately.
 
 ### HR activation tests (No4)
 

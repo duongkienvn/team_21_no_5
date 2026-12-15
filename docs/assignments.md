@@ -134,6 +134,7 @@
 
 ### No6 — Cấu hình công ty · BB · T4
 
+- **Issue #34:** Đã triển khai `/hr/company` và [API No6](development.md#hr-company-settings-no6). Kiểm thử tự động kiểm tra hai công ty, phiên HR/CSRF, dữ liệu lưu, lịch sử chấm công và hạn mức phép hiện có. Nghiệm thu trình duyệt desktop/mobile theo dõi riêng.
 - [ ] **Mục tiêu/quyền:** HR chỉ công ty từ session, không nhận id form/URL; mã công ty chỉ đọc. Nhập → xác nhận → hoàn tất.
 - [ ] **DB/backend:** đọc/update companies, chỉ các cột cấu hình; không tính lại số phút công đã lưu trước thay đổi.
 - [ ] **Frontend:** tên, giờ làm, hai đầu nghỉ trưa, số phút grace, checkbox ngày ISO 1–7, phép năm; giữ giá trị khi quay lại.
