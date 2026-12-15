@@ -30,3 +30,48 @@ const EMPLOYEE_CONTRACT_TYPES = [
     3 => 'Part-time',
     4 => 'Freelance',
 ];
+
+// Leave codes from No5, leave_requests and No16.
+const LEAVE_TYPES = [
+    1 => 'Phép năm',
+    2 => 'Nghỉ ốm',
+    3 => 'Nghỉ không lương',
+    4 => 'Việc riêng có lương',
+];
+
+const LEAVE_STATUSES = [
+    1 => 'Chờ duyệt',
+    2 => 'Đã duyệt',
+    3 => 'Từ chối',
+    4 => 'Đã hủy',
+];
+
+const LEAVE_HALF_DAYS = [
+    0 => 'Cả ngày',
+    1 => 'Buổi sáng',
+    2 => 'Buổi chiều',
+];
+
+/** Accept JSON integer codes and canonical integer strings from form fields and PDO. */
+function enum_label(array $labels, mixed $code): ?string
+{
+    if (!is_int($code) && !(is_string($code) && preg_match('/\A-?(?:0|[1-9][0-9]*)\z/', $code))) {
+        return null;
+    }
+    return $labels[$code] ?? null;
+}
+
+function enum_has(array $labels, mixed $code): bool
+{
+    return enum_label($labels, $code) !== null;
+}
+
+/** @return list<array{value:int,label:string}> */
+function enum_options(array $labels): array
+{
+    $options = [];
+    foreach ($labels as $code => $label) {
+        $options[] = ['value' => $code, 'label' => $label];
+    }
+    return $options;
+}
