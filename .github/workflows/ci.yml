@@ -57,7 +57,7 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.2'
-          extensions: pdo_mysql, mbstring, session, fileinfo, openssl
+          extensions: pdo_mysql, pdo_sqlite, mbstring, session, fileinfo, gd, openssl
           tools: composer:v2
           coverage: none
           ini-values: log_errors=On, error_log=${{ runner.temp }}/php-errors.log
@@ -102,6 +102,10 @@ jobs:
           node --test tests/mail-smtp.test.mjs
       - name: Work time unit tests
         run: php tests/work-time.php
+      - name: Shared avatar and catalogue tests
+        run: |
+          php tests/shared-define.php
+          node --test tests/shared-upload-http.test.mjs
       - name: Configuration tests
         run: php tests/config.php
       - name: Database tests

@@ -313,8 +313,8 @@ Keep transaction operations in this order and handle conflicts; never rely on a 
 
 ### Avatar cleanup handover to B
 
-`upload.php` is absent on this main. `common/company_avatar_cleanup.php` is a narrow post-commit removal
-adapter, not an upload service. It takes the filename read from the locked DB row, never request input.
+`common/company_avatar_cleanup.php` handles No2 post-commit removal. It takes the filename read from the
+locked DB row, never request input. New uploads use the shared contract below.
 Trusted optional `AVATAR_DIRECTORY` sets the physical directory (default `final-api/web/avatar`); keep it
 aligned with API `/avatar/` serving. Configure an absolute, application-owned directory with trusted parents.
 Use fresh unique image basenames for future uploads; never reassign a filename being removed or reuse old
@@ -331,8 +331,8 @@ it allows a future B adapter and deterministic I/O failure tests, with no HTTP o
 with `deleted:true` and the explicit warning that the account is deleted but its avatar needs attention.
 It never claims rollback or retries the delete. A safe server log contains account ID and a validated basename
 (unsafe stored paths are omitted). Operators can check that basename inside configured storage, verify both
-reference tables and remove an orphan through the same checks; use an orphan inventory/backup for invalid
-stored names. Integrate this contract into B's shared upload helper later, without widening No2's scope.
+reference tables and remove an orphan through the same checks. Use an orphan inventory or backup for
+invalid stored names.
 
 The Vue page reuses BaseModal with exact confirmation wording, focus trap/restoration, disabled pending
 controls and duplicate-submit guards. Status 1 shows Khóa/Xóa, status 2 Mở khóa/Xóa, status 0 only Xóa.
@@ -652,6 +652,73 @@ three exact No4 outcomes; network/service errors offer intentional retry with ac
 guidance. It ignores stale responses, prevents duplicate retry while loading and stores no credentials.
 Returning to Login preserves an existing identity/Home redirect. Deployment must apply the
 [token URL privacy policy](authentication.md#hr-account-activation-no4) to HTML, logs and analytics.
+
+## Shared avatar and catalogues (#33)
+
+These helpers are implemented on `feat/t4-b-shared-upload-define` (PR #42, pending merge).
+Issue #29's registration workflow remains a separate consumer of this shared contract.
+
+`app/common/upload.php` accepts one multipart field named `avatar`. The PHP caller chooses a fixed scope.
+
+| Caller | Scope | File types | Storage relative to `final-api/web` | URL on the API origin |
+| --- | --- | --- | --- | --- |
+| #29 HR signup and No5 HR profile | `AVATAR_UPLOAD_HR` | JPG, JPEG, PNG, GIF | `avatar/` | `/avatar/{basename}` |
+| No9 employee creation, No10 employee edit, No17 employee profile | `AVATAR_UPLOAD_EMPLOYEE` | JPG, JPEG, PNG | `avatar/employee/` | `/avatar/employee/{basename}` |
+
+Each feature keeps its own auth, CSRF, business checks and JSON response. At **Xác nhận**, validate
+and let Vue retain the selected `File`. At **Lưu**, submit the multipart file again. Use the same arguments
+in each action, with the constant from the table above.
+
+```php
+// #29 uses AVATAR_UPLOAD_HR. No9, No10 and No17 use AVATAR_UPLOAD_EMPLOYEE.
+$avatarRequest = [$scope, $_FILES, $_SERVER['CONTENT_LENGTH'] ?? null, $_POST];
+$extension = avatar_upload_validate(...$avatarRequest); // Xác nhận
+$newAvatar = avatar_upload_persist(...$avatarRequest);  // Lưu, in a separate request
+```
+
+Validation returns `jpg`, `png`, `gif` or `null`. Persist revalidates and returns a new random basename or
+`null`. Save the basename or SQL `NULL` on creation. On edits, a null result keeps the stored avatar.
+Read the prior basename from the locked row. After a confirmed rollback, call
+`avatar_upload_cleanup_new($scope, $newAvatar)` with the result of this attempt. After a confirmed commit
+that replaced or deleted the old reference, call `avatar_upload_cleanup_replaced($db, $scope, $oldAvatar)`.
+This includes replacing an expired inactive signup in #29. Preserve files on an uncertain commit and
+verify the DB state before cleanup. Writers must always generate fresh basenames for new references.
+
+Cleanup returns `none`, `missing`, `removed`, `retained` or `pending` and checks references across all
+accounts and statuses. HR checks both `users.avatar` and legacy `employees.avatar` references, matching
+the existing No2 helper. Employee cleanup checks `employees.avatar` within its separate directory.
+`pending` means cleanup needs follow-up. The database outcome still stands.
+
+When No9/No10/No17 begin storing employee uploads, their image consumers must use the employee URL
+above. The current shared header still resolves legacy basenames at `/avatar/{basename}`.
+
+Map `AvatarUploadException::$reason` to the feature envelope and `errors.avatar`. For HR, map `size`
+to **Avatar không vượt quá 2MB.** and `format` to **Avatar phải là ảnh jpg, jpeg, png hoặc gif.** For
+employee forms, map both to **Ảnh phải là jpg, jpeg, png và không quá 2MB.** The helper also reports
+`malformed`, `partial`, `rejected` and `storage`. A storage failure is a server error. The messages
+sent to the client should omit exception details and server paths.
+
+Provision both directories with trusted parents, no symlinks or junctions, and write access for the
+PHP account. Keep the No2 `AVATAR_DIRECTORY` setting aligned with the physical HR directory. Enable
+PHP Fileinfo and GD with JPEG, PNG and GIF support. The helper checks the actual file against the
+2 MiB limit (2,097,152 bytes), matches the extension with Fileinfo and image metadata, and requires a
+complete image that GD can decode within a budget of 16,777,216 pixels. For example, use
+`upload_max_filesize=2M`, `post_max_size=4M`, and `display_errors=Off` in the HTTP PHP configuration.
+Size the reverse proxy body limit to accommodate the complete multipart request.
+
+The API document root is `final-api/web`. Serve `/avatar/` and `/avatar/employee/` as static images with
+the correct Content-Type and `X-Content-Type-Options: nosniff`. On Nginx, use a dedicated
+`location ^~ /avatar/` with no PHP/FastCGI handler. Restrict it to image basenames and use
+`try_files $uri =404`. On Apache, disable executable handlers and overrides within the upload directory
+and allow only the intended image extensions. Keep directory listing off. Store no scripts in these
+directories. Use the existing BaseAvatar fallback for a missing image or null basename.
+
+`app/common/define.php` keeps the No8 employee title, level and contract labels and adds the No12/No16
+leave type, status and half-day codes. `enum_has` validates integer codes or canonical form strings
+including `0`. `enum_label` returns the label or `null`. Send `enum_options(EMPLOYEE_JOB_TITLES)` or
+`enum_options(LEAVE_TYPES)` in the authorized feature payload as ordered `{value, label}` entries for Vue.
+The No8 list already returns resolved labels. Skills come from the database `skills` table ordered by
+`sort_order` and `id`. Leave status codes apply only to leave records.
 
 ## Shared work time (No11 / No14 / No16)
 

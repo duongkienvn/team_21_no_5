@@ -45,6 +45,21 @@ tenant-wide revocation; password removal; metadata refresh and temporary databas
 Role and tenant SQL checks call the real helpers through those fixtures, without a test endpoint or an auth
 bypass in the public application. New business APIs must add their own cross-tenant and employee-ownership cases.
 
+### Shared avatar and catalogues (#33)
+
+Run `php tests/shared-define.php` and `node --test tests/shared-upload-http.test.mjs` with PHP Fileinfo,
+GD and PDO SQLite enabled. The HTTP harness starts a loopback PHP server, generates disposable
+images and uses a scratch document root and SQLite database. It exercises actual multipart uploads
+and a caller transaction. The test router lives outside the deployed web root.
+The suite also verifies generated basenames through the existing company-deletion cleanup helper
+and preserves root-directory images still referenced by legacy employee avatars.
+
+For browser acceptance, sign in as a fixture HR account against the isolated API and open
+`/hr/employees`. Inspect the response to `GET /index.php?route=employees` and confirm that the table
+displays the matching title, level, contract label and skills in database order. Repeat at desktop
+and mobile widths. For the existing avatar consumer, use a fixture HR account with a generated
+basename and verify its image on `/admin/accounts`, then check the null/missing fallback.
+
 ### HR company settings tests (No6)
 
 `node --test tests/company-settings-http.test.mjs` uses a private `hrm_company_settings_test_*`
