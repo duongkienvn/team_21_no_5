@@ -104,6 +104,7 @@ The public entry point is `index.php?route=...`, with an explicit allowlist in
 
 T2 business routes also include HR `GET attendance`, `GET employees`, `GET/POST departments` and
 `GET department-manager-options`; all enforce session/tenant authorization, with CSRF on writes.
+Department search, edit and deletion follow the [No7 contract](#department-management-no7).
 Public No13 bootstrap/verify/save routes are defined in the [employee password contract](authentication.md#employee-invitation-and-password-reset-no13).
 Public `/activate` and GET/POST `hr-activation` follow the [No4 activation contract](authentication.md#hr-account-activation-no4).
 Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 request contract](authentication.md#hr-forgot-password-requests-no1).
@@ -171,6 +172,43 @@ After an unconfirmed save, the UI offers a fresh GET to compare persisted settin
 another update. Saved settings feed new attendance operations through `work_time.php` and provide
 default annual leave for newly created employees. Existing attendance minutes and employee quotas are
 preserved. The separate `company-settings-preview.html` entry uses fixtures for UI review.
+
+### Department management (No7)
+
+The existing `/hr/departments` and `/hr/departments/new` screens and the separate
+`/hr/departments/:id/edit` route use the authenticated API client. Only verified active HR can access
+these endpoints. The server takes the company ID from the verified session, and PUT, POST and DELETE
+require the session's `X-CSRF-Token` header.
+
+| Method and route | Request | Success data |
+| --- | --- | --- |
+| `GET departments` | Optional `q` (valid UTF-8, max 100 characters), `page` (1–1000000), `per_page` (10 or 20, default 10) | `items` with `id, code, name, manager_name, employee_count`, and `pagination` with `page, per_page, total, total_pages` |
+| `POST departments` | JSON `code, name, description?, manager_id?` | 201 with `id, code, name` |
+| `GET department&id=<id>` | Positive integer ID | `id, code, name, description, manager_id, manager_name` |
+| `PUT department&id=<id>` | Positive integer ID and the same JSON fields as POST | Updated detail, including after a valid no-op save |
+| `DELETE department&id=<id>` | Positive integer ID | `{ "id": ... }` |
+| `GET department-manager-options` | No filter required | `items` with `id, code, name` for active employees in the HR tenant |
+
+List results match code or name under the database's Unicode collation, with literal `%`, `_` and
+`!` in the keyword. Blank keywords return the full list. Results sort by descending ID and count
+only active employees. Count and rows use the same statement and predicate. An out-of-range page
+retains the requested page with empty items and the matching total. An empty result has one
+logical page.
+
+Create and update require an uppercase ASCII alphanumeric code of at most 10 characters and a name
+of at most 100 Unicode characters. Description allows 500 characters and may be null.
+`manager_id` may be null or a positive integer selecting an active employee in the same company.
+The selected employee may belong to another department. Duplicate codes in the same company and
+invalid fields return 422. Detail preserves the previous manager's identity so the edit form can
+ask HR to replace or clear an ineligible manager. Both writes check the manager under a row lock and
+the tenant's unique index arbitrates competing writes. Missing or foreign IDs return the same 404.
+
+Deletion uses the composite `fk_employee_department` RESTRICT constraint in the scoped InnoDB
+DELETE statement. Any employee reference, including a resigned employee, produces a 409 with
+“Phòng ban còn nhân viên, không thể xóa.” The write and the FK check hold database locks together
+so a concurrent employee assignment and deletion cannot both succeed. The list corrects an empty
+last page after a successful deletion. If the response leaves the deletion outcome unknown, the
+UI offers a fresh list read to verify the result.
 
 ## Admin company-account list (No2)
 
@@ -358,6 +396,7 @@ auth store, API client or layout.
 | ------------------------ | ----------------------- | ----------------------- | ------------- |
 | B — No7 list             | `departments`           | `hr-departments`        | `departments` |
 | B — No7 create           | `departments/new`       | `hr-departments-create` | `departments` |
+| B — No7 edit             | `departments/:id/edit`  | `hr-departments-edit`   | `departments` |
 | B — No8 list             | `employees`             | `hr-employees`          | `employees`   |
 | C — No11 attendance view | `attendance`            | `hr-attendance`         | `attendance`  |
 
@@ -381,7 +420,7 @@ export const featureRoutes = {
 A menu/shortcut becomes a link only when the router has its configured route name. Otherwise it displays
 **Chưa khả dụng** (unavailable), without a dead link, empty page or business API call. For a new feature outside
 the existing list, add its navigation entry to `workspace.js`. Related create/edit routes share their parent
-menu's `navId`. T2 currently registers HR department list/create, employees and attendance views.
+menu's `navId`. The HR workspace registers department list, create and edit, plus employees and attendance.
 
 ### Home integration and shared UI
 

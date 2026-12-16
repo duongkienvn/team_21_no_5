@@ -108,6 +108,8 @@ jobs:
         run: php tests/database.php
       - name: Authentication, session and attendance integration tests
         run: node --test tests/login-http.test.mjs tests/session-http.test.mjs
+      - name: Department management integration tests
+        run: node --test tests/department-management-http.test.mjs
       - name: Employee attendance history integration tests
         run: node --test tests/employee-attendance-http.test.mjs
       - name: HR company settings integration tests

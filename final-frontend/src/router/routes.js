@@ -22,6 +22,13 @@ export const featureRoutes = {
       meta: { title: 'Tạo phòng ban' },
     },
     {
+      path: 'departments/:id(\\d+)/edit',
+      name: 'hr-departments-edit',
+      component: () => import('../views/DepartmentCreateView.vue'),
+      props: (route) => ({ departmentId: route.params.id }),
+      meta: { title: 'Sửa phòng ban' },
+    },
+    {
       path: 'departments',
       name: 'hr-departments',
       component: () => import('../views/DepartmentsView.vue'),

@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, inject, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import BaseAlert from '@/components/common/BaseAlert.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseCard from '@/components/common/BaseCard.vue'
@@ -10,14 +10,25 @@ import BaseSelect from '@/components/common/BaseSelect.vue'
 import BaseTextarea from '@/components/common/BaseTextarea.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { useDepartmentCreate } from '../composables/department-create.js'
+import { departmentRequestKey } from '../composables/departments.js'
 import { useAuthStore } from '../stores/auth.js'
 
+const props = defineProps({ departmentId: { type: String, default: undefined } })
 const router = useRouter()
-const auth = useAuthStore()
+const route = useRoute()
+const request = inject(departmentRequestKey, undefined)
+const auth = request ? null : useAuthStore()
 const sessionKey = () =>
-  auth.authenticated
-    ? `${auth.role}:${auth.identity.id}:${auth.company?.id}:${auth.csrfToken}`
-    : null
+  request
+    ? 'preview'
+    : auth.authenticated
+      ? `${auth.role}:${auth.identity.id}:${auth.company?.id}:${auth.csrfToken}`
+      : null
+const editing = computed(() => props.departmentId !== undefined)
+const listLocation = computed(() => ({
+  name: 'hr-departments',
+  ...(editing.value ? { query: route.query } : {}),
+}))
 const {
   form,
   errors,
@@ -29,14 +40,23 @@ const {
   managerOptions,
   loadingManagers,
   managerError,
+  invalidManager,
+  previousManager,
+  detailError,
+  loadingDetail,
+  refreshDetail,
   refreshManagers,
   submit: save,
 } = useDepartmentCreate({
+  request,
+  id: () => (editing.value ? Number(props.departmentId) : undefined),
   sessionKey,
   onCreated: (department) =>
     router.push({
-      name: 'hr-departments',
-      state: { createdDepartmentName: department.name },
+      ...listLocation.value,
+      state: editing.value
+        ? { updatedDepartmentName: department.name }
+        : { createdDepartmentName: department.name },
     }),
 })
 const formElement = ref(null)
@@ -52,7 +72,7 @@ async function submit() {
   else alert.value?.$el.focus()
 }
 function cancel() {
-  router.push({ name: 'hr-departments' })
+  router.push(listLocation.value)
 }
 async function retryManagers() {
   const context = sessionKey()
@@ -61,23 +81,40 @@ async function retryManagers() {
   if (context === sessionKey() && !managerError.value)
     formElement.value?.querySelector('#department-manager')?.focus()
 }
-onMounted(refreshManagers)
+onMounted(() => {
+  refreshManagers()
+  if (editing.value) refreshDetail()
+})
 </script>
 
 <template>
-  <PageHeader eyebrow="Phòng ban" title="Tạo phòng ban" />
+  <PageHeader eyebrow="Phòng ban" :title="editing ? 'Sửa phòng ban' : 'Tạo phòng ban'" />
   <div class="stack department-create">
-    <BaseAlert v-if="created" variant="success" title="Tạo phòng ban thành công">
+    <BaseAlert
+      v-if="created"
+      variant="success"
+      :title="editing ? 'Cập nhật phòng ban thành công' : 'Tạo phòng ban thành công'"
+    >
       Đã lưu phòng ban {{ created.name }}.
-      <RouterLink :to="{ name: 'hr-departments' }">Xem danh sách phòng ban</RouterLink>
+      <RouterLink :to="listLocation">Xem danh sách phòng ban</RouterLink>
     </BaseAlert>
     <BaseAlert v-if="saveError" ref="alert" variant="danger" tabindex="-1">
       {{ saveError }}
-      <RouterLink v-if="uncertain" :to="{ name: 'hr-departments' }"
-        >Kiểm tra danh sách phòng ban</RouterLink
-      >
+      <RouterLink v-if="uncertain" :to="listLocation">Kiểm tra danh sách phòng ban</RouterLink>
     </BaseAlert>
-    <BaseCard title="Thông tin phòng ban">
+    <BaseCard v-if="loadingDetail" title="Thông tin phòng ban">
+      <BaseLoading label="Đang tải thông tin phòng ban…" />
+    </BaseCard>
+    <BaseCard v-else-if="detailError" title="Thông tin phòng ban">
+      <div class="stack">
+        <BaseAlert variant="danger">{{ detailError }}</BaseAlert>
+        <div class="sample-row">
+          <BaseButton variant="secondary" @click="cancel">Quay lại</BaseButton>
+          <BaseButton @click="refreshDetail">Thử lại</BaseButton>
+        </div>
+      </div>
+    </BaseCard>
+    <BaseCard v-else title="Thông tin phòng ban">
       <form ref="formElement" class="stack" novalidate @submit.prevent="submit">
         <div class="form-grid">
           <BaseInput
@@ -111,6 +148,13 @@ onMounted(refreshManagers)
               :disabled="saving || loadingManagers || !!managerError"
             />
             <BaseLoading v-if="loadingManagers" label="Đang tải danh sách trưởng phòng…" />
+            <BaseAlert
+              v-else-if="invalidManager && form.manager_id === previousManager.id"
+              variant="warning"
+            >
+              Trưởng phòng hiện tại không còn hợp lệ. Chọn trưởng phòng khác hoặc chọn “Chưa chỉ
+              định trưởng phòng”.
+            </BaseAlert>
             <p v-else-if="!managerError && !managers.length" class="field-hint" role="status">
               Chưa có nhân viên đang làm. Bạn có thể lưu mà không chọn trưởng phòng.
             </p>
@@ -139,9 +183,12 @@ onMounted(refreshManagers)
           <BaseButton variant="secondary" :disabled="saving" @click="cancel">{{
             created ? 'Quay lại' : 'Hủy'
           }}</BaseButton>
-          <BaseButton type="submit" :loading="saving" :disabled="uncertain || !!created">{{
-            saving ? 'Đang lưu…' : 'Lưu'
-          }}</BaseButton>
+          <BaseButton
+            type="submit"
+            :loading="saving"
+            :disabled="uncertain || !!created || (editing && (loadingManagers || !!managerError))"
+            >{{ saving ? 'Đang lưu…' : 'Lưu' }}</BaseButton
+          >
         </div>
       </form>
     </BaseCard>

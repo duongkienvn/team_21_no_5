@@ -4,8 +4,8 @@
 
 Commands below run from the repository root unless a different directory is stated.
 Use the [configured runtime](development.md#runtime-and-configuration) and a MySQL account that can create
-isolated test databases. Some suites retain their test databases for inspection. Never point test
-setup at production credentials.
+isolated test databases. Some suites retain their test databases for inspection; others document their own
+cleanup below. Tests do not overwrite the demo database. Never point test setup at production credentials.
 
 ## Backend checks
 
@@ -20,6 +20,7 @@ node --test tests/mail-smtp.test.mjs
 php tests/work-time.php
 php tests/database.php
 node --test tests/login-http.test.mjs tests/session-http.test.mjs
+node --test tests/department-management-http.test.mjs
 node --test tests/employee-attendance-http.test.mjs
 node --test tests/company-settings-http.test.mjs
 node --test tests/employee-password-http.test.mjs
@@ -55,6 +56,27 @@ minutes with it and historical rows and employee quotas are preserved. The suite
 database and stops its server in cleanup.
 The frontend suite covers real route metadata, the authenticated client adapter, read-only confirmation,
 stale responses and unconfirmed saves. Desktop and mobile browser acceptance is tracked separately.
+
+### Department management tests (No7)
+
+Run `node --test tests/department-management-http.test.mjs` with the isolated localhost MySQL test
+service. The suite drops its private database, stops its loopback PHP server and removes its session
+directory at the end. The fixture has 23 matching departments in one company and a matching code and name
+in another. It also includes a former manager and departments with active, resigned or no employees.
+
+The suite checks Unicode and literal wildcard search, 10/20 pagination and tenant-specific totals,
+role and CSRF enforcement, foreign and missing IDs, unchanged and duplicate codes, invalid fields,
+manager eligibility, create regression, and deletion with and without employee references. It holds
+transactions open while a second connection reaches the expected SQL statement to verify concurrent
+employee moves, resignations and duplicate codes. The HTTP assertions check persisted state after the
+transaction completes. The existing session suite also covers T2 list and create.
+
+For browser review, use HR's `/hr/departments` on an isolated backend. Exercise code and name search,
+clearing the filter, page size changes, the new and edit routes, permissions with both tenants, and
+cancel, rejection, success and last-page correction on deletion. Check keyboard focus and horizontal
+table scrolling on mobile. The standalone Vite dev fixture at `/departments-preview.html` can exercise
+empty, retry and uncertain responses via `?scenario=empty`, `?scenario=error` and
+`?scenario=delete-uncertain` respectively.
 
 ### HR activation tests (No4)
 
