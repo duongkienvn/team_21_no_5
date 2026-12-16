@@ -137,6 +137,38 @@ test('an old request finishing cannot stop the current loading state', async (t)
   assert.equal(list.pagination.value.page, 2)
 })
 
+test('search resets the page and ignores a stale keyword; reload corrects an empty last page', async (t) => {
+  const slowSearch = deferred()
+  const paramsSeen = []
+  const { list } = setup(t, async (_route, { params }) => {
+    paramsSeen.push(params)
+    if (params.q === 'HCNS') return slowSearch.promise
+    if (params.page === 2) return { data: { ...response(2, 20, 20).data, items: [] } }
+    return response(params.page, params.per_page, 20)
+  })
+  await list.changePage({ page: 2, perPage: 20 })
+  list.keyword.value = ' HCNS '
+  const pending = list.search()
+  list.keyword.value = 'Kế toán'
+  await list.search()
+  slowSearch.resolve(response(1, 20, 1))
+  await pending
+  assert.equal(list.pagination.value.total, 20)
+  assert.equal(list.filters.value.q, 'Kế toán')
+  await list.changePage({ page: 2, perPage: 20 })
+  assert.equal(list.pagination.value.page, 1)
+  list.keyword.value = ''
+  await list.search()
+  assert.deepEqual(paramsSeen, [
+    { page: 1, per_page: 20 },
+    { page: 1, per_page: 20, q: 'HCNS' },
+    { page: 1, per_page: 20, q: 'Kế toán' },
+    { page: 2, per_page: 20, q: 'Kế toán' },
+    { page: 1, per_page: 20, q: 'Kế toán' },
+    { page: 1, per_page: 20 },
+  ])
+})
+
 test('logout clears tenant data synchronously and blocks a late response', async (t) => {
   const key = ref('hr:1:1:token')
   const late = deferred()
