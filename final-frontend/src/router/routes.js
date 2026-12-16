@@ -11,6 +11,11 @@ export const featureRoutes = {
   ],
   hr: [
     {
+      path: 'company',
+      name: 'hr-company',
+      component: () => import('../views/CompanySettingsView.vue'),
+    },
+    {
       path: 'departments/new',
       name: 'hr-departments-create',
       component: () => import('../views/DepartmentCreateView.vue'),
