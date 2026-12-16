@@ -51,6 +51,10 @@ bypass in the public application. New business APIs must add their own cross-ten
 database, an isolated PHP server and real login/session cookies. The suite verifies HR-only scope across
 two tenants, method/CSRF and revoked sessions, malformed JSON, validation boundaries, read-only confirmation,
 unchanged saves, write failure rollback, immutable code and persisted `TIME`/`NULL`/ISO/decimal values.
+A fixed historical `updated` value makes repeated-save timestamp checks independent of wall-clock
+boundaries; a rejecting BEFORE UPDATE trigger proves that canonical no-ops issue no UPDATE.
+Changed-field and persisted-second cases verify real writes still occur. An owned company-row lock
+and Performance Schema lock-wait observation verify that the decision uses a concurrent writer's committed values.
 It checks that the employee attendance API reads the new schedule, a fresh check-in/check-out calculates
 minutes with it and historical rows and employee quotas are preserved. The suite drops its fixture
 database and stops its server in cleanup.

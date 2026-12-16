@@ -166,6 +166,10 @@ within the working interval, with its end after its start. Empty break fields no
 The response has sorted unique weekday integers, and MySQL stores them as a comma-separated string.
 Grace takes an integer from 0 to 60. Annual leave takes a number from 0 to 30 in half-day increments.
 
+A save whose canonical settings match the persisted values succeeds without issuing an UPDATE or
+changing `companies.updated`. The comparison uses the current row inside the transaction's row lock,
+including full persisted time precision, normalized ISO weekdays and numeric leave values.
+
 Field and schedule errors return 422 with the standard envelope. A revoked session returns 403 and
 the shared auth client redirects to login. An unavailable database returns 503 with a public message.
 After an unconfirmed save, the UI offers a fresh GET to compare persisted settings before it enables

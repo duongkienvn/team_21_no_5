@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtempSync, openSync, closeSync, rmSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -20,7 +21,7 @@ test('No6 saves settings only for the current HR company', async (t) => {
     PHP_CLI_SERVER_WORKERS: undefined,
   }
   const dir = mkdtempSync(join(tmpdir(), 'company-settings-'))
-  const fixture = (command) => execFileSync(php, ['tests/company-settings-fixture.php', command], {
+  const fixture = (command, ...args) => execFileSync(php, ['tests/company-settings-fixture.php', command, ...args], {
     env, encoding: 'utf8', timeout: 20000,
   })
   const state = () => JSON.parse(fixture('state'))
@@ -218,6 +219,119 @@ test('No6 saves settings only for the current HR company', async (t) => {
       assert.equal(noOp.code, 200, noOp.message)
       assert.deepEqual(noOp.data, canonical)
       assert.deepEqual(state(), after)
+    })
+
+    await t.test('normalized no-op saves preserve all state across timestamp boundaries without UPDATE', async () => {
+      fixture('age-updated')
+      const prior = state()
+      assert.equal(prior.companies[0].updated, '2000-01-01 00:00:00')
+      const current = (await hrA(settings)).data
+      const { code: _code, ...editable } = current
+      const payload = {
+        ...editable, name: `  ${editable.name}  `, work_days: [7, 2, 7], break_start: '', break_end: '',
+      }
+      const response = await hrA(settings, 'POST', payload)
+      assert.equal(response.code, 200, response.message)
+      assert.deepEqual(response.data, current)
+      assert.deepEqual(state(), prior)
+
+      // A true no-op must not reach even a BEFORE UPDATE trigger.
+      fixture('fail-save')
+      try {
+        const noOp = await hrA(settings, 'POST', editable)
+        assert.equal(noOp.code, 200, noOp.message)
+        assert.deepEqual(noOp.data, current)
+        assert.deepEqual(state(), prior)
+      } finally {
+        fixture('restore-save')
+      }
+    })
+
+    await t.test('every changed setting writes while preserving the other tenant, history and quotas', async () => {
+      const current = (await hrA(settings)).data
+      const { code: _code, ...editable } = current
+      for (const changes of [
+        { name: 'Tên công ty mới' }, { work_start: '07:20' }, { work_end: '20:15' },
+        { break_start: '12:00', break_end: '13:00' }, { late_grace_minutes: 5 },
+        { work_days: [1, 2, 7] }, { annual_leave_days: 15 },
+      ]) {
+        fixture('age-updated')
+        const prior = state()
+        const response = await hrA(settings, 'POST', { ...editable, ...changes })
+        assert.equal(response.code, 200, response.message)
+        assert.deepEqual(response.data, { ...current, ...changes })
+        assert.deepEqual((await hrA(settings)).data, response.data)
+        const after = state()
+        assert.notEqual(after.companies[0].updated, prior.companies[0].updated)
+        const persisted = Object.fromEntries(Object.entries(changes).map(([field, value]) => [field,
+          ['work_start', 'work_end', 'break_start', 'break_end'].includes(field) ? `${value}:00`
+            : field === 'work_days' ? value.join(',')
+              : field === 'annual_leave_days' ? value.toFixed(1) : value,
+        ]))
+        assert.deepEqual(after, {
+          ...prior,
+          companies: [{ ...prior.companies[0], ...persisted, updated: after.companies[0].updated }, prior.companies[1]],
+        })
+        assert.equal((await hrA(settings, 'POST', editable)).code, 200)
+      }
+    })
+
+    await t.test('persisted seconds that differ from minute-precision input require a real update', async () => {
+      const current = (await hrA(settings)).data
+      const { code: _code, ...editable } = current
+      fixture('work-start-seconds')
+      const prior = state()
+      const response = await hrA(settings, 'POST', editable)
+      assert.equal(response.code, 200, response.message)
+      assert.deepEqual(response.data, current)
+      const after = state()
+      assert.notEqual(after.companies[0].updated, prior.companies[0].updated)
+      assert.deepEqual(after, {
+        ...prior,
+        companies: [{ ...prior.companies[0], work_start: '07:15:00', updated: after.companies[0].updated }, prior.companies[1]],
+      })
+    })
+
+    await t.test('the no-op decision reads the current row after a concurrent writer commits', async () => {
+      const current = (await hrA(settings)).data
+      const { code: _code, ...editable } = current
+      fixture('age-updated')
+      const prior = state()
+      const holder = spawn(php, ['tests/company-settings-fixture.php', 'hold-name'], {
+        env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, timeout: 9000,
+      })
+      holder.stdin.on('error', () => {})
+      const stopped = once(holder, 'close', { signal: AbortSignal.timeout(10000) })
+      stopped.catch(() => {})
+      let pending
+      try {
+        const [ready] = await once(holder.stdout, 'data', { signal: AbortSignal.timeout(4000) })
+        const { owner } = JSON.parse(ready.toString())
+        pending = hrA(settings, 'POST', editable)
+        pending.catch(() => {})
+        let waiting = false
+        const deadline = performance.now() + 2500
+        while (!waiting && performance.now() < deadline) {
+          waiting = JSON.parse(fixture('waiting-for-save', String(owner)))
+          if (!waiting) await delay(25)
+        }
+        assert.ok(waiting, 'the save waits on the owned company row lock')
+        holder.stdin.end('commit\n')
+        const response = await pending
+        assert.equal(response.code, 200, response.message)
+        assert.deepEqual(response.data, current)
+        assert.equal((await stopped)[0], 0)
+        const after = state()
+        assert.notEqual(after.companies[0].updated, prior.companies[0].updated)
+        assert.deepEqual(after, {
+          ...prior,
+          companies: [{ ...prior.companies[0], updated: after.companies[0].updated }, prior.companies[1]],
+        })
+      } finally {
+        if (!holder.stdin.writableEnded) holder.stdin.end()
+        if (holder.exitCode === null && holder.signalCode === null) holder.kill()
+        await Promise.allSettled([stopped, pending])
+      }
     })
 
     await t.test('new punches calculate minutes with the saved schedule', () => {

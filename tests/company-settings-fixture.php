@@ -40,6 +40,47 @@ if ($operation === 'restore-save') {
     db()->exec('DROP TRIGGER IF EXISTS test_company_settings_failure');
     exit;
 }
+if ($operation === 'age-updated') {
+    db()->exec("UPDATE companies SET updated = '2000-01-01 00:00:00' WHERE id = 1");
+    exit;
+}
+if ($operation === 'work-start-seconds') {
+    db()->exec("UPDATE companies SET work_start = '07:15:30', updated = '2000-01-01 00:00:00' WHERE id = 1");
+    exit;
+}
+if ($operation === 'hold-name') {
+    $connection = db();
+    $connection->beginTransaction();
+    try {
+        $connection->exec("UPDATE companies SET name = 'Concurrent company settings' WHERE id = 1");
+        echo json_encode(['owner' => (int) $connection->query('SELECT CONNECTION_ID()')->fetchColumn()]), "\n";
+        fflush(STDOUT);
+        if (trim((string) fgets(STDIN)) === 'commit') {
+            $connection->commit();
+        }
+    } finally {
+        if ($connection->inTransaction()) { $connection->rollBack(); }
+    }
+    exit;
+}
+if ($operation === 'waiting-for-save') {
+    $query = db()->prepare(
+        "SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+         JOIN performance_schema.data_locks held
+           ON held.ENGINE = w.ENGINE AND held.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID
+         JOIN performance_schema.data_locks requested
+           ON requested.ENGINE = w.ENGINE AND requested.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+         JOIN performance_schema.threads blocker ON blocker.THREAD_ID = w.BLOCKING_THREAD_ID
+         WHERE blocker.PROCESSLIST_ID = :owner AND held.OBJECT_SCHEMA = :held_schema
+           AND requested.OBJECT_SCHEMA = :requested_schema
+           AND held.OBJECT_NAME = 'companies' AND requested.OBJECT_NAME = 'companies'
+           AND held.LOCK_STATUS = 'GRANTED' AND requested.LOCK_STATUS = 'WAITING'
+           AND requested.INDEX_NAME = 'PRIMARY' AND requested.LOCK_DATA = '1'"
+    );
+    $query->execute(['owner' => (int) ($argv[2] ?? 0), 'held_schema' => $name, 'requested_schema' => $name]);
+    echo json_encode((int) $query->fetchColumn() > 0, JSON_THROW_ON_ERROR);
+    exit;
+}
 if ($operation === 'lock') {
     db()->exec('UPDATE users SET status = 2 WHERE company_id = 2');
     exit;

@@ -33,12 +33,23 @@ final class CompanySettingsModel
     {
         $this->db->beginTransaction();
         try {
-            // A matching locked row distinguishes a successful no-op from a missing company.
-            $company = $this->db->prepare('SELECT code FROM companies WHERE id = :company_id FOR UPDATE');
+            // Read current values under the lock before deciding whether a write is needed.
+            $company = $this->db->prepare(
+                'SELECT code, name, work_start, work_end, break_start, break_end, late_grace_minutes,
+                        work_days, annual_leave_days FROM companies WHERE id = :company_id FOR UPDATE'
+            );
             $company->execute(['company_id' => $companyId]);
-            $code = $company->fetchColumn();
-            if ($code === false) {
+            $current = $company->fetch();
+            if ($current === false) {
                 throw new ApiException(404, 'Không tìm thấy công ty.');
+            }
+            $code = $current['code'];
+            // Preserve second precision and normalize ISO weekdays and numeric DB types.
+            if ($current['name'] === $settings['name']
+                && work_time_config($current) === work_time_config($settings)
+                && (float) $current['annual_leave_days'] === (float) $settings['annual_leave_days']) {
+                $this->db->commit();
+                return ['code' => $code] + $settings;
             }
 
             $update = $this->db->prepare(
