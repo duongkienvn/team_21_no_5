@@ -621,6 +621,65 @@ state with explicit close/verify/reopen; uncertain outcomes require verification
 Logout/role/session changes and unmount abort owned work and suppress late results. The Admin never
 receives the temporary credential. See [test and external inbox boundaries](testing.md#admin-hr-password-reset-tests-no2).
 
+## HR company registration (No3)
+
+Issue #29 is implemented locally on `feat/t4-a-hr-company-registration`; human review and publication
+remain separate. No schema migration is needed. Existing No4, No2, company settings and attendance contracts
+are preserved. This feature adds neither HR Profile, resend nor T5 scheduled cleanup.
+
+| Route in `index.php?route=...` | Contract |
+| --- | --- |
+| `GET hr-register` | Anonymous-only public CSRF bootstrap, 200 `{csrf_token}` |
+| `POST hr-register-validate` | CSRF + anonymous-only; canonical validation, duplicate/expiry/dependency checks and upload validation; 200 `{company_name,company_code,email,name,avatar}`; no writes/files/mail |
+| `POST hr-register` | Same checks repeated, then transactional registration and one mail attempt; 201 `{registered:true,email,avatar_cleanup}` only after acknowledged commit |
+
+POST accepts JSON without an image, or `multipart/form-data` with exactly `company_name`, `company_code`,
+`email`, `password`, `password_confirmation`, `name`, plus optional file `avatar`. The browser lets Fetch
+set the multipart boundary. Other auth JSON endpoints are unchanged. Wrong types/unknown fields are rejected;
+role/status/company-ID/settings cannot be supplied. No password/confirmation/token is returned.
+
+Company/display names are Unicode-trimmed, required and limited to 100/50 characters. Company code uses
+ASCII trim, 3–20 lowercase letters/digits/hyphens. Email uses the existing Login ASCII-trim convention,
+is valid and at most 100 characters; database uniqueness is case-insensitive. Password is unchanged,
+8–32 Unicode characters with a letter and ASCII digit; confirmation must match. Validation errors use
+422 and `errors.<field>`; malformed/unsupported/oversized bodies use 400/415/413, invalid CSRF/auth 403,
+mail failure 502, unavailable/uncertain service 503. Existing CORS, no-store and no-referrer policies apply.
+
+The final model hashes with Argon2id outside the transaction, then opens one PDO transaction. For an existing
+email it locks the company PRIMARY row, then that user's PRIMARY row (No2's company-before-user order).
+It evaluates age with a new statement **after** waiting: MySQL NOW() is fixed at statement start. Replacement
+requires status=0 and `created < NOW() - INTERVAL 1 DAY`; equality is not expired, and `token_expired` does
+not decide eligibility. Missing company ownership or any departments/employees/attendance/leave history
+fails closed. It locks dependency ranges, repeats conditional deletion predicates, deletes the expired
+user/company and inserts the replacement in the same transaction. An orphan company code remains reserved.
+
+Unique email/company-code constraints arbitrate simultaneous new registrations. Locked current reads and
+rechecks serialize competing replacements, activation and administrative changes. Lock waits are bounded
+to five seconds and the previous setting is restored. There is no automatic write/deadlock retry. Tokens use
+`bin2hex(random_bytes(32))`, bounded collision prechecks and a locking range uniqueness check before mail;
+the existing nonunique No4 index is preserved. `token_expired=NOW()+24 HOURS`, status=0. Inserts supply only
+company code/name, inheriting schema work/break/workday/grace/leave defaults used by settings and attendance.
+
+The shared `AVATAR_UPLOAD_HR` helper validates genuine JPG/JPEG/PNG/GIF, extension/MIME and 2 MiB limit.
+Confirmation keeps the File/blob preview in browser memory and writes no permanent file. Final submission
+persists a fresh random basename in the shared `avatar/` root; the DB stores only that basename. Confirmed
+rollback reclaims only the new file. After confirmed commit, shared reference-aware cleanup reclaims the old
+avatar; missing/shared/protected files are handled conservatively. `avatar_cleanup=pending` keeps a genuine
+201 success with a cleanup notice. An uncertain transaction outcome preserves files for reconciliation.
+
+Mail uses the existing SMTP service, exact subject `[Quản lý nhân sự (HRM)] Kích hoạt tài khoản`, Vietnamese
+content and `mail_token_url('hr_activation', token)` with trusted `FRONTEND_PUBLIC_URL`. Neither Host nor
+client fields define the origin. No password is mailed. The message includes 24-hour validity, the inactive
+account deletion policy and an ignore-if-unrequested notice. Delivery failure rolls back rows/replacement
+and reports `Không gửi được email kích hoạt, vui lòng thử lại sau.` with static internal diagnostics only.
+
+SMTP and MySQL cannot commit atomically. A send may reach the provider before a network/commit failure;
+201 means provider submission plus confirmed DB commit, not inbox proof. Configuration failure is
+`mail_outcome=not_submitted`; transport uncertainty is `mail_outcome=unknown`. Accepted mail followed by
+unconfirmed commit is `reason=registration_outcome_unknown`. The UI blocks repeated writes/editing in
+uncertain cases and directs the user to check mail/contact Admin. It never fabricates completion or retries
+automatically. No3 uses the existing No4 activation route; activation and subsequent Login are separate.
+
 ## HR activation and No3 handover
 
 No4 (#28) implements `HrActivationModel`, `HrActivationController`, GET/POST `hr-activation`, the public
@@ -629,7 +688,7 @@ AuthLayout and Quiet Workspace alerts/loading/focus patterns. There is no schema
 already has nullable `activation_token`/`token_expired` and the token index. No4 performs no registration,
 token issuance, mail/resend, expired-account cleanup or automatic login.
 
-No3 (#29) must implement and verify the following integration:
+No3 (#29) now implements the following integration locally, awaiting human review/publication:
 
 1. Persist companies/users according to No3, with `users.status=0`, a unique lowercase hex64 token from
    `bin2hex(random_bytes(32))`, and `token_expired=registration time +24 hours` using the database clock.
@@ -637,9 +696,8 @@ No3 (#29) must implement and verify the following integration:
 2. Use `mail_token_url('hr_activation', $token)` and the securely configured `FRONTEND_PUBLIC_URL`;
    never build URLs from request Host/email/ID. It opens Vue `/activate?token=...`, which automatically
    activates via CSRF-protected POST. No4 consumes the token to NULL and clears expiry to NULL.
-3. Implement registration at canonical Vue **`/register`**, route name **`hr-register`**. Replace No4's
-   explicit `Đăng ký lại · Chưa khả dụng` notice with its real RouterLink, and wire Login's currently
-   unavailable registration entry to the same destination. No4 currently renders no dead link/fake form.
+3. Registration uses canonical Vue **`/register`**, route name **`hr-register`**. No4's expired state and
+   the HR context on Login now link to that real route. Authenticated visitors return to their own Home.
 4. Preserve distinct 404 invalid/used and 410 expired states from No4. An expired account is not deleted
    or resent here; No3 owns its original registration-again/old-account cleanup rules. Do not add a
    No4 resend endpoint, token issuance endpoint or mandatory activation confirmation step.
@@ -655,8 +713,7 @@ Returning to Login preserves an existing identity/Home redirect. Deployment must
 
 ## Shared avatar and catalogues (#33)
 
-These helpers are implemented on `feat/t4-b-shared-upload-define` (PR #42, pending merge).
-Issue #29's registration workflow remains a separate consumer of this shared contract.
+These helpers were merged through PR #42 (`94d62e3`). Issue #29 consumes this shared contract.
 
 `app/common/upload.php` accepts one multipart field named `avatar`. The PHP caller chooses a fixed scope.
 

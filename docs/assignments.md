@@ -86,22 +86,23 @@
 
 ### No3 — HR đăng ký công ty · BB · T4
 
-- [ ] **Mục tiêu/quyền:** không cần login; user đã đăng nhập chuyển Hồ sơ. Nhập → xác nhận → hoàn tất; tạo companies + users 1–1 và gửi email thật.
-- [ ] **DB/backend:** INSERT companies rồi users trong transaction; status=0, token `bin2hex(random_bytes(32))`, hạn 24 giờ; hash mật khẩu; cấu hình công ty dùng mặc định. Kiểm tra lại UNIQUE khi lưu. Email cũ chưa kích hoạt quá 1 ngày được dọn theo đặc tả rồi đăng ký lại.
-- [ ] **Frontend:** tên/mã công ty, email, password/nhập lại, tên hiển thị, avatar; giữ dữ liệu khi quay lại; xác nhận không làm lộ password gốc (che ký tự).
-- [ ] **Validation:** tên công ty ≤100; mã 3–20, chỉ a–z/số/gạch ngang, duy nhất và không sửa về sau; email hợp lệ ≤100, duy nhất; password 8–32 có chữ/số, nhập lại khớp; tên ≤50; avatar jpg/jpeg/png/gif ≤2MB, kiểm tra MIME thật phía server.
-- [ ] **Quy tắc:** DB chỉ giữ tên file avatar mới; gửi lỗi dọn dữ liệu vừa tạo và ảnh liên quan, log nội bộ, không lộ lỗi mail. Không để công ty mới mồ côi sau đăng ký thất bại.
-- [ ] **Nghiệm thu/kiểm thử:** trùng mã/email kể cả lưu đồng thời; tài khoản chưa kích hoạt không login; gửi lỗi không còn đăng ký dở; email cũ quá hạn được đăng ký lại; giả MIME bị chặn.
-- [ ] **Phụ thuộc:** mail A, upload B. Không có NC riêng.
+- [x] **Triển khai local — Issue #29:** public `/register`, Nhập → xác nhận → sửa → hoàn tất; tạo companies + users 1–1, mail kích hoạt qua helper chung. Đã login chuyển Home của vai trò; `/hr/home` là fallback tạm vì No5 chưa triển khai.
+- [x] **DB/backend:** transaction, khóa company→user, status=0, random token hex64/hạn24h, Argon2id giữ đầy đủ password Unicode; mặc định công ty từ schema. UNIQUE bảo vệ lưu đồng thời; thay email cũ chỉ khi status0 và created quá1ngày, không có dữ liệu nghiệp vụ.
+- [x] **Frontend:** đầy đủ trường, File/preview trong RAM, quay lại giữ dữ liệu; xác nhận che password; chống submit lặp/stale/unmount, không tự login/activate/retry.
+- [x] **Validation:** tên công ty ≤100; mã 3–20 a–z/số/gạch ngang duy nhất; email hợp lệ ≤100 duy nhất; password 8–32 chữ/số, nhập lại khớp; tên ≤50; JPG/JPEG/PNG/GIF ≤2MiB kiểm tra nội dung phía server. Không nhận role/status/company-ID/settings từ client.
+- [x] **Quy tắc:** DB chỉ giữ basename avatar; rollback xác nhận dọn ảnh mới; commit xác nhận mới dọn ảnh cũ qua kiểm tra tham chiếu. Mail/commit không chắc chắn giữ file và chặn retry, báo cần đối soát; không báo hoàn tất giả.
+- [x] **Kiểm thử controlled:** validation92 checks và HTTP18/18 gồm trùng/đồng thời, thay quá hạn/biên1ngày, activation race, No4→Login, MIME/size/CSRF/quyền, rollback/mail/config/commit không chắc chắn và cleanup. [Contract](development.md#hr-company-registration-no3), [bằng chứng](testing.md#hr-company-registration-tests-no3).
+- [x] **Phụ thuộc:** dùng mail A và upload B đã merge PR #42; không có NC riêng, không thêm batch T5/resend/No5.
+- [ ] **Review/nghiệm thu/phát hành:** chờ human review; chưa push/PR/merge/đóng #29. Trạng thái kiểm thử inbox thật ghi riêng trong tài liệu testing.
 
 ### No4 — Kích hoạt email HR · BB · T4
 
 - [x] **Mục tiêu/quyền — Issue #28:** public `/activate?token=…`, tự xử lý một lần qua POST với public CSRF; giữ phiên Admin/HR/NV, không tự login. [Contract](authentication.md#hr-account-activation-no4).
 - [x] **DB/backend:** lowercase hex64, prepared statements, khóa PRIMARY rồi token range/current read; chỉ status=0 và expiry>=NOW(), UPDATE điều kiện/affected rows; status=1, token=NULL/expiry=NULL theo quy ước schema, giữ password/reset/company. Hết hạn khác invalid, service lỗi503 riêng; không phát hành/resend/xóa account.
-- [x] **Frontend độc lập:** AuthLayout/Quiet Workspace, loading và ba thông báo đúng No4; link Login giữ guard hiện có, lỗi mạng/server có retry chủ đích, chống lặp/stale/unmount và focus. Đăng ký lại ghi rõ chưa khả dụng vì #29 chưa có route; không tạo dead link/fake form.
+- [x] **Frontend:** AuthLayout/Quiet Workspace, loading và ba thông báo đúng No4; link Login giữ guard, retry chủ đích, chống lặp/stale/unmount và focus. No3 local nối link Đăng ký lại thật tới `/register`.
 - [x] **Validation/quy tắc:** token scalar đúng format, duy nhất, còn hạn; không dùng ID/email/company từ client. Chống replay, trạng thái0/1/2, NULL expiry/duplicate fail closed; không lộ token/identity trong response/log/storage.
 - [x] **Nghiệm thu độc lập:** fixtures MySQL riêng, 54 HTTP tests gồm biên hạn/đồng thời cùng-khác cookie/thay token/xóa/đổi status/hết hạn lúc chờ, session preservation và HR Login; 160 frontend tests tổng, regression Windows/Ubuntu và browser desktop/mobile. [Bằng chứng/cách chạy](testing.md#hr-activation-tests-no4).
-- [ ] **Tích hợp/nghiệm thu No3 + inbox:** #29 còn phải phát hành token24h/gửi email thật, mở `/register` (`hr-register`) và nối link đăng ký lại/Login, kiểm tra luồng inbox→No4. [Handover](development.md#hr-activation-and-no3-handover). Không có NC riêng No4; không đánh dấu đã nghiệm thu email thật.
+- [ ] **Review tích hợp No3:** token24h, `/register`, Đăng ký lại/Login và controlled No3→No4→Login đã nối local; human review/phát hành còn chờ. Inbox thật và bằng chứng được ghi riêng tại [testing](testing.md#hr-company-registration-tests-no3), không suy diễn từ fake transport.
 
 ### No5 — Hồ sơ HR · BB · T5
 
@@ -134,7 +135,7 @@
 
 ### No6 — Cấu hình công ty · BB · T4
 
-- **Issue #34 / PR #41 (chờ merge):** Đã triển khai trên nhánh `feat/t4-b-company-settings` màn `/hr/company` và [API No6](development.md#hr-company-settings-no6). Kiểm thử tự động kiểm tra hai công ty, phiên HR/CSRF, dữ liệu lưu, lịch sử chấm công và hạn mức phép hiện có. Nghiệm thu trình duyệt desktop/mobile theo dõi riêng.
+- **Issue #34 / PR #41 (đã merge):** Màn `/hr/company` và [API No6](development.md#hr-company-settings-no6) đã có trên main. Kiểm thử tự động kiểm tra hai công ty, phiên HR/CSRF, dữ liệu lưu, no-op không đổi timestamp, lịch sử chấm công và hạn mức phép hiện có. Nghiệm thu trình duyệt desktop/mobile theo dõi riêng.
 - [ ] **Mục tiêu/quyền:** HR chỉ công ty từ session, không nhận id form/URL; mã công ty chỉ đọc. Nhập → xác nhận → hoàn tất.
 - [ ] **DB/backend:** đọc/update companies, chỉ các cột cấu hình; không tính lại số phút công đã lưu trước thay đổi.
 - [ ] **Frontend:** tên, giờ làm, hai đầu nghỉ trưa, số phút grace, checkbox ngày ISO 1–7, phép năm; giữ giá trị khi quay lại.
@@ -300,8 +301,8 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 
 ### T4 — cuối tuần 4, thêm khoảng 55%, hạn cộng dồn
 
-- [ ] **Issue #18 — Mail dùng chung:** đã có SMTP/TLS PHPMailer, cấu hình, API/result contract, link SPA và test tự động; [hướng dẫn A/B/C](development.md#shared-email-service), [test mailbox thủ công](testing.md#mail-tests-and-real-smtp-verification). Chưa nghiệm thu gửi/nhận SMTP thật do chưa có credentials và mailbox test được cho phép; không đánh dấu hoàn tất T4.
-- [ ] **A:** No1 quên mật khẩu, No13, No2 danh sách/khóa/mở/xóa/reset và No4 kích hoạt đã triển khai/kiểm thử độc lập; còn phối hợp Home NV, upload B, No3 đăng ký và nghiệm thu inbox thật/tích hợp No3→No4; session/CSRF/quyền đã tích hợp.
+- [ ] **Issue #18 — Mail dùng chung:** đã có SMTP/TLS PHPMailer, cấu hình, API/result contract, link SPA và test tự động; [hướng dẫn A/B/C](development.md#shared-email-service), [test mailbox thủ công](testing.md#mail-tests-and-real-smtp-verification). Mailbox No3 đã được cho phép; lần gửi thật trả502, chẩn đoán không gửi mail phát hiện DNS hostname SMTP lỗi. Chưa nghiệm thu inbox; không đánh dấu hoàn tất T4.
+- [ ] **A:** No1 quên mật khẩu, No13, No2 danh sách/khóa/mở/xóa/reset, No4 kích hoạt và No3 đăng ký đã triển khai/kiểm thử local; No3→No4→Login controlled đã nối upload B/mail chung. Còn review/phát hành No3, inbox thật (SMTP DNS) và No5/T5; session/CSRF/quyền đã tích hợp.
 - [ ] **B:** No6 cấu hình; No7 sửa và đầy đủ BB (popup vẫn NC); No8 đầy đủ bộ lọc/thao tác; No9/No10 đăng ký/sửa NV và mail mời/gửi lại; phối hợp token72h.
 - [ ] **C:** No11 lưới tháng/tổng/sửa công BB; No14 công/lịch sử và Home nhanh; No16 tạo đơn/tính phép; No12 duyệt/từ chối/mail, chống trùng/vượt phép và sai tenant.
 - [ ] **Hồ sơ chung:** PHP + Vue đã ghép, SQL cập nhật, checklist theo A/B/C, danh sách lỗi còn lại.

@@ -48,10 +48,7 @@ watch(
       >Thử lại</BaseButton
     >
     <div v-if="state === 'expired'" class="activation-registration">
-      <span aria-disabled="true">Đăng ký lại · Chưa khả dụng</span>
-      <p class="field-hint">
-        Chức năng đăng ký công ty đang được hoàn thiện. Vui lòng quay lại khi chức năng được mở.
-      </p>
+      <RouterLink to="/register">Đăng ký lại</RouterLink>
     </div>
     <p v-if="state !== 'loading'" class="login-footer">
       <RouterLink to="/login">Đăng nhập</RouterLink>

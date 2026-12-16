@@ -29,6 +29,22 @@ const routerFor = (role, features) => {
   return router
 }
 
+test('registration is guest-only and every authenticated role returns Home, including forged forbidden queries', async () => {
+  const registration = createAppRoutes({ statusView: statusStub }).find(
+    ({ name }) => name === 'hr-register',
+  )
+  assert.ok(registration)
+  assert.equal(registration.path, '/register')
+  assert.equal(registration.meta.guestOnly, true)
+  for (const role of [null, 'admin', 'hr', 'employee']) {
+    for (const url of ['/register', '/register?reason=forbidden']) {
+      const router = routerFor(role)
+      await router.push(url)
+      assert.equal(router.currentRoute.value.name, role ? `${role}-home` : 'hr-register')
+    }
+  }
+})
+
 test('employee password direct links and fresh-router refresh stay public for all roles', async () => {
   const url = '/employee/password?token=' + 'a'.repeat(64)
   for (const role of [null, 'admin', 'hr', 'employee']) {

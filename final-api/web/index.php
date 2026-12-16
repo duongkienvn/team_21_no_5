@@ -18,6 +18,10 @@ api_init(array_values(array_filter(array_map('trim', explode(',', (string) confi
 ))))));
 
 // Explicit allowlist; never include a file derived from request input.
+if (in_array($_GET['route'] ?? '', ['hr-register', 'hr-register-validate'], true)) {
+    require_once __DIR__ . '/../app/controller/hr_registration.php';
+    (new HrRegistrationController())->handle($_GET['route'] === 'hr-register-validate');
+}
 if (($_GET['route'] ?? '') === 'hr-activation') {
     require_once __DIR__ . '/../app/controller/hr_activation.php';
     (new HrActivationController())->handle();

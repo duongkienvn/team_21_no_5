@@ -131,6 +131,26 @@ pre-session CSRF token. It is a public bootstrap, not business authorization. We
 without a nonce can acquire one; malformed identities, corrupt nonces or multiple role contexts are destroyed.
 Health checks and CORS preflight do not open/read a session.
 
+## HR company registration (No3)
+
+Public `/register` (`hr-register`) is guest-only. The unified Login shows its explicitly HR-labelled link
+when company code is blank and username is blank or email-like; Employee/company-code and Admin/login-ID
+contexts do not show it. Direct API access independently checks the live session: every authenticated role
+receives 403 with its own Home redirect, preserving identity. HR Profile No5 is unavailable, so `/hr/home`
+is the temporary HR fallback. The route guard's forbidden-query exception applies only to Login.
+
+`GET hr-register` bootstraps public CSRF. Both POST actions require that nonce and reject authenticated
+clients. Confirmation validates without writes or mail; final submission repeats validation and database
+checks under locks. The PHP session lock is released before transaction/mail work. Passwords and selected
+File/preview remain in component memory only, clear on unmount/success/security errors, and never enter
+confirmation responses, storage, logs or URLs. Confirmation displays a constant mask.
+
+New users are inactive and cannot log in. Argon2id preserves complete Unicode passwords up to 32 characters,
+including more than bcrypt's 72-byte limit, consistent with No13 and existing `password_verify` Login.
+Registration never authenticates or automatically activates. No4 consumes the emailed token; Login remains
+a separate deliberate step. Read the [transaction/mail contract](development.md#hr-company-registration-no3)
+and existing activation URL deployment privacy requirements below.
+
 ## HR account activation (No4)
 
 Public Vue `/activate?token=...` is the implemented target of
@@ -187,8 +207,8 @@ and error reporting. PHP/Vue cannot guarantee redaction in upstream infrastructu
 Network/server errors have explicit retry; no timer or automatic replay is used. If a response is lost
 after commit, a deliberate retry returns invalid/used, never fabricated success. Token changes and unmount
 abort owned requests and ignore late responses. [No3 handover](development.md#hr-activation-and-no3-handover)
-defines the currently unavailable registration-again destination; [tests](testing.md#hr-activation-tests-no4)
-verify No4 independently while #29/inbox integration remains pending.
+defines the implemented local registration-again destination. [No3 tests](testing.md#hr-company-registration-tests-no3)
+verify registration→No4→Login with controlled mail; real inbox acceptance remains blocked by SMTP DNS.
 
 ## Cookies and CSRF
 

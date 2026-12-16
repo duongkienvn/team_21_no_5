@@ -178,11 +178,78 @@ keyboard Login navigation/visible outline and empty Web Storage were checked. Lo
 submit control. Expected 404/410/503/Offline network errors occurred, with no application exceptions.
 No sensitive screenshots or URL artifacts are committed; this is not a complete assistive-technology audit.
 
-No4 is independently verified. No3 must still issue/persist/send its 24-hour token, wire `/register`
-(`hr-register`) into No4/Login and verify registration-again cleanup plus inbox→No4→Login using an
-authorized mailbox. External inbox delivery and that end-to-end No3 integration remain **pending**;
-see [handover](development.md#hr-activation-and-no3-handover) and
+The above is the historical independent No4 baseline. No3 now issues/persists its 24-hour token and connects
+`/register` (`hr-register`) to No4/Login and expired-account replacement. See the current
+[No3 acceptance results](#hr-company-registration-tests-no3), [handover](development.md#hr-activation-and-no3-handover) and
 [deployment token-URL privacy requirements](authentication.md#hr-account-activation-no4).
+
+### HR company registration tests (No3)
+
+Issue #29 is implemented and verified locally, pending human review/publication. Run from the repository
+root with PHP8.2 (`pdo_mysql`, `mbstring`, `fileinfo`, `gd`, `openssl`, sessions and Argon2id), Node22,
+installed Composer dependencies and a disposable MySQL8 server. Set `PHP_BIN`, `DB_HOST`, `DB_PORT`,
+`DB_USER`, `DB_PASSWORD` to that disposable service; never production/developer data.
+
+```powershell
+php tests/hr-registration-validation.php
+node --test tests/hr-registration-http.test.mjs
+node tests/hr-registration-browser.mjs
+```
+
+The validation script has **92/92 checks**. HTTP has **18/18 tests**, zero failures/skips, on Windows PHP8.2.12
+and Ubuntu24.04 PHP8.2.36, Node22, MySQL8.0. Fixtures use private random schemas/sessions/avatar roots,
+five PHP processes and nonce-authenticated loopback mail held only in RAM. They never load local SMTP
+credentials or submit external mail. Tokens/passwords are checked for absence from PHP logs. Pending
+requests drain with bounded deadlines, servers close, schemas drop and scratch data is removed in teardown.
+
+Coverage includes read-only confirmation, canonical validation, malformed/scalar/unknown/security fields,
+CSRF/method/origin/authenticated-role denial with session preservation, duplicate email/code/status rules,
+schema defaults and full Unicode hashes, actual multipart JPG/JPEG/PNG/GIF bytes, MIME/size/traversal rejection,
+strict created-time boundary and dependencies, same/new-code expired replacements, old/new avatar lifecycle,
+forced token collision, insert/config/mail failure, three commit-acknowledgement faults and pending cleanup.
+Genuine InnoDB wait observation proves concurrent email/code/replacement arbitration, activation winning,
+created-time refresh winning and replacement invalidating the old activation link. No4 activation followed
+by real Login is checked; inactive Login is denied. No attendance/work-time schema or algorithm is changed.
+
+The interactive browser launcher prints only local origins and a private launcher address. It uses the same
+controlled fixture, starts Vite and accepts JSON commands on stdin (`mail`, `inspect`, `stop`); keep stdin
+open. `stop` closes owned servers and removes fixture data. Synthetic mail is never external. Use a fresh
+isolated browser context. Do not export token-bearing URLs/network bodies into reports or screenshots.
+
+Browser verification covered HR Login → registration → validation → confirmation → edit (retained fields)
+→ confirmation → completion → No4 activation → successful HR Home Login. It also covered duplicate email
+field focus, authenticated `/register?forbidden=1` redirect, mail failure without false completion and with
+disabled repeat writes, expired-link registration-again and committed replacement. Keyboard Tab moves to
+Edit from the confirmation heading; required errors focus the first invalid field; terminal status receives
+focus. Checked page overflow at 320/390/768/1024/1440px. Web Storage was empty after the successful flow.
+These are targeted browser checks, not a complete assistive-technology audit.
+
+Full Windows and Linux regression: **444/444 Node backend/SMTP/UI-token tests** per environment, zero failures,
+cancelled tests or skips; frontend **197/197** per environment. This includes 18 registration, 54 activation,
+58 employee-password, 36 HR-forgot, 43 HR-reset, 66 Admin-list, 62 Admin-actions, 29 Login, 27 session,
+9 department, 10 attendance, 12 company-settings (including no-op timestamp boundary), 10 upload,
+3 SMTP, 4 API and 3 UI-token tests. PHP validation/config/database/catalogue checks pass, including
+96 work-time, 79 shared-mail, 22 rate-limit checks, 512 temporary-password structural samples and 3 hash
+checks. Composer strict validation/install/audit pass; no dependency advisories. ESLint, Prettier,
+production build, PHP syntax, actionlint and `git diff --check` pass.
+
+An initial local orchestration script mistakenly requested an unsupported fixture `drop` operation after
+all backend suites had passed. This was a runner cleanup error, not a test failure; the runner was corrected,
+remaining frontend checks were run separately, and owned fixture data/services were cleaned. Development
+RED runs exposed missing routes, fixture setup/lock-observation mistakes and mail-error text replacement;
+those were corrected and relevant checks rerun without weakening assertions or adding skips.
+
+**Real SMTP acceptance remains blocked.** One authorized registration submission used the existing ignored
+SMTP configuration and approved inbox. It returned 502 (transport failure), so no completion was claimed.
+Gmail searches found no matching received message. A separate connection-only diagnostic sent zero messages
+and identified DNS resolution failure before connection/TLS/authentication. No second email was attempted.
+Real inbox Vietnamese content/link, activation and Login therefore remain unverified; controlled-transport
+coverage does not substitute for them. No SMTP credentials, activation tokens or real account password is
+committed or included in reports. Human review and a working SMTP hostname are still required before
+real inbox acceptance can be completed. The isolated acceptance database/services are removed, and no
+approved-recipient account rows remain. Automatic safety review blocked recursive removal of one ignored
+local acceptance scratch directory (code copies and static logs, no SMTP configuration, mail bodies or
+activation tokens). Its path is listed in the delivery report for manual removal; it is outside Git.
 
 ### Employee password tests (No13)
 

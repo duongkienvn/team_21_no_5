@@ -21,6 +21,9 @@ const visible = ref(false)
 const localErrors = ref({})
 const errorAlert = ref(null)
 const errors = computed(() => ({ ...auth.fieldErrors, ...localErrors.value }))
+const hrRegistrationVisible = computed(
+  () => !companyCode.value.trim() && (!username.value.trim() || username.value.includes('@')),
+)
 const notice = computed(
   () =>
     ({
@@ -168,10 +171,9 @@ async function submit() {
         >
       </fieldset>
       <div class="login-future">
-        <span>Đăng ký công ty <small>· T4</small></span
-        ><RouterLink to="/forgot-password">Quên mật khẩu HR?</RouterLink>
+        <RouterLink v-if="hrRegistrationVisible" to="/register">Đăng ký công ty (HR)</RouterLink>
+        <RouterLink to="/forgot-password">Quên mật khẩu HR?</RouterLink>
       </div>
-      <p class="field-hint">Đăng ký công ty chưa khả dụng.</p>
     </form>
     <p class="login-footer">
       Nhân viên quên mật khẩu? Liên hệ HR của công ty để được cấp lại link đặt mật khẩu.

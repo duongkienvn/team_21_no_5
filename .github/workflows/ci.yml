@@ -122,6 +122,10 @@ jobs:
         run: node --test tests/employee-password-http.test.mjs
       - name: HR activation token integration tests
         run: node --test tests/hr-activation-http.test.mjs
+      - name: HR company registration (controlled mail, no external SMTP)
+        run: |
+          php tests/hr-registration-validation.php
+          node --test tests/hr-registration-http.test.mjs
       - name: HR forgot-password request tests
         run: |
           php tests/hr-forgot-password-rate.php
