@@ -104,6 +104,7 @@ The public entry point is `index.php?route=...`, with an explicit allowlist in
 
 T2 business routes also include HR `GET attendance`, `GET employees`, `GET/POST departments` and
 `GET department-manager-options`; all enforce session/tenant authorization, with CSRF on writes.
+Department search, edit and deletion follow the [No7 contract](#department-management-no7).
 Public No13 bootstrap/verify/save routes are defined in the [employee password contract](authentication.md#employee-invitation-and-password-reset-no13).
 Public `/activate` and GET/POST `hr-activation` follow the [No4 activation contract](authentication.md#hr-account-activation-no4).
 Public `/forgot-password` and GET/POST `hr-forgot-password` follow the [No1 request contract](authentication.md#hr-forgot-password-requests-no1).
@@ -111,6 +112,7 @@ Like No13, this view uses a private API client and public CSRF bootstrap without
 Login's HR recovery link opens it; Employee guidance still directs users to HR.
 Admin-only `GET admin-company-accounts` is described [below](#admin-company-account-list-no2).
 Employee attendance reads and writes are described in the [No14 contract](#employee-attendance-history-and-home-no14).
+The HR company settings routes follow the [No6 contract](#hr-company-settings-no6).
 Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
 All JSON responses keep the starter envelope:
@@ -129,6 +131,88 @@ For a new feature, register its controller through the allowlist, check method a
 and scope every resource query using the [tenant helpers and SQL examples](authentication.md#php-helpers-and-tenant-isolation).
 Client-side navigation metadata is never backend authorization. Use PDO prepared statements and add
 cross-tenant/role tests with the feature; do not put mock success handlers in the public API.
+
+## HR company settings (No6)
+
+HR opens `/hr/company` from Home or the sidebar. All three API operations revalidate the active HR
+session. The POST operations require the existing `X-CSRF-Token` header. The company comes from the
+verified identity. Client `id`, `company_id`, `code` and other unlisted fields have no effect.
+
+| Method | `index.php?route=` | Successful `data` |
+| --- | --- | --- |
+| GET | `company-settings` | Current settings and read-only `code` |
+| POST | `company-settings-validate` | Normalized editable fields for the confirmation step, without a database write |
+| POST | `company-settings` | Saved settings and read-only `code`, including on an unchanged save |
+
+Both POST operations accept the same JSON object of editable fields:
+
+```json
+{
+  "name": "Công ty mẫu",
+  "work_start": "08:30",
+  "work_end": "17:30",
+  "break_start": null,
+  "break_end": null,
+  "work_days": [1, 2, 3, 4, 5],
+  "late_grace_minutes": 5,
+  "annual_leave_days": 12.5
+}
+```
+
+Names are trimmed and limited to 100 Unicode characters. Times use `HH:mm` in `Asia/Ho_Chi_Minh`.
+Working hours must be in ascending order on the same day. An optional break requires both ends
+within the working interval, with its end after its start. Empty break fields normalize to paired
+`null`. A nonempty `work_days` array contains ISO weekday integers from 1 (Monday) to 7 (Sunday).
+The response has sorted unique weekday integers, and MySQL stores them as a comma-separated string.
+Grace takes an integer from 0 to 60. Annual leave takes a number from 0 to 30 in half-day increments.
+
+A save whose canonical settings match the persisted values succeeds without issuing an UPDATE or
+changing `companies.updated`. The comparison uses the current row inside the transaction's row lock,
+including full persisted time precision, normalized ISO weekdays and numeric leave values.
+
+Field and schedule errors return 422 with the standard envelope. A revoked session returns 403 and
+the shared auth client redirects to login. An unavailable database returns 503 with a public message.
+After an unconfirmed save, the UI offers a fresh GET to compare persisted settings before it enables
+another update. Saved settings feed new attendance operations through `work_time.php` and provide
+default annual leave for newly created employees. Existing attendance minutes and employee quotas are
+preserved. The separate `company-settings-preview.html` entry uses fixtures for UI review.
+
+### Department management (No7)
+
+The existing `/hr/departments` and `/hr/departments/new` screens and the separate
+`/hr/departments/:id/edit` route use the authenticated API client. Only verified active HR can access
+these endpoints. The server takes the company ID from the verified session, and PUT, POST and DELETE
+require the session's `X-CSRF-Token` header.
+
+| Method and route | Request | Success data |
+| --- | --- | --- |
+| `GET departments` | Optional `q` (valid UTF-8, max 100 characters), `page` (1–1000000), `per_page` (10 or 20, default 10) | `items` with `id, code, name, manager_name, employee_count`, and `pagination` with `page, per_page, total, total_pages` |
+| `POST departments` | JSON `code, name, description?, manager_id?` | 201 with `id, code, name` |
+| `GET department&id=<id>` | Positive integer ID | `id, code, name, description, manager_id, manager_name` |
+| `PUT department&id=<id>` | Positive integer ID and the same JSON fields as POST | Updated detail, including after a valid no-op save |
+| `DELETE department&id=<id>` | Positive integer ID | `{ "id": ... }` |
+| `GET department-manager-options` | No filter required | `items` with `id, code, name` for active employees in the HR tenant |
+
+List results match code or name under the database's Unicode collation, with literal `%`, `_` and
+`!` in the keyword. Blank keywords return the full list. Results sort by descending ID and count
+only active employees. Count and rows use the same statement and predicate. An out-of-range page
+retains the requested page with empty items and the matching total. An empty result has one
+logical page.
+
+Create and update require an uppercase ASCII alphanumeric code of at most 10 characters and a name
+of at most 100 Unicode characters. Description allows 500 characters and may be null.
+`manager_id` may be null or a positive integer selecting an active employee in the same company.
+The selected employee may belong to another department. Duplicate codes in the same company and
+invalid fields return 422. Detail preserves the previous manager's identity so the edit form can
+ask HR to replace or clear an ineligible manager. Both writes check the manager under a row lock and
+the tenant's unique index arbitrates competing writes. Missing or foreign IDs return the same 404.
+
+Deletion uses the composite `fk_employee_department` RESTRICT constraint in the scoped InnoDB
+DELETE statement. Any employee reference, including a resigned employee, produces a 409 with
+“Phòng ban còn nhân viên, không thể xóa.” The write and the FK check hold database locks together
+so a concurrent employee assignment and deletion cannot both succeed. The list corrects an empty
+last page after a successful deletion. If the response leaves the deletion outcome unknown, the
+UI offers a fresh list read to verify the result.
 
 ## Admin company-account list (No2)
 
@@ -316,6 +400,7 @@ auth store, API client or layout.
 | ------------------------ | ----------------------- | ----------------------- | ------------- |
 | B — No7 list             | `departments`           | `hr-departments`        | `departments` |
 | B — No7 create           | `departments/new`       | `hr-departments-create` | `departments` |
+| B — No7 edit             | `departments/:id/edit`  | `hr-departments-edit`   | `departments` |
 | B — No8 list             | `employees`             | `hr-employees`          | `employees`   |
 | C — No11 attendance view | `attendance`            | `hr-attendance`         | `attendance`  |
 
@@ -339,7 +424,7 @@ export const featureRoutes = {
 A menu/shortcut becomes a link only when the router has its configured route name. Otherwise it displays
 **Chưa khả dụng** (unavailable), without a dead link, empty page or business API call. For a new feature outside
 the existing list, add its navigation entry to `workspace.js`. Related create/edit routes share their parent
-menu's `navId`. T2 currently registers HR department list/create, employees and attendance views.
+menu's `navId`. The HR workspace registers department list, create and edit, plus employees and attendance.
 
 ### Home integration and shared UI
 
@@ -570,6 +655,9 @@ Returning to Login preserves an existing identity/Home redirect. Deployment must
 
 ## Shared avatar and catalogues (#33)
 
+These helpers are implemented on `feat/t4-b-shared-upload-define` (PR #42, pending merge).
+Issue #29's registration workflow remains a separate consumer of this shared contract.
+
 `app/common/upload.php` accepts one multipart field named `avatar`. The PHP caller chooses a fixed scope.
 
 | Caller | Scope | File types | Storage relative to `final-api/web` | URL on the API origin |
@@ -596,10 +684,13 @@ that replaced or deleted the old reference, call `avatar_upload_cleanup_replaced
 This includes replacing an expired inactive signup in #29. Preserve files on an uncertain commit and
 verify the DB state before cleanup. Writers must always generate fresh basenames for new references.
 
-Cleanup returns `none`, `missing`, `removed`, `retained` or `pending` and checks references in the owning
-table across all accounts and statuses. HR uses `users.avatar` and employee uses `employees.avatar`.
-`pending` means cleanup needs follow-up. The database outcome still stands. The existing No2 helper
-continues its conservative check of both tables for legacy references.
+Cleanup returns `none`, `missing`, `removed`, `retained` or `pending` and checks references across all
+accounts and statuses. HR checks both `users.avatar` and legacy `employees.avatar` references, matching
+the existing No2 helper. Employee cleanup checks `employees.avatar` within its separate directory.
+`pending` means cleanup needs follow-up. The database outcome still stands.
+
+When No9/No10/No17 begin storing employee uploads, their image consumers must use the employee URL
+above. The current shared header still resolves legacy basenames at `/avatar/{basename}`.
 
 Map `AvatarUploadException::$reason` to the feature envelope and `errors.avatar`. For HR, map `size`
 to **Avatar không vượt quá 2MB.** and `format` to **Avatar phải là ảnh jpg, jpeg, png hoặc gif.** For

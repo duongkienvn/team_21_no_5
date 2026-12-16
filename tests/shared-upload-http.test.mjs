@@ -53,6 +53,9 @@ test('shared avatar contract over real multipart HTTP', { timeout: 45_000 }, asy
   const uploadTmp = join(scratch, 'incoming')
   await Promise.all([employee, outside, common, uploadTmp].map((dir) => mkdir(dir, { recursive: true })))
   await copyFile(new URL('../final-api/app/common/upload.php', import.meta.url), join(common, 'upload.php'))
+  for (const file of ['config.php', 'company_avatar_cleanup.php']) {
+    await copyFile(new URL(`../final-api/app/common/${file}`, import.meta.url), join(common, file))
+  }
   const router = join(scratch, 'router.php')
   await copyFile(new URL('./shared-upload-router.php', import.meta.url), router)
   const images = Object.fromEntries(['png', 'jpeg', 'gif'].map((format) => [
@@ -208,6 +211,26 @@ test('shared avatar contract over real multipart HTTP', { timeout: 45_000 }, asy
     assert.equal(data.stored, data.result.new)
     assert.deepEqual(await fetchFile('/avatar/' + data.stored), images.png)
     await rmdir(unexpectedDirectory)
+  })
+
+  await t.test('HR cleanup preserves legacy employee references just like company deletion', async () => {
+    const name = 'legacy-employee.png'
+    await writeFile(join(hr, name), images.png)
+    await post({ mode: 'reference', scope: 'employee', id: 2, old: name })
+    assert.deepEqual(await post({ mode: 'company-cleanup', old: name }), { result: 'retained' })
+    assert.deepEqual(await post({ mode: 'cleanup', old: name }), { result: 'retained' })
+    assert.deepEqual(await fetchFile('/avatar/' + name), images.png)
+  })
+
+  await t.test('generated HR basenames work with the existing company avatar cleanup helper', async () => {
+    const orphan = await post({ mode: 'persist' }, 'new.png', images.png)
+    assert.match(orphan.result, /^[a-f0-9]{32}\.png$/)
+    assert.deepEqual(await post({ mode: 'company-cleanup', old: orphan.result }), { result: 'removed' })
+    assert.ok(!(await readdir(hr)).includes(orphan.result))
+    const referenced = await post({ mode: 'persist' }, 'new.png', images.png)
+    await post({ mode: 'reference', scope: 'hr', id: 3, old: referenced.result })
+    assert.deepEqual(await post({ mode: 'company-cleanup', old: referenced.result }), { result: 'retained' })
+    assert.deepEqual(await fetchFile('/avatar/' + referenced.result), images.png)
   })
 
   await t.test('fails closed for unwritable or redirected storage', async () => {

@@ -11,10 +11,22 @@ export const featureRoutes = {
   ],
   hr: [
     {
+      path: 'company',
+      name: 'hr-company',
+      component: () => import('../views/CompanySettingsView.vue'),
+    },
+    {
       path: 'departments/new',
       name: 'hr-departments-create',
       component: () => import('../views/DepartmentCreateView.vue'),
       meta: { title: 'Tạo phòng ban' },
+    },
+    {
+      path: 'departments/:id(\\d+)/edit',
+      name: 'hr-departments-edit',
+      component: () => import('../views/DepartmentCreateView.vue'),
+      props: (route) => ({ departmentId: route.params.id }),
+      meta: { title: 'Sửa phòng ban' },
     },
     {
       path: 'departments',

@@ -41,7 +41,11 @@ try {
             CREATE TABLE IF NOT EXISTS employees (id INT PRIMARY KEY, avatar TEXT)');
         $table = $scope === 'hr' ? 'users' : 'employees';
         $old = $_GET['old'] ?? null;
-        if ($mode === 'cleanup') {
+        if ($mode === 'company-cleanup') {
+            require_once __DIR__ . '/app/common/config.php';
+            require_once __DIR__ . '/app/common/company_avatar_cleanup.php';
+            $result = company_avatar_cleanup($db, $old, 1);
+        } elseif ($mode === 'cleanup') {
             $result = avatar_upload_cleanup_replaced($db, $scope, $old);
         } elseif ($mode === 'reference') {
             $db->prepare("INSERT INTO $table (id, avatar) VALUES (?, ?)")->execute([(int) $_GET['id'], $old]);

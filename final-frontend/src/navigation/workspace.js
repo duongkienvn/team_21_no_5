@@ -27,7 +27,7 @@ const features = {
       icon: 'org',
       description: 'Tổ chức các phòng ban và trưởng phòng.',
       routeName: 'hr-departments',
-      relatedRoutes: ['hr-departments-create'],
+      relatedRoutes: ['hr-departments-create', 'hr-departments-edit'],
     },
     {
       id: 'employees',

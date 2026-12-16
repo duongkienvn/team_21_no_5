@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, onScopeDispose, reactive, ref, toValue, watch } from 'vue'
 import { api, ApiError, isSessionError } from '../services/api.js'
 
 const emptyForm = () => ({ code: '', name: '', manager_id: '', description: '' })
@@ -56,7 +56,9 @@ function publicError(error, fallback) {
   return fallback
 }
 
-export function useDepartmentCreate({ request = api, sessionKey, onCreated = () => {} } = {}) {
+export function useDepartmentCreate({ request = api, sessionKey, id, onCreated = () => {} } = {}) {
+  const detailId = computed(() => toValue(id))
+  const editing = computed(() => detailId.value !== undefined)
   const form = reactive(emptyForm())
   const errors = ref({})
   const saveError = ref('')
@@ -66,14 +68,74 @@ export function useDepartmentCreate({ request = api, sessionKey, onCreated = () 
   const managers = ref([])
   const loadingManagers = ref(false)
   const managerError = ref('')
+  const loadingDetail = ref(editing.value)
+  const detailError = ref('')
+  const previousManager = ref(null)
+  const invalidManager = computed(
+    () =>
+      !!previousManager.value &&
+      !loadingManagers.value &&
+      !managerError.value &&
+      !managers.value.some(({ id }) => id === previousManager.value.id),
+  )
   const managerOptions = computed(() => [
+    ...(invalidManager.value
+      ? [
+          {
+            value: previousManager.value.id,
+            label: previousManager.value.name,
+            disabled: true,
+          },
+        ]
+      : []),
     { value: '', label: 'Chưa chỉ định trưởng phòng' },
     ...managers.value.map(({ id, code, name }) => ({ value: id, label: `${code} – ${name}` })),
   ])
   let reading
+  let detailReading
   let epoch = 0
   let disposed = false
   const active = () => !disposed && (!sessionKey || !!sessionKey())
+
+  async function refreshDetail() {
+    if (!editing.value || !active()) return
+    const id = detailId.value
+    detailReading?.abort()
+    const controller = new AbortController()
+    detailReading = controller
+    loadingDetail.value = true
+    detailError.value = ''
+    try {
+      const { data } = await request.get('department', {
+        params: { id },
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      if (data?.id !== id || typeof data.code !== 'string' || typeof data.name !== 'string')
+        throw new Error('Invalid department detail')
+      previousManager.value =
+        data.manager_id == null
+          ? null
+          : { id: data.manager_id, name: data.manager_name || 'Trưởng phòng hiện tại' }
+      Object.assign(form, {
+        code: data.code,
+        name: data.name,
+        manager_id: data.manager_id ?? '',
+        description: data.description ?? '',
+      })
+    } catch (error) {
+      if (!controller.signal.aborted)
+        detailError.value =
+          error.status === 404
+            ? 'Không tìm thấy phòng ban.'
+            : publicError(error, 'Không thể tải thông tin phòng ban. Vui lòng thử lại.')
+    } finally {
+      if (detailReading === controller) {
+        detailReading = undefined
+        loadingDetail.value = false
+      }
+    }
+  }
 
   async function refreshManagers() {
     if (!active()) return
@@ -106,28 +168,40 @@ export function useDepartmentCreate({ request = api, sessionKey, onCreated = () 
 
   async function submit() {
     if (!active() || saving.value || uncertain.value || created.value) return false
+    const id = detailId.value
+    const isEdit = editing.value
+    if (
+      isEdit &&
+      (loadingDetail.value || detailError.value || loadingManagers.value || managerError.value)
+    )
+      return false
     errors.value = {}
     saveError.value = ''
     const validated = validateDepartment(form)
     errors.value = validated.errors
+    if (isEdit && invalidManager.value && form.manager_id === previousManager.value.id)
+      errors.value.manager_id = messages.manager_id[0]
     if (Object.keys(errors.value).length) return false
     const owner = epoch
     const current = () => active() && owner === epoch
     saving.value = true
     try {
-      // A client abort cannot undo an INSERT. Let the POST finish; ignore it if its session left.
-      const payload = await request.post('departments', validated.department)
+      // Let the mutation finish and ignore its result if the session has changed.
+      const payload = isEdit
+        ? await request.put('department', validated.department, { params: { id } })
+        : await request.post('departments', validated.department)
       if (!current()) return false
       const data = payload?.data
       if (
         payload?.success !== true ||
-        payload.code !== 201 ||
+        payload.code !== (isEdit ? 200 : 201) ||
         !Number.isSafeInteger(data?.id) ||
         data.id < 1 ||
+        (isEdit && data.id !== id) ||
         data.code !== validated.department.code ||
         data.name !== validated.department.name
       ) {
-        throw new ApiError('Unconfirmed create response', 502)
+        throw new ApiError('Unconfirmed save response', 502)
       }
       created.value = data
       errors.value = {}
@@ -169,6 +243,11 @@ export function useDepartmentCreate({ request = api, sessionKey, onCreated = () 
     epoch++
     reading?.abort()
     reading = undefined
+    detailReading?.abort()
+    detailReading = undefined
+    previousManager.value = null
+    loadingDetail.value = editing.value
+    detailError.value = ''
     managers.value = []
     loadingManagers.value = false
     managerError.value = ''
@@ -178,15 +257,17 @@ export function useDepartmentCreate({ request = api, sessionKey, onCreated = () 
     saveError.value = ''
     Object.assign(form, emptyForm())
   }
-  if (sessionKey)
-    watch(
-      sessionKey,
-      (key) => {
-        reset()
-        if (key) refreshManagers()
-      },
-      { flush: 'sync' },
-    )
+  watch(
+    [detailId, () => sessionKey?.()],
+    () => {
+      reset()
+      if (active()) {
+        refreshManagers()
+        refreshDetail()
+      }
+    },
+    { flush: 'sync' },
+  )
   onScopeDispose(() => {
     disposed = true
     reset()
@@ -203,6 +284,11 @@ export function useDepartmentCreate({ request = api, sessionKey, onCreated = () 
     managerOptions,
     loadingManagers,
     managerError,
+    invalidManager,
+    previousManager,
+    loadingDetail,
+    detailError,
+    refreshDetail,
     refreshManagers,
     submit,
   }

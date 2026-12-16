@@ -101,6 +101,43 @@ test('Admin company accounts activates the existing navigation item and restrict
     assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
   }
 })
+
+test('department edit uses the HR workspace and keeps the existing list and create routes', async () => {
+  const hr = routerFor('hr')
+  await hr.push('/hr/departments/27/edit?q=HCNS&page=2&per_page=20')
+  const edit = hr.currentRoute.value
+  assert.equal(edit.name, 'hr-departments-edit')
+  assert.equal(edit.meta.navId, 'departments')
+  assert.deepEqual(edit.meta.roles, ['hr'])
+  assert.deepEqual(edit.matched.at(-1).props.default(edit), { departmentId: '27' })
+  await hr.push('/hr/departments/new')
+  assert.equal(hr.currentRoute.value.name, 'hr-departments-create')
+  await hr.push('/hr/departments')
+  assert.equal(hr.currentRoute.value.name, 'hr-departments')
+  for (const role of [null, 'admin', 'employee']) {
+    const router = routerFor(role)
+    await router.push('/hr/departments/27/edit')
+    assert.equal(router.currentRoute.value.name, 'login')
+  }
+})
+test('company settings and department routes coexist once with enforced HR metadata', () => {
+  const routes = createAppRoutes({ statusView: statusStub })
+  const hr = routes.find(({ name }) => name === 'hr-workspace').children
+  assert.equal(new Set(hr.map(({ name }) => name)).size, hr.length)
+  assert.equal(new Set(hr.map(({ path }) => path)).size, hr.length)
+  for (const name of [
+    'hr-company',
+    'hr-departments',
+    'hr-departments-create',
+    'hr-departments-edit',
+  ]) {
+    const matches = hr.filter((route) => route.name === name)
+    assert.equal(matches.length, 1, name)
+    assert.equal(matches[0].meta.requiresAuth, true, name)
+    assert.deepEqual(matches[0].meta.roles, ['hr'], name)
+  }
+})
+
 test('wrong role URLs stay blocked without redirect loops; Foundation is protected', async () => {
   for (const role of ['admin', 'hr', 'employee'])
     for (const target of ['admin', 'hr', 'employee']) {
@@ -181,6 +218,23 @@ test('the registered attendance view opens from HR navigation and blocks other r
     const router = routerFor(role)
     await router.push('/hr/attendance')
     assert.equal(router.currentRoute.value.name, 'login')
+  }
+})
+
+test('the real company settings route enables HR Home/sidebar and protects direct URLs', async () => {
+  const hr = routerFor('hr')
+  const item = workspaceNavigation('hr', hr).find(({ id }) => id === 'company')
+  assert.equal(item.unavailable, false)
+  assert.deepEqual(item.to, { name: 'hr-company' })
+  await hr.push(item.to)
+  assert.equal(hr.currentRoute.value.fullPath, '/hr/company')
+  assert.equal(hr.currentRoute.value.meta.navId, 'company')
+  assert.deepEqual(hr.currentRoute.value.meta.roles, ['hr'])
+  for (const role of ['admin', 'employee', null]) {
+    const router = routerFor(role)
+    await router.push('/hr/company')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(router.currentRoute.value.query.reason, role ? 'forbidden' : undefined)
   }
 })
 

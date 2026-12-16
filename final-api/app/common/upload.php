@@ -170,7 +170,7 @@ function avatar_upload_cleanup_replaced(PDO $db, string $scope, ?string $filenam
     if ($filename === null || $filename === '') {
         return 'none';
     }
-    // Keep the legacy #26 basename convention. HR and employee references address distinct directories.
+    // Keep the legacy #26 basename convention; HR storage can still have employee references.
     $valid = strlen($filename) <= 250 && preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]*\.[a-zA-Z]+\z/', $filename)
         && isset($formats[strtolower(pathinfo($filename, PATHINFO_EXTENSION))]);
     return avatar_upload_cleanup($scope, $filename, $valid, $db);
@@ -184,9 +184,14 @@ function avatar_upload_cleanup(string $scope, string $filename, bool $valid, ?PD
             throw new RuntimeException('Unsafe avatar cleanup.');
         }
         if ($db !== null) {
-            $table = $scope === AVATAR_UPLOAD_HR ? 'users' : 'employees';
-            $references = $db->prepare("SELECT id FROM $table WHERE avatar = :avatar LIMIT 1");
-            if (!$references || !$references->execute(['avatar' => $filename])) {
+            $sql = $scope === AVATAR_UPLOAD_HR
+                ? 'SELECT id FROM users WHERE avatar = :user_avatar UNION ALL SELECT id FROM employees WHERE avatar = :employee_avatar LIMIT 1'
+                : 'SELECT id FROM employees WHERE avatar = :avatar LIMIT 1';
+            $params = $scope === AVATAR_UPLOAD_HR
+                ? ['user_avatar' => $filename, 'employee_avatar' => $filename]
+                : ['avatar' => $filename];
+            $references = $db->prepare($sql);
+            if (!$references || !$references->execute($params)) {
                 throw new RuntimeException('Avatar references unavailable.');
             }
             if ($references->fetchColumn() !== false) {
