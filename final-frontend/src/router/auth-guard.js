@@ -22,7 +22,8 @@ export function createAuthGuard(auth) {
     if (to.meta.entry) return auth.authenticated && home ? home : { name: 'login' }
     if (to.meta.guestOnly) {
       // Preserve No1's forbidden -> login notice instead of creating a guest/Home redirect loop.
-      return auth.authenticated && home && to.query.reason !== 'forbidden' ? home : true
+      const forbiddenLoginNotice = to.name === 'login' && to.query.reason === 'forbidden'
+      return auth.authenticated && home && !forbiddenLoginNotice ? home : true
     }
     if (!auth.authenticated || !home) return { name: 'login', query: { redirect: to.fullPath } }
     const roles = to.meta.roles

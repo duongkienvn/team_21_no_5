@@ -13,7 +13,8 @@ with a Vietnamese interface based on the Quiet Workspace design system.
 T2 also includes tenant-scoped HR department listing/creation, the basic employee list and sample monthly
 attendance data (merged PRs [#14](https://github.com/duongkienvn/team_21_no_5/pull/14)–[#17](https://github.com/duongkienvn/team_21_no_5/pull/17), closed issues #9–#12).
 Admin company-account listing/search, locking, unlocking and guarded deletion are available. Remaining organization/attendance
-features, leave, registration and profile workflows remain planned. Their navigation entries stay unavailable until implemented.
+features, leave and profile workflows remain planned. Their navigation entries stay unavailable until implemented.
+HR company registration (Issue #29) is implemented locally for review; it has not been published or merged.
 See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 
 ## Key Features
@@ -24,12 +25,13 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - A development-only component showcase protected by authentication.
 - MySQL schema and reproducible demo data for two independent companies.
 - HR department management (list, search, create, edit and guarded deletion), basic employee list and sample monthly attendance, backed by tenant-scoped APIs.
-- HR company settings for work hours, breaks, workdays, grace minutes and default annual leave (PR #41, pending merge). [No6 API and integration](docs/development.md#hr-company-settings-no6)
+- HR company settings for work hours, breaks, workdays, grace minutes and default annual leave (merged PR #41). [No6 API and integration](docs/development.md#hr-company-settings-no6)
 - Employee check-in and check-out from Home or the attendance page, with confirmed checkout updates, monthly history, and annual leave balances. [No14 API and integration](docs/development.md#employee-attendance-history-and-home-no14)
 - Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
 - Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; verified independently with isolated fixtures.
 - Public [HR forgot-password requests](docs/authentication.md#hr-forgot-password-requests-no1) with session rate limiting and administrator processing through No2.
-- Public [HR email activation](docs/authentication.md#hr-account-activation-no4): single-use 24-hour links, distinct invalid/expired states and preserved sessions; verified independently, with No3 registration/inbox integration pending.
+- Public [HR company registration](docs/development.md#hr-company-registration-no3): input, confirmation, editing and completion, validated avatars, transactional expired-account replacement and shared activation mail. See [acceptance evidence](docs/testing.md#hr-company-registration-tests-no3) for review status.
+- Public [HR email activation](docs/authentication.md#hr-account-activation-no4): single-use 24-hour links, distinct invalid/expired states and preserved sessions, connected to registration and Login.
 - Admin [company-account management](docs/development.md#admin-company-account-actions-no2): cross-company search/pagination, lock/unlock, transactional deletion and [HR password reset](docs/development.md#admin-hr-password-reset-no2) through shared mail. External inbox acceptance remains pending.
 
 ![HR workspace showing role-specific navigation and unavailable business features](docs/ui/review/home-hr-desktop.png)
