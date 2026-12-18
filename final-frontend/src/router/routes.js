@@ -11,6 +11,12 @@ export const featureRoutes = {
   ],
   hr: [
     {
+      path: 'attendance/:employeeId(\\d+)/:date/edit',
+      name: 'hr-attendance-edit',
+      component: () => import('../views/AttendanceEditView.vue'),
+      meta: { title: 'Sửa công' },
+    },
+    {
       path: 'company',
       name: 'hr-company',
       component: () => import('../views/CompanySettingsView.vue'),

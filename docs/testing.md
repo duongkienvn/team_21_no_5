@@ -841,3 +841,6 @@ page with employee history. For Chromium, make Playwright available to Node
 (e.g. NODE_PATH), install its Chromium, leave loopback ports 5196 and 8196
 free and run `node tests/attendance-browser.mjs`. It creates a disposable
 database and separate sessions and disables outbound SMTP.
+The same suite exercises No11 edits with two sessions for the unique HR,
+a concurrent employee punch, deletion under lock and a forced trigger failure.
+The browser script checks Cancel, save, stale detail and lost connectivity.

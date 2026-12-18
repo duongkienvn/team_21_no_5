@@ -62,8 +62,8 @@ test('employee attendance history and Home use real PHP sessions and scoped data
     assert.fail(startupError?.message || readFileSync(path, 'utf8'))
   }
   const accepted = () => workers.map(({ path }) => [...readFileSync(path, 'utf8').matchAll(/Accepted/g)].length)
-  async function race(actions) {
-    const owner = spawn(php, ['tests/employee-attendance-fixture.php', 'hold-punch'], {
+  async function race(actions, operation='hold-punch') {
+    const owner = spawn(php, ['tests/employee-attendance-fixture.php', operation], {
       env, stdio: ['pipe', 'pipe', 'inherit'], timeout: 7000, killSignal: 'SIGKILL',
     })
     const closed = once(owner, 'close')
@@ -336,6 +336,77 @@ test('employee attendance history and Home use real PHP sessions and scoped data
         { check_in: '2025-03-01 08:35:01', check_out: '2025-03-01 12:30:01', late_minutes: 5, early_minutes: 299, work_minutes: 204 },
         { check_in: '2025-03-02 08:35:00', check_out: null, late_minutes: 0, early_minutes: 0, work_minutes: 0 },
       ])
+    })
+
+    await t.test('No11 detail, edit, stale HR, punch race, audit and No14 refresh', async () => {
+      const hr = await login('hr@technova.test')
+      const hr2 = await login('hr@technova.test','',1)
+      const other = await login('hr@codewave.test')
+      const edit = 'attendance-edit'
+      const date = '2024-02-14'
+      const detail = (day = date, id = 1) => 'attendance-detail&employee_id='+id+'&date='+day
+      const snapshot = await get(hr,detail())
+      assert.equal(snapshot.record,null)
+      const input = {employee_id:1, date, version:snapshot.version, check_in:'08:35',check_out:'16:30:00',
+        edited_reason:'ế'.repeat(255), company_id:2, edited_by:2, work_minutes:9, check_in_ip:'fake'}
+      for(const user of [employee,await login('admin'),client()]){
+        assert.equal((await user(detail())).code,403)
+        assert.equal((await user(edit,'POST',input)).code,403)
+      }
+      assert.equal((await other(detail())).code,404)
+      assert.equal((await other(edit,'POST',input)).code,404)
+      assert.equal((await hr(edit,'POST',input,{'X-CSRF-Token':''})).code,403)
+      for(const invalid of [{date:'2099-01-01'},{date:'2024-02-30'},{date:'2024-02-01'},{employee_id:0},
+        {employee_id:[]},{check_in:null},{check_out:'08:35'},{check_out:'07:00'},{check_out:'24:00'},
+        {check_in:[]},{edited_reason:'　 '},{edited_reason:'ế'.repeat(256)},{version:false}]){
+        assert.equal((await hr(edit,'POST',{...input,...invalid})).code,422,JSON.stringify(invalid))
+      }
+      assert.equal((await get(hr,detail())).record,null)
+      fixture('block-attendance')
+      try {
+        assert.equal((await hr(edit,'POST',input)).code,500)
+        assert.equal((await get(hr,detail())).record,null)
+      } finally { fixture('unblock-attendance') }
+      const deleted=await get(hr,detail(date,41))
+      const deletion=await race([hr,hr2].map(user=>()=>user(edit,'POST',{...input,employee_id:41,version:deleted.version})),'delete-grid-employee')
+      assert.deepEqual(deletion.map(r=>r.code),[404,404])
+      const writes=await race([hr,hr2].map(user=>()=>user(edit,'POST',input)))
+      assert.deepEqual(writes.map(r=>r.code).sort(),[200,409])
+      const created=await get(hr,detail())
+      const a=created.record
+      assert.deepEqual([a.late_minutes,a.early_minutes,a.work_minutes,a.edited_by,a.edited_reason,a.check_in_ip],
+        [0,60,415,1,input.edited_reason,null])
+      assert.ok(created.editor)
+      const personal=await get(employee,february)
+      assert.equal(row(personal,'14').edited_reason,input.edited_reason)
+      assert.equal(row(personal,'14').status,'S')
+      assert.equal(row(personal,'02').work_minutes,439)
+      const grid=await get(hr,'attendance-grid&month=2024-02&q=NV0001')
+      assert.equal(grid.items.find(i=>i.id===1).summary.work_days,5.5)
+      const leave=await get(hr,detail('2024-02-07'))
+      assert.equal(leave.approved_leave.length,1)
+      const update={...input,date:leave.date,version:leave.version,check_in:'08:36:01',check_out:null}
+      assert.equal((await hr(edit,'POST',update)).code,200)
+      const partial=await get(hr,detail(leave.date))
+      assert.equal(partial.record.late_minutes,6)
+      assert.equal(partial.record.check_in_ip,'192.0.2.5')
+      assert.equal(partial.record.check_out,null)
+      assert.deepEqual(leave.approved_leave,partial.approved_leave)
+      assert.equal((await hr(edit,'POST',update)).code,409)
+      assert.equal((await hr(edit,'POST',{...update,check_in:null,version:partial.version})).code,200)
+      assert.equal((await get(hr,detail(leave.date))).record.check_in,null)
+      fixture('reset-today')
+      const worker=await login('employee01@example.test','technova',1)
+      const today=(await get(worker,overview)).today
+      const empty=await get(hr,detail(today.date))
+      const punchRace=await race([()=>hr(edit,'POST',{...input,date:today.date,check_in:'00:00',check_out:null,version:empty.version}),
+        ()=>worker(checkIn,'POST',observed(today))])
+      assert.deepEqual(punchRace.map(r=>r.code).sort(),[200,409])
+      const saved=(await get(hr,detail(today.date))).record
+      assert.equal(saved.edited_by,punchRace[0].success?1:null)
+      fixture('lock-hr')
+      assert.equal((await hr(edit,'POST',input)).errors.auth,'invalid_session')
+      fixture('unlock-hr')
     })
 
     await t.test('tenant and coworker isolation, employment bounds and session revocation', async () => {

@@ -68,6 +68,10 @@ if (in_array($_GET['route'] ?? '', ['employee-attendance', 'employee-attendance-
     require_once __DIR__ . '/../app/controller/employee_attendance.php';
     (new EmployeeAttendanceController())->show($_GET, $_GET['route'] === 'employee-attendance');
 }
+if (in_array($_GET['route'] ?? '', ['attendance-detail', 'attendance-edit'], true)) {
+    require_once __DIR__ . '/../app/controller/attendance_edit.php';
+    (new AttendanceEditController())->handle($_GET['route'] === 'attendance-edit');
+}
 if (in_array($_GET['route'] ?? '', ['attendance', 'attendance-grid'], true)) {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);

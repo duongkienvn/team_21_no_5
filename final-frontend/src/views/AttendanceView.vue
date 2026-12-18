@@ -22,6 +22,7 @@ const {
   currentMonth,
   departments,
   result,
+  selection,
   pagination,
   rows,
   loading,
@@ -59,7 +60,7 @@ function describe(row, day) {
     (day.check_out ?? '—')
   )
 }
-watch(() => auth.identity?.id, clear)
+watch(() => auth.csrfToken, clear, { flush: 'sync' })
 watch(loading, () => (tip.value = ''))
 onMounted(() => load())
 </script>
@@ -106,7 +107,7 @@ onMounted(() => load())
         ✓ Đủ công · M Muộn · S Sớm · MS Muộn và sớm · P Phép · ½P Nửa phép · KL Không lương · • Đang
         làm · T Thiếu giờ ra · V Vắng · Xám Ngày nghỉ hoặc ngoài thời gian làm việc
       </p>
-      <p role="status" class="tip">{{ tip || 'Chọn ô để xem giờ vào và ra.' }}</p>
+      <p role="status" class="tip">{{ tip || 'Chọn ô để xem chi tiết và sửa công.' }}</p>
       <BaseTable :columns="columns" :rows="rows" caption="Bảng công tháng" :loading="loading">
         <template #row="{ row }">
           <th scope="row">
@@ -117,9 +118,13 @@ onMounted(() => load())
             :key="day.date"
             :class="{ off: !day.is_work_day || day.status === 'gray' }"
           >
-            <button
+            <RouterLink
               v-if="day.editable"
-              type="button"
+              :to="{
+                name: 'hr-attendance-edit',
+                params: { employeeId: row.id, date: day.date },
+                query: selection,
+              }"
               :title="describe(row, day)"
               :aria-label="describe(row, day) + ' ' + day.status"
               @focus="tip = describe(row, day)"
@@ -127,7 +132,7 @@ onMounted(() => load())
               @click="tip = describe(row, day)"
             >
               {{ day.status === 'gray' ? '' : day.status }}
-            </button>
+            </RouterLink>
           </td>
           <td v-for="(_, key) in totals" :key="key">{{ row.summary[key] }}</td>
         </template>
@@ -209,7 +214,10 @@ small {
 .off {
   background: var(--neutral-bg);
 }
-td button {
+td a {
+  display: grid;
+  place-items: center;
+  scroll-margin-inline-start: 185px;
   width: 38px;
   min-height: 40px;
   background: transparent;
@@ -217,7 +225,7 @@ td button {
   color: var(--primary);
   cursor: pointer;
 }
-td button:is(:focus, :hover) {
+td a:is(:focus, :hover) {
   background: var(--primary-soft);
   outline: 2px solid var(--primary);
 }

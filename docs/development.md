@@ -936,3 +936,21 @@ once on employed working days, including future approvals in the selected
 month. Complete punches during the other half earn half credit. The schema
 has no schedule history, so weekdays and half boundaries use current settings,
 while recorded minutes remain unchanged.
+
+### No11 HR corrections
+
+Open `/hr/attendance/:employeeId/:date/edit` with the applied grid query.
+GET `attendance-detail` takes employee_id and date, returning employee,
+date, nullable record (timestamps, original IPs, saved minutes and audit),
+editor, approved_leave and version. POST `attendance-edit` requires the same
+identity, version, explicit check_in/check_out (HH:mm[:ss] or null) and
+edited_reason (1–255 characters). A new row needs a check-in. Clearing an
+existing row retains audit and original IPs and requires HR to restore
+check-in per No14. Successful saves return employee_id and date and reload
+the grid. A lost response requires reading detail again.
+
+Like No14, lock employee first, then company and active user shared, then
+the target attendance for update. Coordinate this order with #45. Compare
+a digest of the keyed snapshot (including absence, punches and audit)
+under lock because updated has second precision. Return 409 on conflicts.
+The schema allows one HR per company and stores only the latest correction.

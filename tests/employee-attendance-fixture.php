@@ -95,6 +95,20 @@ switch ($operation) {
             work_time_date('2024-02-12')->setTime(10, 0), null, '', ['offset' => 0, 'page' => 1]);
         echo json_encode([$count() - $before, array_column($grid['items'], null, 'id')[1]['days']]);
         break;
+    case 'delete-grid-employee':
+        db()->beginTransaction();
+        db()->exec('DELETE FROM employees WHERE id=41 AND company_id=1');
+        echo "ready\n";
+        fflush(STDOUT);
+        fgets(STDIN);
+        db()->commit();
+        break;
+    case 'block-attendance':
+        db()->exec("CREATE TRIGGER fail_edit AFTER INSERT ON attendances FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'");
+        break;
+    case 'unblock-attendance':
+        db()->exec('DROP TRIGGER fail_edit');
+        break;
     case 'hold-punch':
         db()->beginTransaction();
         try {
