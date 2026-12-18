@@ -218,13 +218,15 @@
 
 ### No16 — NV tạo đơn nghỉ · BB · T4
 
-- [ ] **Mục tiêu/quyền:** NV chính mình; nhập → xác nhận → hoàn tất, giữ giá trị khi sửa lại.
-- [ ] **DB/backend:** đọc companies.work_days, phép NV và đơn chờ/đã duyệt; server tính days, INSERT pending với eid/cid session; sau lưu gửi email thật cho HR (tên, loại, thời gian, ngày, lý do, link duyệt).
-- [ ] **Frontend:** loại nghỉ1–4, ngày bắt đầu/kết thúc, cả ngày/sáng/chiều, preview số ngày, lý do, phép còn; JS chỉ preview, không là nguồn tính chính.
-- [ ] **Validation:** từ ngày không trước hôm nay quá7 ngày; end≥start và cùng năm; half_day1/2 chỉ cùng một ngày; reason bắt buộc ≤500; phải có ngày làm (days>0); chỉ đếm work_days, nửa ngày0,5.
-- [ ] **Quy tắc:** không chồng pending/approved, hai nửa khác buổi cùng ngày được; annual remaining=entitlement−approved−pending trong năm, không trừ ốm/KL/việc riêng; không xin vượt. Kiểm tra lại khi lưu và bảo đảm hai request không cùng giữ vượt phép.
-- [ ] **Nghiệm thu/kiểm thử:** weekend khác nhau theo tenant, nửa ngày/nghỉ không lương, end sang năm, đơn trùng và hai buổi khác nhau, vượt phép kể cả pending, gửi song song, eid khác bị chặn.
+- [x] **Mục tiêu/quyền:** NV chính mình; nhập → xác nhận → hoàn tất, giữ giá trị khi sửa lại.
+- [x] **DB/backend:** đọc companies.work_days, phép NV và đơn chờ/đã duyệt; server tính days, INSERT pending với eid/cid session; sau commit gọi mail_send cho HR (tên, loại, thời gian, ngày, lý do, link duyệt).
+- [x] **Frontend:** loại nghỉ1–4, ngày bắt đầu/kết thúc, cả ngày/sáng/chiều, preview số ngày, lý do, phép còn; JS chỉ preview, không là nguồn tính chính.
+- [x] **Validation:** từ ngày không trước hôm nay quá7 ngày; end≥start và cùng năm; half_day1/2 chỉ cùng một ngày; reason bắt buộc ≤500; phải có ngày làm (days>0); chỉ đếm work_days, nửa ngày0,5.
+- [x] **Quy tắc:** không chồng pending/approved, hai nửa khác buổi cùng ngày được; annual remaining=entitlement−approved−pending trong năm, không trừ ốm/KL/việc riêng; không xin vượt. Kiểm tra lại khi lưu và bảo đảm hai request không cùng giữ vượt phép.
+- [x] **Kiểm thử local với DB riêng và mail giả:** weekend khác nhau theo tenant, nửa ngày/nghỉ không lương, end sang năm, đơn trùng và hai buổi khác nhau, vượt phép kể cả pending, gửi song song, eid khác bị chặn.
 - [ ] **Phụ thuộc:** A auth/mail, B cấu hình/NV; C dùng chung công thức với No12/No15. Không có NC riêng.
+
+- [ ] **Bàn giao:** No12 cần route HR `/hr/leave`. Chưa nghiệm thu hộp thư thật hay CI từ xa. Xem [contract](development.md#employee-leave-creation-no16).
 
 ### No12 — HR duyệt/từ chối · BB · T4
 

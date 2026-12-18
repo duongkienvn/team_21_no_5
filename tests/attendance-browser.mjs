@@ -3,106 +3,213 @@ import { createRequire } from 'node:module'
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const php = process.env.PHP_BIN || 'php'
-const env = { ...process.env, DB_NAME: 'hrm_employee_attendance_test_'+randomBytes(6).toString('hex'),
-  SMTP_HOST:'', CORS_ORIGINS:'http://127.0.0.1:5196', VITE_API_BASE_URL:'http://127.0.0.1:8196' }
-const fixture = operation => execFileSync(php,['tests/employee-attendance-fixture.php',operation],{env,timeout:20000})
-const dir=mkdtempSync(join(tmpdir(),'grid-'))
-const workers=[]
-async function start(command,args,url,cwd='.') {
-  const child=spawn(command,args,{cwd,env,stdio:'ignore'})
-  workers.push({child,closed:once(child,'close')})
-  for(let i=0;i<80 && child.exitCode===null;i++){
+const env = {
+  ...process.env,
+  DB_NAME: 'hrm_employee_attendance_test_' + randomBytes(6).toString('hex'),
+  SMTP_HOST: '',
+  CORS_ORIGINS: 'http://127.0.0.1:5196',
+  VITE_API_BASE_URL: 'http://127.0.0.1:8196',
+}
+const fixture = (operation) =>
+  execFileSync(php, ['tests/employee-attendance-fixture.php', operation], { env, timeout: 20000 })
+const dir = mkdtempSync(join(tmpdir(), 'grid-'))
+const workers = []
+async function start(command, args, url, cwd = '.') {
+  const child = spawn(command, args, { cwd, env, stdio: 'ignore' })
+  workers.push({ child, closed: once(child, 'close') })
+  for (let i = 0; i < 80 && child.exitCode === null; i++) {
     await delay(100)
-    if(await fetch(url,{signal:AbortSignal.timeout(1000)}).then(r=>r.ok,()=>false)){
-      assert.equal(child.exitCode,null)
+    if (
+      await fetch(url, { signal: AbortSignal.timeout(1000) }).then(
+        (r) => r.ok,
+        () => false,
+      )
+    ) {
+      assert.equal(child.exitCode, null)
       return
     }
   }
-  throw Error('Cannot start '+url)
+  throw Error('Cannot start ' + url)
 }
 let browser
-try{
+try {
   fixture('create')
   fixture('grid')
-  await start(php,['-d','session.save_path='+dir,'-S','127.0.0.1:8196','-t','final-api/web'],env.VITE_API_BASE_URL+'/index.php?route=health')
-  await start(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5196','--strictPort'],env.CORS_ORIGINS,'final-frontend')
-  browser=await chromium.launch()
-  for(const width of [1440,390]){
-    const login=async(employee=false)=>{
-      const context=await browser.newContext({viewport:{width,height:860}})
-      const page=await context.newPage()
+  await start(
+    php,
+    ['-d', 'session.save_path=' + dir, '-S', '127.0.0.1:8196', '-t', 'final-api/web'],
+    env.VITE_API_BASE_URL + '/index.php?route=health',
+  )
+  await start(
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5196', '--strictPort'],
+    env.CORS_ORIGINS,
+    'final-frontend',
+  )
+  browser = await chromium.launch()
+  for (const width of [1440, 390]) {
+    const login = async (employee = false) => {
+      const context = await browser.newContext({ viewport: { width, height: 860 } })
+      const page = await context.newPage()
       page.setDefaultTimeout(7000)
-      await page.goto(env.CORS_ORIGINS+'/login')
-      if(employee) await page.fill('#login-company_code','technova')
-      await page.fill('#login-username',employee?'employee01@example.test':'hr@technova.test')
-      await page.fill('#login-password','Demo@123')
+      await page.goto(env.CORS_ORIGINS + '/login')
+      if (employee) await page.fill('#login-company_code', 'technova')
+      await page.fill('#login-username', employee ? 'employee01@example.test' : 'hr@technova.test')
+      await page.fill('#login-password', 'Demo@123')
       await page.click('.login-submit')
       await page.waitForURL('**/home')
       return page
     }
-    const page=await login()
-    await page.goto(env.CORS_ORIGINS+'/hr/attendance')
+    if (width === 1440) {
+      const smoke = await browser.newPage({ viewport: { width, height: 860 } })
+      await smoke.goto(env.CORS_ORIGINS + '/login')
+      await smoke.waitForSelector('#login-username')
+      const homeChecks = await smoke.evaluate(
+        readFileSync('tests/home-browser.js', 'utf8') + '\nhomeBrowserTest()',
+      )
+      console.log('Home checks', homeChecks.length)
+      await smoke.close()
+    }
+    const page = await login()
+    await page.goto(env.CORS_ORIGINS + '/foundation')
+    await page.waitForSelector('#component-search')
+    const checks = await page.evaluate(readFileSync('tests/browser-smoke.js', 'utf8') + '\nfoundationSmokeTest()')
+    console.log('Foundation checks', width, checks.length)
+    await page.goto(env.CORS_ORIGINS + '/hr/attendance')
     await page.locator('.attendance tbody th').first().waitFor()
-    await page.fill('#attendance-month','2024-02')
+    await page.fill('#attendance-month', '2024-02')
     await page.click('.attendance [type=submit]')
-    await page.locator('.attendance h2').filter({hasText:'2024-02'}).waitFor()
+    await page.locator('.attendance h2').filter({ hasText: '2024-02' }).waitFor()
     await page.click('[aria-label="Trang sau"]')
-    await page.locator('.page-number').filter({hasText:'2'}).waitFor()
-    await page.selectOption('#department','1')
-    await page.fill('#keyword','NV0001')
-    await page.route('**/*route=attendance-grid',r=>r.abort(),{times:1})
+    await page.locator('.page-number').filter({ hasText: '2' }).waitFor()
+    await page.selectOption('#department', '1')
+    await page.fill('#keyword', 'NV0001')
+    await page.route('**/*route=attendance-grid', (r) => r.abort(), { times: 1 })
     await page.click('.attendance [type=submit]')
-    await page.getByText('Thử lại',{exact:true}).click()
-    const cell=page.locator('[title^="NV0001 · 2024-02-02"]')
+    await page.getByText('Thử lại', { exact: true }).click()
+    const cell = page.locator('[title^="NV0001 · 2024-02-02"]')
     await cell.focus()
-    assert.match(await page.innerText('.tip'),/08:46:00/)
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    assert.match(await page.innerText('.tip'), /08:46:00/)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await cell.click()
-    await page.getByRole('button',{name:'Hủy'}).click()
+    await page.getByRole('button', { name: 'Hủy' }).click()
     await cell.waitFor()
-    assert.equal(await page.inputValue('#keyword'),'NV0001')
-    assert.equal(await page.inputValue('#department'),'1')
-    const missing=page.locator('[title^="NV0001 · 2024-02-'+(width===390?'15':'14')+'"]')
+    assert.equal(await page.inputValue('#keyword'), 'NV0001')
+    assert.equal(await page.inputValue('#department'), '1')
+    const missing = page.locator('[title^="NV0001 · 2024-02-' + (width === 390 ? '15' : '14') + '"]')
     await missing.click()
-    await page.getByRole('button',{name:'Lưu'}).click()
+    await page.getByRole('button', { name: 'Lưu' }).click()
     await page.getByText('Hãy nhập lý do sửa công.').first().waitFor()
-    await page.fill('#check_in','08:30:00')
-    await page.fill('#check_out','17:30:00')
-    await page.fill('#edited_reason','Đối chiếu')
-    await page.getByRole('button',{name:'Lưu'}).click()
+    await page.fill('#check_in', '08:30:00')
+    await page.fill('#check_out', '17:30:00')
+    await page.fill('#edited_reason', 'Đối chiếu')
+    await page.getByRole('button', { name: 'Lưu' }).click()
     await missing.waitFor()
-    assert.match(await missing.getAttribute('title'),/17:30/)
+    assert.match(await missing.getAttribute('title'), /17:30/)
     await missing.click()
-    await page.fill('#edited_reason','Kiểm tra xung đột')
-    const second=await page.context().newPage()
+    await page.fill('#edited_reason', 'Kiểm tra xung đột')
+    const second = await page.context().newPage()
     await second.goto(page.url())
-    await second.fill('#edited_reason','Cập nhật khác')
-    await second.getByRole('button',{name:'Lưu'}).click()
-    await second.waitForURL(url=>url.pathname==='/hr/attendance')
+    await second.fill('#edited_reason', 'Cập nhật khác')
+    await second.getByRole('button', { name: 'Lưu' }).click()
+    await second.waitForURL((url) => url.pathname === '/hr/attendance')
     await second.close()
-    await page.getByRole('button',{name:'Lưu'}).click()
+    await page.getByRole('button', { name: 'Lưu' }).click()
     await page.getByText('Tải lại chi tiết').click()
     await page.getByText(/Cập nhật khác/).waitFor()
-    await page.fill('#edited_reason','Mất kết nối')
-    await page.route('**/*route=attendance-edit',r=>r.abort(),{times:1})
-    await page.getByRole('button',{name:'Lưu'}).click()
+    await page.fill('#edited_reason', 'Mất kết nối')
+    await page.route('**/*route=attendance-edit', (r) => r.abort(), { times: 1 })
+    await page.getByRole('button', { name: 'Lưu' }).click()
     await page.getByText(/Chưa xác định kết quả/).waitFor()
+    fixture('lock-hr')
+    await page.getByText('Tải lại chi tiết').click()
+    await page.waitForURL((url) => url.pathname === '/login')
+    assert.equal(await page.locator('#edited_reason').count(), 0)
+    fixture('unlock-hr')
     await page.close()
-    console.log('PASS',width)
+    fixture('leave-setup')
+    const nv = await login(true)
+    await nv.locator('.home-features [href="/employee/attendance"]').click()
+    await nv.fill('#employee-attendance-month', '2024-02')
+    await nv.click('.month-filter [type=submit]')
+    await nv.getByText('HR đã sửa: Cập nhật khác').first().waitFor()
+    await nv.goto(env.CORS_ORIGINS + '/employee/home')
+    const summary = nv.locator('#employee-leave-summary')
+    await summary.getByText('0 đơn').waitFor()
+    await nv.locator('.home-features [href="/employee/leave/new"]').click()
+    const submit = () => nv.getByRole('button', { name: 'Xác nhận', exact: true }).click()
+    const register = () => nv.getByRole('button', { name: 'Đăng ký', exact: true }).click()
+    await submit()
+    await nv.getByText('Hãy nhập lý do.').waitFor()
+    await nv.selectOption('#leave-type', '1')
+    const serverYear = Number((await nv.innerText('.balance')).match(/\d{4}/)[0])
+    const date = new Date(Date.UTC(serverYear, 11, 31))
+    while ([6, 0].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() - 1)
+    const selected = date.toISOString().slice(0, 10)
+    await nv.fill('#start-date', selected)
+    await nv.locator('#end-date:enabled').fill(selected)
+    await nv.selectOption('#period', '1')
+    await nv.fill('#reason', 'Nghỉ buổi sáng')
+    await nv.getByText(/dự kiến · 0,5/).waitFor()
+    await submit()
+    await nv.getByRole('button', { name: 'Sửa lại' }).click()
+    assert.equal(await nv.inputValue('#reason'), 'Nghỉ buổi sáng')
+    await submit()
+    await nv.getByRole('button', { name: 'Đăng ký', exact: true }).waitFor()
+    assert.deepEqual(JSON.parse(fixture('leave-state')), [])
+    assert.ok(await nv.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await register()
+    await nv.getByText('Bạn đã đăng ký thành công đơn nghỉ.').waitFor()
+    await nv.getByText(/chưa xác nhận được việc gửi email/).waitFor()
+    await nv.getByText('Trở về trang chủ').click()
+    await summary.getByText('1 đơn').waitFor()
+    await summary.getByText('0,5 ngày').waitFor()
+    await nv.locator('.home-features [href="/employee/leave/new"]').click()
+    await nv.selectOption('#leave-type', '2')
+    await nv.fill('#start-date', selected)
+    await nv.locator('#end-date:enabled').fill(selected)
+    await nv.fill('#reason', 'Nghỉ ốm')
+    await submit()
+    await nv.getByText(/Đã có đơn nghỉ khác/).waitFor()
+    await nv.selectOption('#period', '2')
+    await submit()
+    await nv.route(
+      '**/*route=employee-leave-create',
+      async (route) => {
+        await route.fetch()
+        await route.abort()
+      },
+      { times: 1 },
+    )
+    await register()
+    await nv.getByText(/Chưa xác định kết quả đăng ký/).waitFor()
+    assert.equal(JSON.parse(fixture('leave-state')).length, 2)
+    assert.equal(await nv.getByRole('button', { name: 'Đăng ký', exact: true }).count(), 0)
+    await nv.getByText('Trở về trang chủ').click()
+    await summary.getByText('2 đơn').waitFor()
+    await nv.locator('.home-features [href="/employee/leave/new"]').click()
+    await nv.fill('#reason', 'Dữ liệu phiên cũ')
+    fixture('lock-hr')
+    await submit()
+    await nv.waitForURL((url) => url.pathname === '/login')
+    assert.equal(await nv.locator('#reason').count(), 0)
+    fixture('unlock-hr')
+    await nv.close()
+    console.log('PASS', width)
   }
-}finally{
+} finally {
   await browser?.close()
-  for(const {child,closed} of workers){
-    if(child.exitCode===null) child.kill('SIGKILL')
+  for (const { child, closed } of workers) {
+    if (child.exitCode === null) child.kill('SIGKILL')
     await closed
   }
-  rmSync(dir,{recursive:true,force:true})
+  rmSync(dir, { recursive: true, force: true })
   fixture('drop')
 }

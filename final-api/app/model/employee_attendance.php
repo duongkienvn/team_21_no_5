@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../common/attendance_calendar.php';
+require_once __DIR__ . '/leave_balance.php';
 
 final class EmployeeAttendanceModel
 {
@@ -45,24 +46,10 @@ final class EmployeeAttendanceModel
         $requests = $approved->fetchAll();
 
         $year = (int) $now->format('Y');
-        $leave = $this->db->prepare(
-            'SELECT COUNT(CASE WHEN status = 1 THEN 1 END) AS pending_count,
-                    COALESCE(SUM(CASE WHEN leave_type = 1 AND start_date BETWEEN :first AND :last
-                                THEN days END), 0) AS annual_reserved
-             FROM leave_requests WHERE company_id = :cid AND employee_id = :eid AND status IN (1, 2)'
-        );
-        $leave->execute($scope + ['first' => "$year-01-01", 'last' => "$year-12-31"]);
-        $quota = $leave->fetch();
-
         $schedule = work_time_config($employee);
         $data = [
             'current_month' => $now->format('Y-m'),
-            'leave' => [
-                'year' => $year,
-                'annual_remaining' => ((int) ($employee['leave_days_per_year'] * 2)
-                    - (int) ($quota['annual_reserved'] * 2)) / 2,
-                'pending_count' => (int) $quota['pending_count'],
-            ],
+            'leave' => leave_balance($this->db, $companyId, $employeeId, $year, $employee['leave_days_per_year']),
         ];
 
         $calendar = attendance_calendar($first, $last, $now, $schedule, $employee, $attendance, $requests);

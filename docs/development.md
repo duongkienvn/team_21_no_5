@@ -556,8 +556,8 @@ generate, store, expire, consume or replace tokens; those checks belong in the f
 
 The employee-password route and its [public token APIs](authentication.md#employee-invitation-and-password-reset-no13)
 and HR [activation](authentication.md#hr-account-activation-no4) are implemented. Neither flow automatically logs in. Configure
-the frontend server's SPA fallback and any Vite/router subpath base consistently. For C's future No16 HR
-notification, propose `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
+the frontend server's SPA fallback and any Vite/router subpath base consistently. The No16 HR
+notification targets the pending No12 path `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
 tenant authorization, not an activation token. Business code must not log token URLs.
 
 ## Admin HR password reset (No2)
@@ -852,7 +852,7 @@ applicable, `edited_reason`, and `approved_leave` as display labels. Past months
 show every date; the server month stops at today. Out-of-employment days without
 punches are gray. Current company work days classify historical dates because the
 schema stores no schedule history. The saved late, early and work minutes are
-preserved. The leave labels use the No16 codes until #33 supplies their shared map.
+preserved. Leave labels use the shared #33 map.
 
 The monthly work card counts complete punches during employment, including valid
 punches on non-work days. With exactly one approved half-day on a work day, credit
@@ -916,8 +916,7 @@ automatically.
 The history view reloads the displayed month when a confirmed or recovered
 write changes data for the current server month. It supersedes any earlier GET
 for that month and keeps the month selector value. A past month remains
-selected and uses its existing rows. Verify the shared #34 configuration UI
-and #33 leave labels when they land.
+selected and uses its existing rows.
 
 ### No11 monthly grid
 
@@ -954,3 +953,37 @@ the target attendance for update. Coordinate this order with #45. Compare
 a digest of the keyed snapshot (including absence, punches and audit)
 under lock because updated has second precision. Return 409 on conflicts.
 The schema allows one HR per company and stores only the latest correction.
+
+### Employee leave creation (No16)
+
+The employee Home shortcut and sidebar open `/employee/leave/new`. All
+routes use the standard JSON envelope, live Employee and HR checks, and
+session employee/company IDs. Both POSTs require JSON objects and CSRF.
+
+| Method | route | Contract |
+| --- | --- | --- |
+| GET | `employee-leave-options` | Optional year (YYYY), defaults to server year. Returns today, minimum, types, periods, work_days and No14 leave balance. |
+| POST | `employee-leave-validate` | Send leave_type, start_date, end_date, half_day, reason. Returns normalized fields, type and period labels, days and leave. Read only. |
+| POST | `employee-leave-create` | Same input. HTTP 201 returns canonical fields, id, status 1, updated leave and nullable email_warning. |
+
+Codes follow define.php. The inclusive range starts at most seven calendar
+days before today in Asia/Ho_Chi_Minh and stays within one year. Half days
+require one working date. The browser shows an estimate. PHP counts half
+units using company work_days. Pending and approved date ranges block all
+types except opposite halves on one date. Only annual requests in those
+statuses reserve quota by start year. No14 and No16 use leave_balance,
+including negative balances and all-year pending counts. The schema has
+one current employee entitlement and one calendar, with no year versions.
+
+Final creation locks the employee, then the company and active HR as for
+No11, then checks overlap and balance with locking reads. No12 and No15
+writers should follow this order. Approval fields remain null. Confirmation
+never reserves time. The Vue client refreshes the No14 store after success
+or an uncertain response and never automatically retries a POST.
+
+After commit, mail_send attempts one notification to the tenant HR, using
+the validated FRONTEND_PUBLIC_URL base and `/hr/leave`. The No12 owner
+still needs to register this protected route. Missing configuration, SMTP
+failure or uncertain delivery leaves the saved request intact with an
+email_warning. There is no outbox or automatic resend. On a lost response
+check pending requests or contact HR before resubmitting.

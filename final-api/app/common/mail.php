@@ -127,9 +127,17 @@ function mail_escape_html(#[SensitiveParameter] string $value): string
 function mail_token_url(string $purpose, #[SensitiveParameter] string $token): string
 {
     $routes = ['hr_activation' => '/activate', 'employee_password' => '/employee/password'];
+    if (!isset($routes[$purpose]) || $token === '') {
+        throw new RuntimeException('Invalid mail link configuration or input.');
+    }
+    return mail_frontend_base() . $routes[$purpose] . '?' . http_build_query(['token' => $token], '', '&', PHP_QUERY_RFC3986);
+}
+
+function mail_frontend_base(): string
+{
     $base = config('FRONTEND_PUBLIC_URL', '');
     $parts = is_string($base) ? parse_url($base) : false;
-    if (!isset($routes[$purpose]) || $token === '' || !is_string($base) || !filter_var($base, FILTER_VALIDATE_URL)
+    if (!is_string($base) || !filter_var($base, FILTER_VALIDATE_URL)
         || preg_match('/[\x00-\x20\x7f\\\\]/', $base) || $parts === false
         || !isset($parts['scheme'], $parts['host'])
         || isset($parts['user']) || isset($parts['pass'])
@@ -140,5 +148,5 @@ function mail_token_url(string $purpose, #[SensitiveParameter] string $token): s
         || !preg_match('#^(/[a-zA-Z0-9_~-]+)*/?$#', $parts['path'] ?? '')) {
         throw new RuntimeException('Invalid mail link configuration or input.');
     }
-    return rtrim($base, '/') . $routes[$purpose] . '?' . http_build_query(['token' => $token], '', '&', PHP_QUERY_RFC3986);
+    return rtrim($base, '/');
 }

@@ -24,7 +24,7 @@ async function homeBrowserTest() {
     const sidebar=document.querySelector('.app-shell > .sidebar')
     check(JSON.stringify([...sidebar.querySelectorAll('[data-nav-id]')].map(n=>n.dataset.navId))===JSON.stringify(expected[role]), `${role}: exact role navigation`)
     const links = [...sidebar.querySelectorAll('a:not([aria-current="page"])')].map(link => link.pathname)
-    check(JSON.stringify(links)===JSON.stringify(role==='hr'?['/hr/attendance']:[]), `${role}: only implemented features have links`)
+    check(JSON.stringify(links)===JSON.stringify({admin:['/admin/accounts'],hr:['/hr/company','/hr/departments','/hr/employees','/hr/attendance'],employee:['/employee/attendance','/employee/leave/new']}[role]), `${role}: only implemented features have links`)
     check(sidebar.querySelector('[aria-current="page"]').textContent.trim()==='Trang chủ', `${role}: Home is active`)
     const trigger=document.querySelector('[data-account-trigger]');trigger.click();await settle()
     check(document.querySelectorAll('[data-profile-link]').length===(role==='admin'?0:1), `${role}: profile visibility`)

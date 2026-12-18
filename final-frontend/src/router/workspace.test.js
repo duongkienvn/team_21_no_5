@@ -396,3 +396,20 @@ test('header metadata uses account data, minute precision, safe avatar paths and
   }
   assert.equal(workspaceSession({ identity: null }, base), null)
 })
+
+test('attendance editing and leave creation keep the correct sidebar and role', async () => {
+  for (const [role, path, nav] of [
+    ['hr', '/hr/attendance/1/2024-02-01/edit', 'attendance'],
+    ['employee', '/employee/leave/new', 'leave-create'],
+  ]) {
+    const router = routerFor(role)
+    await router.push(path)
+    assert.equal(router.currentRoute.value.meta.navId, nav)
+    assert.deepEqual(router.currentRoute.value.meta.roles, [role])
+    for (const other of ['hr', 'admin', 'employee', null].filter((r) => r !== role)) {
+      const denied = routerFor(other)
+      await denied.push(path)
+      assert.equal(denied.currentRoute.value.name, 'login')
+    }
+  }
+})
