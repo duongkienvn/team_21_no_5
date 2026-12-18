@@ -84,6 +84,17 @@ if (in_array($operation, ['create', 'drop'], true)) {
 }
 
 switch ($operation) {
+    case 'grid':
+        require_once __DIR__ . '/../final-api/app/model/attendance_grid.php';
+        db()->exec("INSERT INTO employees(company_id,department_id,code,name,email,gender,job_title,level,contract_type,join_date,leave_days_per_year)
+                    SELECT 1,department_id,CONCAT('Z',code),CONCAT('Lưới %_',name),CONCAT('z',email),gender,job_title,level,contract_type,'2024-01-01',1
+                    FROM employees WHERE company_id=1");
+        $count = static fn () => (int) db()->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
+        $before = $count();
+        $grid = (new AttendanceGridModel(db()))->read(1, work_time_date('2024-02-01'),
+            work_time_date('2024-02-12')->setTime(10, 0), null, '', ['offset' => 0, 'page' => 1]);
+        echo json_encode([$count() - $before, array_column($grid['items'], null, 'id')[1]['days']]);
+        break;
     case 'hold-punch':
         db()->beginTransaction();
         try {

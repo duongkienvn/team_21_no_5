@@ -918,3 +918,21 @@ write changes data for the current server month. It supersedes any earlier GET
 for that month and keeps the month selector value. A past month remains
 selected and uses its existing rows. Verify the shared #34 configuration UI
 and #33 leave labels when they land.
+
+### No11 monthly grid
+
+HR GET `attendance-grid` accepts optional month (YYYY-MM through server month),
+department_id, literal q (100 characters) and page (20 employees). T2 GET
+`attendance` remains unchanged. One snapshot returns current_month, month,
+departments, calendar, pagination and items ordered by department name/id then
+code/id. Each item's id and days[].date identify the cell. Only editable days
+are within employment through today. No14 and No11 share attendance_calendar
+and #33 labels. Future cells are blank. Gray denotes days off without punches
+or outside employment. Approved KL/½P/P precedes open •/T, MS/M/S, ✓ and V.
+V counts elapsed working days with neither punch nor approval (today after end).
+Summary includes No14 work_days, late_count, early_count and unpaid_leave_days,
+plus paid_leave_days (types 1, 2, 4) and absent_days. Approved slots count
+once on employed working days, including future approvals in the selected
+month. Complete punches during the other half earn half credit. The schema
+has no schedule history, so weekdays and half boundaries use current settings,
+while recorded minutes remain unchanged.

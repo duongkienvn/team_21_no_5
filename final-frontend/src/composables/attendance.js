@@ -12,46 +12,56 @@ export function attendanceMonth(now = new Date()) {
   return `${year}-${month}`
 }
 
-export function useAttendance(request = api.get, initialMonth = attendanceMonth()) {
+export function useAttendance(request = api.get, initialMonth = '', filters = {}) {
   const draftMonth = ref(initialMonth)
-  const selection = ref({ month: initialMonth, page: 1 })
+  const department = ref(filters.department_id || '')
+  const keyword = ref(filters.q || '')
+  const currentMonth = ref('')
+  const departments = ref([])
+  const params = (page) => ({
+    ...(draftMonth.value && { month: draftMonth.value }),
+    ...(department.value && { department_id: department.value }),
+    ...(keyword.value && { q: keyword.value }),
+    page,
+  })
+  const selection = ref(params(filters.page || 1))
   const result = ref(null)
   const loading = ref(false)
   const error = ref(null)
   const lifetime = new AbortController()
   onScopeDispose(() => lifetime.abort())
 
-  const pagination = computed(() =>
-    result.value?.month === selection.value.month ? result.value.pagination : null,
-  )
-  const rows = computed(() =>
-    pagination.value
-      ? result.value.items.map((row) => ({
-          ...row,
-          key: `${row.work_date}/${row.employee_code}`,
-          check_in: row.check_in?.slice(11) ?? '—',
-          check_out: row.check_out?.slice(11) ?? '—',
-          late_minutes: row.late_minutes ?? '—',
-          early_minutes: row.early_minutes ?? '—',
-          work_minutes: row.work_minutes ?? '—',
-        }))
-      : [],
-  )
+  const pagination = computed(() => result.value?.pagination ?? null)
+  const rows = computed(() => result.value?.items ?? [])
+  function clear() {
+    lifetime.abort()
+    departments.value = []
+    result.value = null
+  }
 
   async function load(next = selection.value) {
     if (loading.value || lifetime.signal.aborted) return
+    result.value = null
     selection.value = next
     loading.value = true
     error.value = null
     try {
-      const { data } = await request('attendance', { params: next, signal: lifetime.signal })
-      if (!lifetime.signal.aborted) result.value = data
+      const { data } = await request('attendance-grid', { params: next, signal: lifetime.signal })
+      if (!lifetime.signal.aborted) {
+        result.value = data
+        selection.value = { ...next, month: data.month }
+        if (!draftMonth.value) draftMonth.value = data.month
+        currentMonth.value = data.current_month
+        departments.value = data.departments || []
+      }
     } catch (cause) {
       if (!lifetime.signal.aborted) {
+        if (cause.status === 403 || cause.status === 401) clear()
         error.value = {
+          ...cause.errors,
           month: cause.errors?.month || '',
           message:
-            cause.status === 0
+            cause.status === 0 || cause.status === 404 || cause.status === 422
               ? cause.message
               : 'Không thể tải dữ liệu chấm công. Vui lòng thử lại.',
         }
@@ -63,13 +73,20 @@ export function useAttendance(request = api.get, initialMonth = attendanceMonth(
 
   return {
     draftMonth,
+    department,
+    keyword,
+    currentMonth,
+    departments,
+    selection,
+    result,
+    clear,
     month: computed(() => selection.value.month),
     pagination,
     rows,
     loading,
     error,
     load,
-    submit: () => load({ month: draftMonth.value, page: 1 }),
-    changePage: ({ page }) => load({ month: selection.value.month, page }),
+    submit: () => load(params(1)),
+    changePage: ({ page }) => load({ ...selection.value, page }),
   }
 }

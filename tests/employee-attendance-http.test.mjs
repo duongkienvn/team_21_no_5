@@ -162,6 +162,48 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       assert.doesNotMatch(JSON.stringify(result), /192\.0\.2\.5|check_in_ip|employee_id|company_id|Cùng công ty|Khác công ty/)
     })
 
+    await t.test('No11 grid uses six selects, scoped paging and No14 calendar arithmetic', async () => {
+      const hr = await login('hr@technova.test')
+      const other = await login('hr@codewave.test')
+      const grid = 'attendance-grid&month=2024-02'
+      const [queries, days] = JSON.parse(fixture('grid'))
+      assert.equal(queries, 6)
+      assert.equal(days[11].status, '•')
+      assert.ok(days.slice(12).every(d => !d.editable && d.status === ''))
+      for (const user of [employee, await login('admin'), client()]) assert.equal((await user(grid)).code,403)
+      for (const bad of ['page=0','page[]=1','department_id[]=1','q[]=x','month=9999-01','per_page=10','q='+'x'.repeat(101)]) {
+        assert.equal((await hr(grid+'&'+bad)).code,422,bad)
+      }
+      assert.equal((await other(grid+'&department_id=1')).code,404)
+      const first = await get(hr, grid+'&company_id=2')
+      const second = await get(hr, grid+'&page=2')
+      assert.equal(first.items.length,20)
+      assert.equal(first.pagination.total,22)
+      assert.equal(second.items.length,2)
+      assert.equal((await get(hr,grid+'&page=3')).items.length,0)
+      const all = first.items.concat(second.items)
+      assert.equal(new Set(all.map(r=>r.id)).size,22)
+      assert.deepEqual(all, [...all].sort((a,b)=>first.departments.findIndex(d=>d.name===a.department_name)-first.departments.findIndex(d=>d.name===b.department_name) || a.code.localeCompare(b.code)))
+      assert.equal((await get(hr, grid+'&q=%25_')).pagination.total,20)
+      assert.equal((await get(hr, grid+'&q='+encodeURIComponent('Lưới')+'&department_id=1')).pagination.total,all.filter(r=>r.department_name===first.departments.find(d=>d.id===1).name && r.code.startsWith('Z')).length)
+      const item = (await get(hr, grid+'&q=NV0001&department_id=1')).items.find(r=>r.id===1)
+      const personal = await get(employee,february)
+      assert.deepEqual(item.days.map(d=>d.status),personal.days.map(d=>d.status))
+      assert.equal(item.days[1].work_minutes,439)
+      assert.deepEqual(item.summary,{...personal.summary,paid_leave_days:4.5,absent_days:11})
+      assert.doesNotMatch(JSON.stringify(first),/edited_reason|check_in_ip|888|Khác công ty/)
+      assert.equal((await get(other,grid)).items[0].days[1].work_minutes,888)
+      for(const [month,n] of [['2023-02',28],['2024-02',29],['2024-03',31],['2024-04',30]]) {
+        assert.equal((await get(hr,'attendance-grid&month='+month)).calendar.length,n)
+      }
+      const march=(await get(hr,'attendance-grid&month=2024-03&q=NV0002')).items.find(r=>r.id===2)
+      assert.equal(march.days[13].editable,true)
+      assert.equal(march.days[14].editable,false)
+      fixture('lock-hr')
+      assert.equal((await hr(grid)).errors.auth,'invalid_session')
+      fixture('unlock-hr')
+    })
+
     await t.test('No15 quota follows server year, excludes other types and can be negative', async () => {
       const past = await get(employee, february)
       const home = await get(employee, overview + '&company_id=2&employee_id=21')

@@ -208,9 +208,9 @@
 
 - [x] **T2 — bảng công mẫu:** HR xem dữ liệu công theo tháng từ DB qua `/hr/attendance`. Tháng 10 và 11/2026 có dữ liệu mẫu ở cả hai công ty.
 - [ ] **Mục tiêu/quyền T4:** HR xem lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
-- [ ] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
-- [ ] **Frontend:** tháng hiện tại mặc định, phòng/keyword mã-tên; cột ngày/thứ/ngày nghỉ, tooltip giờ; tổng Công/Muộn/Sớm/Phép/KL/Vắng, chú giải. Công đủ vào/ra, 0,5 nếu nửa ngày phép và làm nửa còn lại; phép có lương gồm loại1/2/4.
-- [ ] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
+- [x] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
+- [x] **Frontend:** tháng hiện tại mặc định, phòng/keyword mã-tên; cột ngày/thứ/ngày nghỉ, tooltip giờ; tổng Công/Muộn/Sớm/Phép/KL/Vắng, chú giải. Công đủ vào/ra, 0,5 nếu nửa ngày phép và làm nửa còn lại; phép có lương gồm loại1/2/4.
+- [x] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
 - [ ] **Sửa công DB/backend:** cho INSERT hoặc UPDATE, reason bắt buộc ≤255; có out phải có in và out>in; ngày≤hôm nay; NV cùng tenant; tính lại theo cấu hình hiện tại, ghi edited_by/reason. Composite FK cùng công ty.
 - [ ] **Nghiệm thu/kiểm thử:** tháng tương lai bị chặn; NV nghỉ giữa tháng, ngày trước join/sau resign, nửa phép, thứ Bảy khác nhau giữa hai công ty; NV gọi sửa bị403; editor khác tenant bị chặn; tổng đối chiếu SQL.
 - [ ] **NC:** popup chi tiết/sửa; export toàn bộ kết quả lọc (không chỉ trang), `attendance_YYYY-mm.csv`, UTF-8 BOM/fputcsv, chống CSV injection. T5 tùy chọn sau BB.
