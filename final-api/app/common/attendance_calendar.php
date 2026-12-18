@@ -50,9 +50,7 @@ function attendance_calendar(
             }
         }
 
-        $leaveTypes = array_unique(array_column($covering, 'leave_type'), SORT_NUMERIC);
-        sort($leaveTypes, SORT_NUMERIC);
-        $days[] = [
+        $cell = [
             'date' => $date,
             'weekday' => (int) $day->format('N'),
             'is_work_day' => $isWorkDay,
@@ -62,17 +60,19 @@ function attendance_calendar(
             'work_minutes' => $hasIn && $hasOut ? (int) $record['work_minutes'] : null,
             'late_minutes' => $hasIn ? (int) $record['late_minutes'] : null,
             'early_minutes' => $hasIn && $hasOut ? (int) $record['early_minutes'] : null,
-            'edited_reason' => $record['edited_reason'] ?? null,
-            'approved_leave' => array_map(static fn ($type) => LEAVE_TYPES[$type], $leaveTypes),
         ];
         if ($grid) {
-            $index = array_key_last($days);
-            unset($days[$index]['edited_reason'], $days[$index]['approved_leave']);
-            $days[$index]['editable'] = $employed && $date <= $today;
-            if (!$employed) {
-                $days[$index]['status'] = 'gray';
+            $cell['editable'] = $employed && $date <= $today;
+            if (!$employed && $date <= $today) {
+                $cell['status'] = 'gray';
             }
+        } else {
+            $leaveTypes = array_unique(array_column($covering, 'leave_type'), SORT_NUMERIC);
+            sort($leaveTypes, SORT_NUMERIC);
+            $cell['edited_reason'] = $record['edited_reason'] ?? null;
+            $cell['approved_leave'] = array_map(static fn ($type) => LEAVE_TYPES[$type], $leaveTypes);
         }
+        $days[] = $cell;
     }
 
     return [

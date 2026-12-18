@@ -79,7 +79,7 @@ async function save() {
   error.value = ''
   const { employee, date, version } = detail.value
   try {
-    await api.post(
+    const saved = await api.post(
       'attendance-edit',
       {
         employee_id: employee.id,
@@ -91,10 +91,16 @@ async function save() {
       },
       { signal },
     )
+    if (saved?.data?.employee_id !== employee.id || saved?.data?.date !== date) {
+      throw new Error('Phản hồi lưu không hợp lệ.')
+    }
     if (!signal.aborted) await back()
   } catch (e) {
     if (signal.aborted) return
-    if (e.status === 403 || e.status === 401) clear()
+    if (e.status === 403 || e.status === 401) {
+      clear()
+      saving.value = false
+    }
     fields.value = e.errors || {}
     reload.value = e.status !== 422
     error.value =
