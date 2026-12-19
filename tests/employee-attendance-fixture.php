@@ -84,6 +84,98 @@ if (in_array($operation, ['create', 'drop'], true)) {
 }
 
 switch ($operation) {
+    case 'leave-setup':
+        db()->exec('DELETE FROM leave_requests WHERE employee_id IN (1,21)');
+        db()->exec("UPDATE companies SET work_days=IF(id=1,'1,2,3,4,5','6,7')");
+        db()->exec("UPDATE employees SET leave_days_per_year=1 WHERE id=1");
+        break;
+    case 'temporary-employee':
+        db()->exec("UPDATE employees SET password=(SELECT password FROM users WHERE company_id=1)
+                    WHERE company_id=1 AND code='ZNV0002'");
+        break;
+    case 'delete-leave-employee':
+    case 'hold-calendar':
+        db()->beginTransaction();
+        if ($operation === 'hold-calendar') {
+            db()->exec("UPDATE companies SET work_days='6,7' WHERE id=1");
+        } else {
+            db()->exec("DELETE FROM employees WHERE company_id=1 AND code='ZNV0002'");
+        }
+        echo "ready\n";
+        fflush(STDOUT);
+        fgets(STDIN);
+        db()->commit();
+        break;
+    case 'leave-empty':
+        db()->exec("UPDATE employees SET leave_days_per_year=0 WHERE id=1");
+        break;
+    case 'leave-weekend':
+        db()->exec("UPDATE companies SET work_days='6,7' WHERE id=1");
+        break;
+    case 'leave-statuses':
+        db()->exec("UPDATE leave_requests SET status=2 WHERE employee_id=1 AND start_date='2096-01-02' AND half_day=1");
+        db()->exec("UPDATE leave_requests SET status=3 WHERE employee_id=1 AND start_date='2096-01-02' AND half_day=2");
+        db()->exec("UPDATE leave_requests SET status=4 WHERE employee_id=1 AND start_date>'2096-01-02'");
+        break;
+    case 'leave-state':
+        echo json_encode(db()->query('SELECT * FROM leave_requests WHERE employee_id=1 ORDER BY id')->fetchAll());
+        break;
+    case 'block-leave':
+        db()->exec("CREATE TRIGGER fail_leave AFTER INSERT ON leave_requests FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'");
+        break;
+    case 'unblock-leave':
+        db()->exec('DROP TRIGGER fail_leave');
+        break;
+    case 'leave-mail':
+        require_once __DIR__ . '/../final-api/app/common/api.php';
+        require_once __DIR__ . '/../final-api/app/controller/employee_leave.php';
+        foreach (['SMTP_HOST=localhost','SMTP_USERNAME=test','SMTP_PASSWORD=fixture','MAIL_FROM_ADDRESS=test@example.test',
+                  'FRONTEND_PUBLIC_URL=https://hrm.example.test/app/'] as $setting) {
+            putenv($setting);
+        }
+        $model = new EmployeeLeaveModel(db(), 1, 1, static fn () => work_time_date('2024-03-07'));
+        $request = ['start_date'=>'2024-02-29','end_date'=>'2024-02-29','half_day'=>1,'leave_type'=>4,'reason'=>'Lý do <b>&'];
+        $controller = new EmployeeLeaveController();
+        $before = $model->preview($request);
+        $messages = [];
+        $transport = static function ($mail) use (&$messages): bool {
+            $messages[] = [$mail->getToAddresses()[0][0], $mail->Body, $mail->AltBody, db()->inTransaction(),
+                (int) db()->query("SELECT COUNT(*) FROM leave_requests WHERE employee_id=1 AND start_date='2024-02-29'")->fetchColumn()];
+            return true;
+        };
+        $created = $controller->submit($model, $request, $transport);
+        try {
+            $model->preview(['start_date'=>'2024-02-28'] + $request);
+            throw new RuntimeException('Backdate accepted');
+        } catch (ApiException $e) {
+            echo json_encode([$before,$created,$messages,$e->errors]);
+        }
+        break;
+    case 'grid':
+        require_once __DIR__ . '/../final-api/app/model/attendance_grid.php';
+        db()->exec("INSERT INTO employees(company_id,department_id,code,name,email,gender,job_title,level,contract_type,join_date,leave_days_per_year)
+                    SELECT 1,department_id,CONCAT('Z',code),CONCAT('Lưới %_',name),CONCAT('z',email),gender,job_title,level,contract_type,'2024-01-01',1
+                    FROM employees WHERE company_id=1");
+        $count = static fn () => (int) db()->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
+        $before = $count();
+        $grid = (new AttendanceGridModel(db()))->read(1, work_time_date('2024-02-01'),
+            work_time_date('2024-02-12')->setTime(10, 0), null, '', ['offset' => 0, 'page' => 1]);
+        echo json_encode([$count() - $before, array_column($grid['items'], null, 'id')[1]['days']]);
+        break;
+    case 'delete-grid-employee':
+        db()->beginTransaction();
+        db()->exec('DELETE FROM employees WHERE id=41 AND company_id=1');
+        echo "ready\n";
+        fflush(STDOUT);
+        fgets(STDIN);
+        db()->commit();
+        break;
+    case 'block-attendance':
+        db()->exec("CREATE TRIGGER fail_edit AFTER INSERT ON attendances FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'");
+        break;
+    case 'unblock-attendance':
+        db()->exec('DROP TRIGGER fail_edit');
+        break;
     case 'hold-punch':
         db()->beginTransaction();
         try {

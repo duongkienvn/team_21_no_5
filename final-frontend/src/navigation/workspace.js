@@ -44,6 +44,7 @@ const features = {
       icon: 'clock',
       description: 'Xem và điều chỉnh dữ liệu chấm công.',
       routeName: 'hr-attendance',
+      relatedRoutes: ['hr-attendance-edit'],
     },
     {
       id: 'leave',

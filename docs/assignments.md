@@ -207,24 +207,26 @@
 ### No11 — HR bảng công tháng · BB T2/T4; NC T5
 
 - [x] **T2 — bảng công mẫu:** HR xem dữ liệu công theo tháng từ DB qua `/hr/attendance`. Tháng 10 và 11/2026 có dữ liệu mẫu ở cả hai công ty.
-- [ ] **Mục tiêu/quyền T4:** HR xem lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
-- [ ] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
-- [ ] **Frontend:** tháng hiện tại mặc định, phòng/keyword mã-tên; cột ngày/thứ/ngày nghỉ, tooltip giờ; tổng Công/Muộn/Sớm/Phép/KL/Vắng, chú giải. Công đủ vào/ra, 0,5 nếu nửa ngày phép và làm nửa còn lại; phép có lương gồm loại1/2/4.
-- [ ] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
-- [ ] **Sửa công DB/backend:** cho INSERT hoặc UPDATE, reason bắt buộc ≤255; có out phải có in và out>in; ngày≤hôm nay; NV cùng tenant; tính lại theo cấu hình hiện tại, ghi edited_by/reason. Composite FK cùng công ty.
+- [x] **Mục tiêu/quyền T4:** HR xem lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
+- [x] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
+- [x] **Frontend:** tháng hiện tại mặc định, phòng/keyword mã-tên; cột ngày/thứ/ngày nghỉ, tooltip giờ; tổng Công/Muộn/Sớm/Phép/KL/Vắng, chú giải. Công đủ vào/ra, 0,5 nếu nửa ngày phép và làm nửa còn lại; phép có lương gồm loại1/2/4.
+- [x] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
+- [x] **Sửa công DB/backend:** cho INSERT hoặc UPDATE, reason bắt buộc ≤255; có out phải có in và out>in; ngày≤hôm nay; NV cùng tenant; tính lại theo cấu hình hiện tại, ghi edited_by/reason. Composite FK cùng công ty.
 - [ ] **Nghiệm thu/kiểm thử:** tháng tương lai bị chặn; NV nghỉ giữa tháng, ngày trước join/sau resign, nửa phép, thứ Bảy khác nhau giữa hai công ty; NV gọi sửa bị403; editor khác tenant bị chặn; tổng đối chiếu SQL.
 - [ ] **NC:** popup chi tiết/sửa; export toàn bộ kết quả lọc (không chỉ trang), `attendance_YYYY-mm.csv`, UTF-8 BOM/fputcsv, chống CSV injection. T5 tùy chọn sau BB.
 - [ ] **Phụ thuộc:** A auth, B cấu hình/phòng/NV; C work_time/table/pagination.
 
 ### No16 — NV tạo đơn nghỉ · BB · T4
 
-- [ ] **Mục tiêu/quyền:** NV chính mình; nhập → xác nhận → hoàn tất, giữ giá trị khi sửa lại.
-- [ ] **DB/backend:** đọc companies.work_days, phép NV và đơn chờ/đã duyệt; server tính days, INSERT pending với eid/cid session; sau lưu gửi email thật cho HR (tên, loại, thời gian, ngày, lý do, link duyệt).
-- [ ] **Frontend:** loại nghỉ1–4, ngày bắt đầu/kết thúc, cả ngày/sáng/chiều, preview số ngày, lý do, phép còn; JS chỉ preview, không là nguồn tính chính.
-- [ ] **Validation:** từ ngày không trước hôm nay quá7 ngày; end≥start và cùng năm; half_day1/2 chỉ cùng một ngày; reason bắt buộc ≤500; phải có ngày làm (days>0); chỉ đếm work_days, nửa ngày0,5.
-- [ ] **Quy tắc:** không chồng pending/approved, hai nửa khác buổi cùng ngày được; annual remaining=entitlement−approved−pending trong năm, không trừ ốm/KL/việc riêng; không xin vượt. Kiểm tra lại khi lưu và bảo đảm hai request không cùng giữ vượt phép.
-- [ ] **Nghiệm thu/kiểm thử:** weekend khác nhau theo tenant, nửa ngày/nghỉ không lương, end sang năm, đơn trùng và hai buổi khác nhau, vượt phép kể cả pending, gửi song song, eid khác bị chặn.
+- [x] **Mục tiêu/quyền:** NV chính mình; nhập → xác nhận → hoàn tất, giữ giá trị khi sửa lại.
+- [x] **DB/backend:** đọc companies.work_days, phép NV và đơn chờ/đã duyệt; server tính days, INSERT pending với eid/cid session; sau commit gọi mail_send cho HR (tên, loại, thời gian, ngày, lý do, link duyệt).
+- [x] **Frontend:** loại nghỉ1–4, ngày bắt đầu/kết thúc, cả ngày/sáng/chiều, preview số ngày, lý do, phép còn; JS chỉ preview, không là nguồn tính chính.
+- [x] **Validation:** từ ngày không trước hôm nay quá7 ngày; end≥start và cùng năm; half_day1/2 chỉ cùng một ngày; reason bắt buộc ≤500; phải có ngày làm (days>0); chỉ đếm work_days, nửa ngày0,5.
+- [x] **Quy tắc:** không chồng pending/approved, hai nửa khác buổi cùng ngày được; annual remaining=entitlement−approved−pending trong năm, không trừ ốm/KL/việc riêng; không xin vượt. Kiểm tra lại khi lưu và bảo đảm hai request không cùng giữ vượt phép.
+- [x] **Kiểm thử local với DB riêng và mail giả:** weekend khác nhau theo tenant, nửa ngày/nghỉ không lương, end sang năm, đơn trùng và hai buổi khác nhau, vượt phép kể cả pending, gửi song song, eid khác bị chặn.
 - [ ] **Phụ thuộc:** A auth/mail, B cấu hình/NV; C dùng chung công thức với No12/No15. Không có NC riêng.
+
+- [ ] **Bàn giao:** No12 cần route HR `/hr/leave`. Chưa nghiệm thu hộp thư thật hay CI từ xa. Xem [contract](development.md#employee-leave-creation-no16).
 
 ### No12 — HR duyệt/từ chối · BB · T4
 

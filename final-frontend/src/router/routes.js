@@ -11,6 +11,12 @@ export const featureRoutes = {
   ],
   hr: [
     {
+      path: 'attendance/:employeeId(\\d+)/:date/edit',
+      name: 'hr-attendance-edit',
+      component: () => import('../views/AttendanceEditView.vue'),
+      meta: { title: 'Sửa công' },
+    },
+    {
       path: 'company',
       name: 'hr-company',
       component: () => import('../views/CompanySettingsView.vue'),
@@ -45,6 +51,11 @@ export const featureRoutes = {
     },
   ],
   employee: [
+    {
+      path: 'leave/new',
+      name: 'employee-leave-create',
+      component: () => import('../views/EmployeeLeaveView.vue'),
+    },
     {
       path: 'attendance',
       name: 'employee-attendance',

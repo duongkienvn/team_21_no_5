@@ -21,13 +21,17 @@ test('attendance loads, paginates the applied month and resets on submit', async
           month: params.month,
           items: [
             {
-              work_date: '2026-11-30',
-              employee_code: 'NV0018',
-              check_in: '2026-11-30 08:45:00',
-              check_out: null,
-              late_minutes: 15,
-              early_minutes: 0,
-              work_minutes: 0,
+              days: [
+                {
+                  date: '2026-11-30',
+                  employee_code: 'NV0018',
+                  check_in: '08:45:00',
+                  check_out: null,
+                  late_minutes: 15,
+                  early_minutes: 0,
+                  work_minutes: 0,
+                },
+              ],
             },
           ],
           pagination: { page: params.page, per_page: 20, total: 25 },
@@ -39,9 +43,9 @@ test('attendance loads, paginates the applied month and resets on submit', async
   assert.equal(view.loading.value, true)
   await firstLoad
   assert.equal(view.loading.value, false)
-  assert.equal(view.rows.value[0].check_in, '08:45:00')
-  assert.equal(view.rows.value[0].check_out, '—')
-  assert.equal(view.rows.value[0].work_minutes, 0)
+  assert.equal(view.rows.value[0].days[0].check_in, '08:45:00')
+  assert.equal(view.rows.value[0].days[0].check_out, null)
+  assert.equal(view.rows.value[0].days[0].work_minutes, 0)
   view.draftMonth.value = '2026-10'
   await view.changePage({ page: 2 })
   assert.equal(view.month.value, '2026-11')
@@ -49,9 +53,9 @@ test('attendance loads, paginates the applied month and resets on submit', async
   assert.equal(view.month.value, '2026-10')
   assert.equal(view.pagination.value.page, 1)
   assert.deepEqual(calls, [
-    { route: 'attendance', month: '2026-11', page: 1 },
-    { route: 'attendance', month: '2026-11', page: 2 },
-    { route: 'attendance', month: '2026-10', page: 1 },
+    { route: 'attendance-grid', month: '2026-11', page: 1 },
+    { route: 'attendance-grid', month: '2026-11', page: 2 },
+    { route: 'attendance-grid', month: '2026-10', page: 1 },
   ])
 })
 
@@ -92,5 +96,21 @@ test('leaving the attendance view aborts an outstanding request', async () => {
   scope.stop()
   await pending
   assert.equal(view.error.value, null)
+  assert.deepEqual(view.rows.value, [])
+})
+
+test('grid waits for the server month and clears on identity change', async (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() =>
+    useAttendance(async (_, { params }) => {
+      assert.deepEqual(params, { page: 1 })
+      return { data: { month: '2024-02', items: [{ id: 1 }], pagination: { total: 1 } } }
+    }),
+  )
+  assert.equal(view.pagination.value, null)
+  await view.load()
+  assert.equal(view.draftMonth.value, '2024-02')
+  view.clear()
   assert.deepEqual(view.rows.value, [])
 })

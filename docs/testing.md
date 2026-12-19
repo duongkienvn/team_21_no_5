@@ -831,3 +831,25 @@ with a past month open and verify the selection is preserved. If simulating a
 lost POST response, verify from the fixture that the mutation was delivered
 and that the UI reconciles with GET before another write. Use only a
 disposable database when verifying these write flows.
+
+### No11 and No16 integration
+
+Run `node --test tests/employee-attendance-http.test.mjs` with the isolated
+MySQL service and PHP environment above. CI already runs this suite. The
+No11 fixture counts SELECTs on one connection and compares the 20-person
+page with employee history. For Chromium, make Playwright available to Node
+(e.g. NODE_PATH), install its Chromium, leave loopback ports 5196 and 8196
+free and run `node tests/attendance-browser.mjs`. It creates a disposable
+database and separate sessions and disables outbound SMTP.
+The same suite exercises No11 edits with two sessions for the unique HR,
+a concurrent employee punch, deletion under lock and a forced trigger failure.
+The browser script checks Cancel, save, stale detail and lost connectivity.
+
+No16 cases in this suite cover both calendars, a fixed leap-day clock,
+overlap, annual reservations, rollback, simultaneous submissions, deletion
+and settings changes. Run Composer install first. The CLI fixture injects
+a controlled transport and checks commit visibility, recipient and escaping.
+HTTP workers disable SMTP. The browser run also exercises Foundation and
+Home, employee history after HR edits, confirmation and revision, mail
+warnings, pending counts, revoked sessions and a lost create response.
+Use PHP 8.2 with Argon2id for the separate registration and password suites.

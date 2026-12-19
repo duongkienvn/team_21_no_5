@@ -17,6 +17,11 @@ api_init(array_values(array_filter(array_map('trim', explode(',', (string) confi
     'CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'
 ))))));
 
+if (in_array($_GET['route'] ?? '', ['employee-leave-options', 'employee-leave-validate', 'employee-leave-create'], true)) {
+    require_once __DIR__ . '/../app/controller/employee_leave.php';
+    (new EmployeeLeaveController())->handle($_GET['route']);
+}
+
 // Explicit allowlist; never include a file derived from request input.
 if (in_array($_GET['route'] ?? '', ['hr-register', 'hr-register-validate'], true)) {
     require_once __DIR__ . '/../app/controller/hr_registration.php';
@@ -68,7 +73,11 @@ if (in_array($_GET['route'] ?? '', ['employee-attendance', 'employee-attendance-
     require_once __DIR__ . '/../app/controller/employee_attendance.php';
     (new EmployeeAttendanceController())->show($_GET, $_GET['route'] === 'employee-attendance');
 }
-if (($_GET['route'] ?? '') === 'attendance') {
+if (in_array($_GET['route'] ?? '', ['attendance-detail', 'attendance-edit'], true)) {
+    require_once __DIR__ . '/../app/controller/attendance_edit.php';
+    (new AttendanceEditController())->handle($_GET['route'] === 'attendance-edit');
+}
+if (in_array($_GET['route'] ?? '', ['attendance', 'attendance-grid'], true)) {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);
 }
