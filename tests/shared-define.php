@@ -14,6 +14,7 @@ $catalogues = [
     [EMPLOYEE_JOB_TITLES, ['Developer', 'Tester / QA', 'BA', 'PM', 'Designer', 'DevOps', 'HR', 'Kế toán', 'Khác'], 1],
     [EMPLOYEE_LEVELS, ['Intern', 'Fresher', 'Junior', 'Middle', 'Senior', 'Lead', 'Manager'], 1],
     [EMPLOYEE_CONTRACT_TYPES, ['Thử việc', 'Chính thức', 'Part-time', 'Freelance'], 1],
+    [EMPLOYEE_STATUSES, ['Đang làm', 'Đã nghỉ việc'], 1],
     [LEAVE_TYPES, ['Phép năm', 'Nghỉ ốm', 'Nghỉ không lương', 'Việc riêng có lương'], 1],
     [LEAVE_STATUSES, ['Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã hủy'], 1],
     [LEAVE_HALF_DAYS, ['Cả ngày', 'Buổi sáng', 'Buổi chiều'], 0],
@@ -43,7 +44,9 @@ $db->exec("CREATE TABLE departments (id INT, company_id INT, name TEXT);
     INSERT INTO employees VALUES (1, 1, 1, 'NV0001', 'Nhân viên mẫu', 8, 7, 2, '2026-09-01', 1);
     INSERT INTO skills VALUES (1, 'a', 'Tùy chỉnh A', 5), (2, 'b', 'Tùy chỉnh B', 1);
     INSERT INTO employee_skills VALUES (1, 'a'), (1, 'b')");
-$item = (new EmployeeModel($db))->listActive(1, ['offset' => 0, 'per_page' => 20, 'page' => 1])['items'][0];
+$item = (new EmployeeModel($db))->listForCompany(1, ['offset' => 0, 'per_page' => 20, 'page' => 1], [
+    'keyword' => '', 'department' => null, 'job_title' => null, 'skill' => [], 'status' => [1],
+])['items'][0];
 check($item['job_title'] === 'Kế toán' && $item['level'] === 'Manager' && $item['contract_type'] === 'Chính thức', 'List labels changed');
 check($item['skills'] === ['Tùy chỉnh B', 'Tùy chỉnh A'], 'List skills must come from the DB in sort order');
-echo "6 catalogues and employee list regression passed.\n";
+echo "7 catalogues and employee list regression passed.\n";

@@ -9,27 +9,65 @@ final class EmployeeModel
     {
     }
 
-    public function listActive(int $companyId, array $pagination): array
+    public function listForCompany(int $companyId, array $pagination, array $filters): array
     {
-        $scope = ' WHERE e.company_id = :company_id AND e.status = 1';
-        $count = $this->db->prepare('SELECT COUNT(*) FROM employees e' . $scope);
-        $count->execute(['company_id' => $companyId]);
-        $total = (int) $count->fetchColumn();
+        $conditions = ['e.company_id = ?'];
+        $values = [$companyId];
+        if ($filters['keyword'] !== '') {
+            $pattern = '%' . strtr($filters['keyword'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $conditions[] = "(e.code LIKE ? ESCAPE '!' OR e.name LIKE ? ESCAPE '!'
+                            OR e.email LIKE ? ESCAPE '!' OR e.phone LIKE ? ESCAPE '!')";
+            array_push($values, $pattern, $pattern, $pattern, $pattern);
+        }
+        if ($filters['department'] !== null) {
+            $conditions[] = 'e.department_id = ?';
+            $values[] = $filters['department'];
+        }
+        if ($filters['job_title'] !== null) {
+            $conditions[] = 'e.job_title = ?';
+            $values[] = $filters['job_title'];
+        }
+        if ($filters['skill'] !== []) {
+            $placeholders = $this->placeholders($filters['skill']);
+            $conditions[] = "EXISTS (SELECT 1 FROM employee_skills es
+                                     WHERE es.employee_id = e.id AND es.skill_code IN ($placeholders))";
+            array_push($values, ...$filters['skill']);
+        }
+        if ($filters['status'] !== []) {
+            $placeholders = $this->placeholders($filters['status']);
+            $conditions[] = "e.status IN ($placeholders)";
+            array_push($values, ...$filters['status']);
+        }
 
+        $statement = $this->db->prepare(
+            'WITH matched AS (
+                SELECT e.id, e.code, e.name, d.name AS department_name, e.job_title,
+                       e.level, e.contract_type, e.join_date, e.status
+                FROM employees e
+                JOIN departments d ON d.company_id = e.company_id AND d.id = e.department_id
+                WHERE ' . implode(' AND ', $conditions) . '
+             ), page_rows AS (
+                SELECT * FROM matched ORDER BY id DESC LIMIT ? OFFSET ?
+             ), summary AS (
+                SELECT COUNT(*) AS total FROM matched
+             )
+             SELECT page_rows.*, summary.total
+             FROM summary LEFT JOIN page_rows ON TRUE
+             ORDER BY page_rows.id DESC'
+        );
+        array_push($values, $pagination['per_page'], $pagination['offset']);
+        foreach ($values as $index => $value) {
+            $statement->bindValue($index + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $statement->execute();
+        $total = 0;
         $items = [];
-        if ($pagination['offset'] < $total) {
-            $statement = $this->db->prepare(
-                'SELECT e.id, e.code, e.name, d.name AS department_name, e.job_title,
-                        e.level, e.contract_type, e.join_date, e.status
-                 FROM employees e
-                 JOIN departments d ON d.company_id = e.company_id AND d.id = e.department_id'
-                . $scope . ' ORDER BY e.id DESC LIMIT :limit OFFSET :offset'
-            );
-            $statement->bindValue(':company_id', $companyId, PDO::PARAM_INT);
-            $statement->bindValue(':limit', $pagination['per_page'], PDO::PARAM_INT);
-            $statement->bindValue(':offset', $pagination['offset'], PDO::PARAM_INT);
-            $statement->execute();
-            $items = $statement->fetchAll(PDO::FETCH_ASSOC);
+        while ($item = $statement->fetch(PDO::FETCH_ASSOC)) {
+            $total = (int) $item['total'];
+            if ($item['id'] !== null) {
+                unset($item['total']);
+                $items[] = $item;
+            }
         }
 
         if ($items !== []) {
@@ -56,9 +94,37 @@ final class EmployeeModel
         ];
     }
 
+    public function hasDepartment(int $companyId, int $departmentId): bool
+    {
+        $statement = $this->db->prepare('SELECT 1 FROM departments WHERE company_id = ? AND id = ?');
+        $statement->execute([$companyId, $departmentId]);
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function departmentOptions(int $companyId): array
+    {
+        $statement = $this->db->prepare('SELECT id AS value, name AS label FROM departments WHERE company_id = ? ORDER BY name, id');
+        $statement->execute([$companyId]);
+        return array_map(
+            static fn(array $row): array => ['value' => (int) $row['value'], 'label' => $row['label']],
+            $statement->fetchAll(PDO::FETCH_ASSOC)
+        );
+    }
+
+    public function skillOptions(): array
+    {
+        return $this->db->query('SELECT code AS value, name AS label FROM skills ORDER BY sort_order, id')
+            ->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function placeholders(array $values): string
+    {
+        return implode(', ', array_fill(0, count($values), '?'));
+    }
+
     private function skillsForEmployees(int $companyId, array $employeeIds): array
     {
-        $placeholders = implode(', ', array_fill(0, count($employeeIds), '?'));
+        $placeholders = $this->placeholders($employeeIds);
         $statement = $this->db->prepare(
             "SELECT es.employee_id, s.name
              FROM employee_skills es

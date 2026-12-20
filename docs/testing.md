@@ -97,6 +97,21 @@ table scrolling on mobile. The standalone Vite dev fixture at `/departments-prev
 empty, retry and uncertain responses via `?scenario=empty`, `?scenario=error` and
 `?scenario=delete-uncertain` respectively.
 
+### Employee directory tests (No8)
+
+Run `node --test tests/employee-search-http.test.mjs` with the isolated localhost MySQL test
+service. The harness creates and removes its own database and session directory, starts PHP on a
+loopback port and uses real login cookies. It checks overlapping data in two tenants, access after
+an account lock, scoped options, literal Unicode search, combined filters, active versus explicit
+empty status, result fields, and 10/20 pagination with over 20 matching employees.
+
+Run `npm test` in `final-frontend` for filter application, page size and numbering, clear and retry,
+request cancellation and tenant changes. For browser acceptance, sign in as fixture HR at desktop
+and mobile widths, apply the filters, page through results, change the page size, clear the filters
+and reload the route. Check keyboard access to the skill and status controls, and retry each request
+after an induced connection failure. The dev-only preview at `/employees-preview.html` offers
+`?scenario=empty` and `?scenario=error` for mock states.
+
 ### HR activation tests (No4)
 
 No3 registration (#29) is not required to run No4 independently. Use PHP 8.2, Node 22 and disposable
