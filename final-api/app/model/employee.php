@@ -2,11 +2,49 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../common/define.php';
+require_once __DIR__ . '/../common/employee_transaction.php';
 
 final class EmployeeModel
 {
     public function __construct(private PDO $db)
     {
+    }
+
+    public function delete(int $companyId, int $employeeId, int $hrId): ?string
+    {
+        $scope = [$companyId, $employeeId];
+        try {
+            return employee_transaction($this->db, $companyId, $employeeId, $hrId, function (array $employee) use ($scope): ?string {
+                // Current reads see history committed before we acquired the same employee lock as its writers.
+                foreach (['attendances', 'leave_requests'] as $table) {
+                    $history = $this->db->prepare(
+                        "SELECT id FROM $table WHERE company_id = ? AND employee_id = ? LIMIT 1 LOCK IN SHARE MODE"
+                    );
+                    $history->execute($scope);
+                    if ($history->fetchColumn() !== false) {
+                        throw new ApiException(
+                            409,
+                            'Nhân viên đã có dữ liệu chấm công / nghỉ phép, không thể xóa. Hãy chuyển trạng thái Đã nghỉ việc.',
+                            ['reason' => 'has_history']
+                        );
+                    }
+                }
+
+                $clearManager = $this->db->prepare('UPDATE departments SET manager_id = NULL WHERE company_id = ? AND manager_id = ?');
+                $clearManager->execute($scope);
+                $delete = $this->db->prepare('DELETE FROM employees WHERE company_id = ? AND id = ?');
+                $delete->execute($scope);
+                if ($delete->rowCount() !== 1) {
+                    throw new ApiException(409, 'Dữ liệu đã thay đổi. Vui lòng tải lại.');
+                }
+                return $employee['avatar'];
+            });
+        } catch (PDOException $exception) {
+            if ((int) ($exception->errorInfo[1] ?? 0) === 1451) {
+                throw new ApiException(409, 'Dữ liệu đã thay đổi hoặc đang được cập nhật. Vui lòng tải lại.');
+            }
+            throw $exception;
+        }
     }
 
     public function listForCompany(int $companyId, array $pagination, array $filters): array

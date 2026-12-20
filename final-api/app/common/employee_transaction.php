@@ -8,7 +8,7 @@ function employee_transaction(PDO $db, int $cid, int $eid, ?int $hrId, callable 
     $db->beginTransaction();
     try {
         $employee = $db->prepare(
-            'SELECT id, name, code, join_date, resign_date, status, password IS NOT NULL AS has_password, leave_days_per_year
+            'SELECT id, name, code, avatar, join_date, resign_date, status, password IS NOT NULL AS has_password, leave_days_per_year
              FROM employees WHERE company_id=? AND id=? FOR UPDATE'
         );
         $employee->execute([$cid, $eid]);

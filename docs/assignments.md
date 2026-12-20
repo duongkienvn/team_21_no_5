@@ -158,6 +158,7 @@
 ### No8 — Nhân viên tìm kiếm · BB · T2/T4
 
 - [x] **Issue #11 — Danh sách T2 (PR #15):** `/hr/employees`, GET `employees` lấy NV đang làm từ DB; JOIN phòng/kỹ năng cùng tenant, ID giảm dần, phân trang 10/20; HR/session/tenant enforced. Tests backend/frontend kiểm tra quyền, tenant, phân trang và trạng thái tải/lỗi. Bộ lọc đầy đủ, sửa/xóa vẫn thuộc T4.
+- **Issue #45 — Xóa có điều kiện T4.** HR xác nhận xóa trên danh sách và giữ nguyên bộ lọc đang áp dụng. API giữ lịch sử chấm công và nghỉ phép, gỡ tham chiếu trưởng phòng trong giao dịch và dọn ảnh nhân viên sau commit. [Hợp đồng No8](development.md#conditional-employee-deletion) · [Kiểm thử](testing.md#employee-directory-tests-no8)
 - [ ] **Mục tiêu/quyền:** HR xem/sửa/xóa nhân viên của công ty. T2 danh sách cơ bản từ DB; T4 đầy đủ bộ lọc, thao tác, phân trang.
 - [ ] **DB/backend:** employees JOIN departments, employee_skills/skills; lọc tenant bắt buộc; keyword code/name/email/phone, department, job_title; kỹ năng EXISTS IN (ít nhất một kỹ năng chọn), status IN; mặc định đang làm; ID giảm dần, 10/20 dòng.
 - [ ] **Frontend:** tổng kết quả, bảng mã/tên/link sửa/phòng/chức danh/level/kỹ năng/hợp đồng/ngày vào/trạng thái, bộ lọc từ DB/define.php; không viết cứng dữ liệu nhân sự.

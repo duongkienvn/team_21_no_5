@@ -8,7 +8,7 @@ function defaultFilters() {
   return { q: '', department: '', job_title: '', skill: [], status: [1] }
 }
 
-export function useEmployees(request = api.get, sessionKey) {
+export function useEmployees(request = api.request, sessionKey) {
   const draft = reactive(defaultFilters())
   const result = ref(null)
   const loading = ref(false)
@@ -16,6 +16,8 @@ export function useEmployees(request = api.get, sessionKey) {
   const options = ref(null)
   const optionsLoading = ref(false)
   const optionsError = ref(false)
+  const deleting = ref(false)
+  const deleteNotice = ref(null)
   let selection = { page: 1, per_page: employeePageSizes[0] }
   let applied = defaultFilters()
   let pendingList, pendingOptions
@@ -94,6 +96,46 @@ export function useEmployees(request = api.get, sessionKey) {
     }
   }
 
+  async function deleteEmployee(id) {
+    if (disposed || deleting.value || loading.value || (sessionKey && !sessionKey())) return false
+    if (!rows.value.some((employee) => employee.id === id)) return false
+    const owner = sessionChange
+    const isCurrent = () => !disposed && owner === sessionChange
+    deleting.value = true
+    deleteNotice.value = null
+    try {
+      const { data } =
+        (await request('employee', {
+          method: 'DELETE',
+          params: { id },
+          signal: AbortSignal.timeout(15000),
+        })) ?? {}
+      if (data?.id !== id || data.deleted !== true) throw new Error('Invalid deletion response')
+      if (!isCurrent()) return false
+      deleteNotice.value = { variant: 'success', title: 'Đã xóa nhân viên.' }
+      await load()
+      return isCurrent()
+    } catch (failure) {
+      if (!isCurrent()) return false
+      const status = failure.status ?? 0
+      if (status === 404 || (status === 409 && failure.errors?.reason !== 'has_history')) {
+        deleteNotice.value = { variant: 'warning', title: failure.message }
+      } else if (!status || status >= 500 || status < 400) {
+        deleteNotice.value = {
+          variant: 'warning',
+          title: 'Chưa xác nhận được kết quả xóa. Hãy kiểm tra danh sách nhân viên.',
+        }
+      } else {
+        deleteNotice.value = { variant: 'error', title: failure.message }
+        return false
+      }
+      await load()
+      return isCurrent()
+    } finally {
+      if (isCurrent()) deleting.value = false
+    }
+  }
+
   function changePage(page, perPage = selection.per_page) {
     if (!employeePageSizes.includes(perPage)) return
     if (perPage !== selection.per_page) {
@@ -142,6 +184,8 @@ export function useEmployees(request = api.get, sessionKey) {
         cancelRequests()
         result.value = options.value = null
         loading.value = optionsLoading.value = error.value = optionsError.value = false
+        deleting.value = false
+        deleteNotice.value = null
         applied = defaultFilters()
         Object.assign(draft, defaultFilters())
         selection = { page: 1, per_page: employeePageSizes[0] }
@@ -178,5 +222,8 @@ export function useEmployees(request = api.get, sessionKey) {
     optionsLoading,
     optionsError,
     loadOptions,
+    deleting,
+    deleteNotice,
+    deleteEmployee,
   }
 }
