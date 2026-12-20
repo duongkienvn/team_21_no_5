@@ -40,6 +40,12 @@ export const featureRoutes = {
       component: () => import('../views/DepartmentsView.vue'),
     },
     {
+      path: 'employees/new',
+      name: 'hr-employee-registration',
+      component: () => import('../views/EmployeeRegistrationView.vue'),
+      meta: { title: 'Đăng ký nhân viên' },
+    },
+    {
       path: 'employees',
       name: 'hr-employees',
       component: () => import('../views/EmployeesView.vue'),

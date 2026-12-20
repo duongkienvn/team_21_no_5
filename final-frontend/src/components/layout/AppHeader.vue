@@ -131,6 +131,7 @@ onBeforeUnmount(() => {
       >
         <BaseAvatar
           :src="role === 'admin' ? '' : session.avatar"
+          :fallback-src="session.avatarFallback"
           :alt="`Ảnh đại diện ${session.name || ''}`"
         /><span class="user-name"
           >{{ session.name

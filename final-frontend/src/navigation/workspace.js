@@ -36,6 +36,7 @@ const features = {
       icon: 'users',
       description: 'Xem danh sách và thông tin công việc của nhân viên.',
       routeName: 'hr-employees',
+      relatedRoutes: ['hr-employee-registration'],
     },
     {
       id: 'attendance',
@@ -132,15 +133,20 @@ export function workspaceSession(auth, apiBase) {
     !filename.includes('/') &&
     !filename.includes('\\') &&
     [...filename].every((char) => char.charCodeAt(0) > 31)
+  const avatarBase = `${apiBase.replace(/\/+$/, '')}/avatar/`
+  const avatarName = safeAvatar ? encodeURIComponent(filename) : ''
+  const employeeUpload =
+    identity.role === 'employee' && /^[a-f0-9]{32}\.(?:jpg|png)$/.test(filename)
   return {
     role: identity.role,
     name: identity.role === 'admin' ? identity.login_id : identity.name,
     companyName: auth.company?.name || '',
     employeeCode: identity.role === 'employee' ? identity.code : '',
     avatar:
-      identity.role !== 'admin' && safeAvatar
-        ? `${apiBase.replace(/\/+$/, '')}/avatar/${encodeURIComponent(filename)}`
+      identity.role !== 'admin' && avatarName
+        ? `${avatarBase}${employeeUpload ? 'employee/' : ''}${avatarName}`
         : '',
+    avatarFallback: employeeUpload ? avatarBase + avatarName : '',
     lastLogin: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(identity.logged_in_at || '')
       ? identity.logged_in_at.slice(0, 16)
       : '—',

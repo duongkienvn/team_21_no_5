@@ -123,6 +123,32 @@ Confirm deletion of an employee without history, try one with history, and delet
 the last page. Verify focus restoration, filters and page size on desktop and mobile. Simulate a lost
 DELETE response and verify that only the list is requested again.
 
+### Employee registration tests (No9)
+
+Run `node --test tests/employee-registration-http.test.mjs` with PHP 8.2+ (including GD, Fileinfo,
+OpenSSL, PDO MySQL and Argon2id), Composer-installed API dependencies, Node 22+ and `openssl` on
+PATH. Point the test DB settings at a disposable loopback MySQL service. The harness creates a
+random database and private PHP, session and upload directories, and binds TLS SMTP to loopback.
+The HTTP suite uses two PHP processes for concurrent writes. It checks auth, CSRF, tenant
+options, input boundaries, avatar integrity, rollback, auto/manual code and email races, DB
+visibility at SMTP delivery, mail rejection and missing configuration, No13 token consumption
+and employee login.
+
+For real browser acceptance, start `node tests/employee-registration-harness.mjs http://127.0.0.1:5173`
+from the repository root and keep its standard input open. It prints the isolated API base URL and
+the private `mailFile` JSON path. In a second terminal, set `VITE_API_BASE_URL` to that API base
+URL and run `npm run dev -- --strictPort --port 5173` from `final-frontend`. Use `127.0.0.1` for
+both URLs. The harness removes its database, captured mail and API directory on EOF, SIGINT or
+SIGTERM.
+
+Log in using the TechNova HR account from the fixture seed. Open the employee list and select
+**Đăng ký nhân viên**. Use a new email under `example.test`, choose a department and enter the
+required fields. Confirm, edit, verify retention and save on desktop and mobile with different
+emails. The capture is an array of `{recipient, raw, accepted}` records. Find the matching accepted
+record, decode its MIME body, and open the `/employee/password?token=…` link in a fresh browser
+context. Set a fixture password, verify replay is blocked, then log in with company code
+`technova` and the new email. Keep the capture and link local to the fixture.
+
 ### HR activation tests (No4)
 
 No3 registration (#29) is not required to run No4 independently. Use PHP 8.2, Node 22 and disposable
