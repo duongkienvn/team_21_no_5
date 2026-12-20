@@ -214,6 +214,37 @@ so a concurrent employee assignment and deletion cannot both succeed. The list c
 last page after a successful deletion. If the response leaves the deletion outcome unknown, the
 UI offers a fresh list read to verify the result.
 
+### Employee directory (No8)
+
+`/hr/employees` uses the authenticated API client. Both endpoints require an active HR session
+revalidated against the database. The server scopes employee and department data to that session's
+company. Supplying `company_id` in a query has no effect.
+
+| GET `employees` query | Accepted values |
+| --- | --- |
+| `q` | Optional UTF-8 keyword up to 100 characters. Matches a substring of code, name, email or phone under the database collation. The characters `%`, `_` and `!` are literal. |
+| `department` | Optional exact department ID. An unknown or foreign department returns the same 422 field error. |
+| `job_title` | Optional exact code from `EMPLOYEE_JOB_TITLES`. |
+| `skill` | Optional comma-separated skill codes from the DB catalogue, with any selected skill matching. |
+| `status` | Comma-separated codes from `EMPLOYEE_STATUSES`. Omit for active only or send `status=` for all statuses. |
+| `page`, `per_page` | Page from 1 to 1000000 (default 1). Page size 10 or 20 (default 10). |
+
+Query inputs are scalar, selection duplicates are deduplicated, and empty optional filters are
+ignored. Filter groups combine by AND. For example,
+`index.php?route=employees&department=1&job_title=1&skill=PHP%2CSQL&status=&per_page=20`
+matches both active and resigned Developers in department 1 with at least one of PHP or SQL.
+
+`GET employee-filter-options` returns `data.departments`, `data.job_titles`, `data.skills` and
+`data.statuses`, each an array of `{value, label}` entries. Department values are integer IDs, job
+and status values are integer codes and skill values are string codes. Skills follow catalogue sort order.
+
+`GET employees` keeps `data.items` with `id, code, name, department_name, job_title, level, skills,
+contract_type, join_date, status` and `data.pagination` with `page, per_page, total, total_pages`.
+Title, level and contract type are labels. Skills are an array of labels loaded in one batch for the
+page, and status remains an integer code. Count and rows share the same conditions and query snapshot.
+Rows sort by descending ID. An out-of-range page returns empty items with the requested page and
+matching total. Zero results have one logical page.
+
 ## Admin company-account list (No2)
 
 Vue `/admin/accounts` (`admin-accounts`) uses the existing Admin workspace/guard, Home shortcut and sidebar

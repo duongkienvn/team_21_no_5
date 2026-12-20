@@ -89,7 +89,8 @@ async function departmentsBrowserTest() {
 
     await navigate('/hr/employees')
     await wait(() => document.querySelector('.employees tbody tr') && !document.querySelector('.employees [aria-busy="true"]'))
-    check(document.querySelectorAll('.employees tbody tr').length === 19, tenant + ': employee regression')
+    check(document.querySelectorAll('.employees tbody tr').length === 10, tenant + ': employee first page')
+    check(document.querySelector('.employees .pagination').textContent.includes('19 nhân viên'), tenant + ': employee total')
     check(document.documentElement.scrollWidth <= innerWidth, tenant + ': employees do not overflow')
     await navigate('/hr/attendance')
     await wait(() => document.getElementById('attendance-month'))

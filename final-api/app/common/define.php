@@ -31,6 +31,11 @@ const EMPLOYEE_CONTRACT_TYPES = [
     4 => 'Freelance',
 ];
 
+const EMPLOYEE_STATUSES = [
+    1 => 'Đang làm',
+    2 => 'Đã nghỉ việc',
+];
+
 // Leave codes from No5, leave_requests and No16.
 const LEAVE_TYPES = [
     1 => 'Phép năm',

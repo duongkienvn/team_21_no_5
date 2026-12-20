@@ -102,9 +102,13 @@ if (($_GET['route'] ?? '') === 'departments') {
     }
     $controller->store();
 }
-if (($_GET['route'] ?? '') === 'employees') {
+if (in_array($_GET['route'] ?? '', ['employees', 'employee-filter-options'], true)) {
     require_once __DIR__ . '/../app/controller/employee.php';
-    (new EmployeeController())->index($_GET);
+    $controller = new EmployeeController();
+    if ($_GET['route'] === 'employee-filter-options') {
+        $controller->filterOptions();
+    }
+    $controller->index($_GET);
 }
 if (($_GET['route'] ?? '') !== 'health') {
     throw new ApiException(404, 'API endpoint not found.');
