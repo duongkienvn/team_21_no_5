@@ -2,9 +2,24 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../model/employee.php';
+require_once __DIR__ . '/../common/upload.php';
 
 final class EmployeeController
 {
+    public function delete(array $query): never
+    {
+        require_method(['DELETE']);
+        $identity = require_role('hr')['identity'];
+        $id = positive_integer($query['id'] ?? null, 'id');
+        if ($id > 2147483647) {
+            throw new ApiException(422, 'ID nhân viên không hợp lệ.', ['id' => 'ID vượt giới hạn cho phép.']);
+        }
+        $connection = db();
+        $avatar = (new EmployeeModel($connection))->delete($identity['company_id'], $id, $identity['id']);
+        $cleanup = avatar_upload_cleanup_replaced($connection, AVATAR_UPLOAD_EMPLOYEE, $avatar);
+        json_response(true, 'Đã xóa nhân viên.', ['id' => $id, 'deleted' => true, 'avatar_cleanup' => $cleanup]);
+    }
+
     public function index(array $query): never
     {
         require_method(['GET']);

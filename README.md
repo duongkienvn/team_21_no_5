@@ -23,7 +23,7 @@ See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 - Shared, responsive layouts with keyboard-accessible menus and a mobile navigation drawer.
 - A development-only component showcase protected by authentication.
 - MySQL schema and reproducible demo data for two independent companies.
-- HR department management (list, search, create, edit and guarded deletion), basic employee list and monthly attendance grid and corrections, backed by tenant-scoped APIs.
+- HR department management (list, search, create, edit and guarded deletion), employee search and conditional deletion, and monthly attendance and corrections. [Employee directory and deletion](docs/development.md#employee-directory-no8)
 - HR company settings for work hours, breaks, workdays, grace minutes and default annual leave (merged PR #41). [No6 API and integration](docs/development.md#hr-company-settings-no6)
 - [Employee leave creation](docs/development.md#employee-leave-creation-no16) with confirmation and quota checks. The HR email destination awaits No12.
 - Employee check-in and check-out from Home or the attendance page, with confirmed checkout updates, monthly history, and annual leave balances. [No14 API and integration](docs/development.md#employee-attendance-history-and-home-no14)

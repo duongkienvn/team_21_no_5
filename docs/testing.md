@@ -112,6 +112,17 @@ and reload the route. Check keyboard access to the skill and status controls, an
 after an induced connection failure. The dev-only preview at `/employees-preview.html` offers
 `?scenario=empty` and `?scenario=error` for mock states.
 
+Run `node --test tests/employee-delete-http.test.mjs` on the same localhost service for conditional
+deletion. It uses two PHP listeners, private sessions and a temporary API copy with disposable avatar
+files. It checks role, CSRF, tenant, stale sessions, all leave statuses, rollback, concurrent writers,
+repeat deletion, manager references, skill links and avatar cleanup. The frontend suite checks a
+single DELETE per confirmation, read-only reconciliation, and last-page correction with applied filters.
+
+For browser acceptance, search for a fixture employee and cancel with Escape and the Hủy button.
+Confirm deletion of an employee without history, try one with history, and delete the last match on
+the last page. Verify focus restoration, filters and page size on desktop and mobile. Simulate a lost
+DELETE response and verify that only the list is requested again.
+
 ### HR activation tests (No4)
 
 No3 registration (#29) is not required to run No4 independently. Use PHP 8.2, Node 22 and disposable

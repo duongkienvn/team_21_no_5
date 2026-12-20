@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { effectScope, ref } from 'vue'
 import { useEmployees } from './employees.js'
+import { ApiError } from '../services/api.js'
 
 function setup(t, request, sessionKey) {
   const scope = effectScope()
@@ -200,4 +201,104 @@ test('retry requests the failed page and replaces the error with its results', a
   assert.equal(list.error.value, false)
   assert.equal(list.loading.value, false)
   assert.equal(list.pagination.value.page, 2)
+})
+
+test('delete sends one request and refreshes the applied filters on the last available page', async (t) => {
+  const reads = []
+  const deletes = []
+  let finishDelete
+  const list = setup(t, async (route, { method, params }) => {
+    if (route === 'employee') {
+      deletes.push({ method, params })
+      return new Promise((resolve) => {
+        finishDelete = resolve
+      })
+    }
+    reads.push(params)
+    const total = deletes.length ? 20 : 21
+    const items =
+      params.page === 2 && params.page * params.per_page > total && deletes.length
+        ? []
+        : [{ id: 45, skills: [] }]
+    return pageResponse(params.page, items, total, params.per_page)
+  })
+  Object.assign(list.draft, { q: 'filtered', department: 2, skill: ['PHP'], status: [] })
+  await list.search()
+  await list.changePage(1, 20)
+  await list.changePage(2)
+  list.draft.q = 'unapplied'
+  const initial = reads.at(-1)
+  const deleting = list.deleteEmployee(45)
+  await list.deleteEmployee(45)
+  assert.equal(list.deleting.value, true)
+  assert.deepEqual(deletes, [{ method: 'DELETE', params: { id: 45 } }])
+  finishDelete({ data: { id: 45, deleted: true } })
+  await deleting
+  assert.deepEqual(reads.slice(-2), [initial, { ...initial, page: 1 }])
+  assert.equal(list.draft.q, 'unapplied')
+  assert.equal(list.pagination.value.page, 1)
+  assert.equal(list.deleting.value, false)
+  assert.equal(list.deleteNotice.value.variant, 'success')
+})
+
+test('history conflicts preserve the list and ambiguous outcomes only reload it', async (t) => {
+  const calls = []
+  let failure = new ApiError('Có lịch sử', 409, { reason: 'has_history' })
+  const list = setup(t, async (route, { method }) => {
+    calls.push([route, method])
+    if (route === 'employee') throw failure
+    return pageResponse(1, [{ id: 45, skills: [] }], 1)
+  })
+  await list.load()
+  const before = list.rows.value
+  await list.deleteEmployee(45)
+  assert.equal(list.rows.value, before)
+  assert.equal(list.deleteNotice.value.title, 'Có lịch sử')
+  assert.deepEqual(
+    calls.map(([route]) => route),
+    ['employees', 'employee'],
+  )
+
+  failure = new ApiError('Network loss')
+  await list.deleteEmployee(45)
+  assert.equal(list.deleteNotice.value.variant, 'warning')
+  assert.deepEqual(
+    calls.map(([route]) => route),
+    ['employees', 'employee', 'employee', 'employees'],
+  )
+})
+
+test('late deletion results cannot refresh the list or show feedback in a later HR session', async (t) => {
+  const session = ref('first-hr')
+  const requests = []
+  let finishDelete
+  const list = setup(
+    t,
+    async (route) => {
+      requests.push([route, session.value])
+      if (route === 'employee') {
+        return new Promise((resolve) => {
+          finishDelete = resolve
+        })
+      }
+      if (route === 'employee-filter-options') return { data: {} }
+      return pageResponse(1, [{ id: session.value === 'first-hr' ? 45 : 46, skills: [] }])
+    },
+    () => session.value,
+  )
+  await list.load()
+  const deleting = list.deleteEmployee(45)
+  session.value = 'second-hr'
+  await Promise.resolve()
+  finishDelete({ data: { id: 45, deleted: true } })
+  await deleting
+  assert.deepEqual(requests, [
+    ['employees', 'first-hr'],
+    ['employee', 'first-hr'],
+    ['employees', 'second-hr'],
+    ['employee-filter-options', 'second-hr'],
+  ])
+  assert.equal(list.rows.value[0].id, 46)
+  assert.equal(list.deleteNotice.value, null)
+  assert.equal(list.deleting.value, false)
 })

@@ -102,11 +102,14 @@ if (($_GET['route'] ?? '') === 'departments') {
     }
     $controller->store();
 }
-if (in_array($_GET['route'] ?? '', ['employees', 'employee-filter-options'], true)) {
+if (in_array($_GET['route'] ?? '', ['employees', 'employee-filter-options', 'employee'], true)) {
     require_once __DIR__ . '/../app/controller/employee.php';
     $controller = new EmployeeController();
     if ($_GET['route'] === 'employee-filter-options') {
         $controller->filterOptions();
+    }
+    if ($_GET['route'] === 'employee') {
+        $controller->delete($_GET);
     }
     $controller->index($_GET);
 }

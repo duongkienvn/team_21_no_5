@@ -85,7 +85,9 @@ final class DepartmentModel
     {
         $this->db->beginTransaction();
         try {
-            $this->lockActiveManager($companyId, $department['manager_id']);
+            if (!$this->lockActiveManager($companyId, $department['manager_id'])) {
+                $this->invalidManager();
+            }
             $query = $this->db->prepare(
                 'INSERT INTO departments (company_id, code, name, manager_id, description)
                  VALUES (:company_id, :code, :name, :manager_id, :description)'
@@ -127,6 +129,8 @@ final class DepartmentModel
         $scope = ['company_id' => $companyId, 'id' => $id];
         $this->db->beginTransaction();
         try {
+            // Employee deletion takes the employee lock before clearing department references.
+            $validManager = $this->lockActiveManager($companyId, $department['manager_id']);
             $target = $this->db->prepare(
                 'SELECT id FROM departments WHERE company_id = :company_id AND id = :id FOR UPDATE'
             );
@@ -135,7 +139,9 @@ final class DepartmentModel
                 $this->notFound();
             }
 
-            $this->lockActiveManager($companyId, $department['manager_id']);
+            if (!$validManager) {
+                $this->invalidManager();
+            }
 
             $query = $this->db->prepare(
                 'UPDATE departments SET code = :code, name = :name, manager_id = :manager_id, description = :description
@@ -187,21 +193,24 @@ final class DepartmentModel
         }
     }
 
-    private function lockActiveManager(int $companyId, ?int $id): void
+    private function lockActiveManager(int $companyId, ?int $id): bool
     {
         if ($id === null) {
-            return;
+            return true;
         }
         // A shared current read keeps the employee eligible until this write commits.
         $manager = $this->db->prepare(
             'SELECT id FROM employees WHERE company_id = :company_id AND id = :id AND status = 1 LOCK IN SHARE MODE'
         );
         $manager->execute(['company_id' => $companyId, 'id' => $id]);
-        if ($manager->fetchColumn() === false) {
-            throw new ApiException(422, 'Vui lòng kiểm tra thông tin phòng ban.', [
-                'manager_id' => 'Trưởng phòng không hợp lệ.',
-            ]);
-        }
+        return $manager->fetchColumn() !== false;
+    }
+
+    private function invalidManager(): never
+    {
+        throw new ApiException(422, 'Vui lòng kiểm tra thông tin phòng ban.', [
+            'manager_id' => 'Trưởng phòng không hợp lệ.',
+        ]);
     }
 
     private function notFound(): never

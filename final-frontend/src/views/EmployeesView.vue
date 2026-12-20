@@ -8,6 +8,7 @@ import BaseChoice from '../components/common/BaseChoice.vue'
 import BaseEmpty from '../components/common/BaseEmpty.vue'
 import BaseInput from '../components/common/BaseInput.vue'
 import BaseLoading from '../components/common/BaseLoading.vue'
+import BaseModal from '../components/common/BaseModal.vue'
 import BasePagination from '../components/common/BasePagination.vue'
 import BaseSelect from '../components/common/BaseSelect.vue'
 import BaseTable from '../components/common/BaseTable.vue'
@@ -34,7 +35,14 @@ const {
   optionsLoading,
   optionsError,
   loadOptions,
+  deleting,
+  deleteNotice,
+  deleteEmployee,
 } = useEmployees(request, sessionKey)
+const canDelete = computed(() => (sessionKey ? Boolean(sessionKey()) : Boolean(request)))
+const deleteOpen = ref(false)
+const deleteTarget = ref(null)
+let focusAfterDelete = false
 const heading = ref(null)
 const keywordError = ref('')
 const all = { value: '', label: 'Tất cả' }
@@ -43,7 +51,7 @@ const jobTitleOptions = computed(() => [all, ...(options.value?.job_titles ?? []
 const statusLabels = computed(() =>
   Object.fromEntries((options.value?.statuses ?? []).map(({ value, label }) => [value, label])),
 )
-const columns = [
+const employeeColumns = [
   { key: 'number', label: 'STT' },
   { key: 'code', label: 'Mã' },
   { key: 'name', label: 'Họ và tên', wrap: true },
@@ -55,6 +63,30 @@ const columns = [
   { key: 'join_date', label: 'Ngày vào làm' },
   { key: 'status', label: 'Trạng thái' },
 ]
+const columns = computed(() =>
+  canDelete.value ? [...employeeColumns, { key: 'actions', label: 'Thao tác' }] : employeeColumns,
+)
+
+function openDelete(employee) {
+  if (!canDelete.value || deleting.value) return
+  deleteTarget.value = employee
+  deleteOpen.value = true
+}
+
+async function confirmDelete() {
+  const target = deleteTarget.value
+  if (!deleteOpen.value || !target || deleting.value) return
+  const refreshed = await deleteEmployee(target.id)
+  if (deleteTarget.value !== target) return
+  focusAfterDelete = refreshed
+  deleteOpen.value = false
+}
+
+function restoreFocusAfterDelete() {
+  if (!focusAfterDelete) return
+  focusAfterDelete = false
+  focusHeading()
+}
 
 async function focusHeading() {
   await nextTick()
@@ -92,6 +124,12 @@ watch(
   () => draft.q,
   () => (keywordError.value = ''),
 )
+if (sessionKey) {
+  watch(sessionKey, () => {
+    deleteOpen.value = false
+    deleteTarget.value = null
+  })
+}
 onMounted(() => {
   load()
   loadOptions()
@@ -167,12 +205,26 @@ onMounted(() => {
           <BaseButton variant="secondary" @click="clearSearch">Xóa bộ lọc</BaseButton>
         </div>
       </form>
+      <div v-if="deleteNotice" class="employee-delete-notice">
+        <BaseAlert :variant="deleteNotice.variant" :title="deleteNotice.title" />
+      </div>
       <BaseTable :columns="columns" :rows="rows" caption="Danh sách nhân viên" :loading="loading">
         <template #cell-name="{ row }"
           ><strong>{{ row.name }}</strong></template
         >
         <template #cell-join_date="{ row }">
           <time :datetime="row.join_date">{{ row.join_date }}</time>
+        </template>
+        <template #cell-actions="{ row }">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            :aria-label="`Xóa nhân viên ${row.name} (${row.code})`"
+            :disabled="deleting"
+            @click="openDelete(row)"
+          >
+            Xóa
+          </BaseButton>
         </template>
         <template #cell-status="{ row }">
           <BaseBadge :variant="row.status === 1 ? 'success' : 'neutral'">
@@ -203,6 +255,20 @@ onMounted(() => {
         @change="selectPage"
       />
     </BaseCard>
+    <BaseModal
+      v-model="deleteOpen"
+      title="Xóa nhân viên"
+      :description="
+        deleteTarget
+          ? `Bạn có chắc chắn muốn xóa nhân viên ${deleteTarget.name} (${deleteTarget.code})?`
+          : ''
+      "
+      confirm-text="Xóa"
+      danger
+      :loading="deleting"
+      @confirm="confirmDelete"
+      @close="restoreFocusAfterDelete"
+    />
   </div>
 </template>
 
@@ -261,5 +327,8 @@ onMounted(() => {
   justify-items: start;
   gap: var(--space-3);
   white-space: normal;
+}
+.employee-delete-notice {
+  padding: var(--space-3) var(--space-4);
 }
 </style>

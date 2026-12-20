@@ -216,7 +216,7 @@ UI offers a fresh list read to verify the result.
 
 ### Employee directory (No8)
 
-`/hr/employees` uses the authenticated API client. Both endpoints require an active HR session
+`/hr/employees` uses the authenticated API client. The endpoints require an active HR session
 revalidated against the database. The server scopes employee and department data to that session's
 company. Supplying `company_id` in a query has no effect.
 
@@ -244,6 +244,23 @@ Title, level and contract type are labels. Skills are an array of labels loaded 
 page, and status remains an integer code. Count and rows share the same conditions and query snapshot.
 Rows sort by descending ID. An out-of-range page returns empty items with the requested page and
 matching total. Zero results have one logical page.
+
+#### Conditional employee deletion
+
+`DELETE index.php?route=employee&id=<id>` takes a positive scalar employee ID in the query and
+requires the session's CSRF header. The HR's company comes from the session. A missing employee
+and an employee in another company both return 404. The request works for active and resigned
+employees. Any attendance or leave request, including canceled and rejected leave, returns
+409 with `errors.reason = "has_history"`.
+
+The transaction locks the employee before checking history, clears same-company department manager
+references, and deletes the employee. Foreign keys preserve history and cascade skill links.
+On success, `data` contains `id`, `deleted: true`, and `avatar_cleanup`. Cleanup runs in the employee
+avatar directory after confirmed commit and reports `none`, `retained`, `removed`, `missing`, or `pending`.
+Pending cleanup still returns a confirmed deletion.
+
+After success or an uncertain outcome, the list reloads the applied filters and page, moving to the
+last available page when needed. The client never retries DELETE automatically.
 
 ## Admin company-account list (No2)
 

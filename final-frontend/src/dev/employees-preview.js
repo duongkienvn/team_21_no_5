@@ -45,10 +45,16 @@ function fixtureRequest(scenario) {
   }
   let fail = scenario === 'error'
 
-  return async (route, { params = {}, signal }) => {
+  return async (route, { method, params = {}, signal }) => {
     await new Promise((resolve) => setTimeout(resolve, 250))
     signal.throwIfAborted()
     if (route === 'employee-filter-options') return { data: options }
+    if (route === 'employee' && method === 'DELETE') {
+      const index = items.findIndex(({ id }) => id === params.id)
+      if (index < 0) throw new Error('Preview employee not found')
+      items.splice(index, 1)
+      return { data: { id: params.id, deleted: true } }
+    }
     if (fail) {
       fail = false
       throw new Error('Preview request failed')
