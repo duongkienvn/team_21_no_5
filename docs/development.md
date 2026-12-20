@@ -262,6 +262,41 @@ Pending cleanup still returns a confirmed deletion.
 After success or an uncertain outcome, the list reloads the applied filters and page, moving to the
 last available page when needed. The client never retries DELETE automatically.
 
+### Employee registration (No9)
+
+`/hr/employees/new` opens from the employee directory. All three API operations require an active
+HR session. POST also requires the session's `X-CSRF-Token`. The server selects the company from
+that session.
+
+| Request to `index.php?route=…` | Successful response |
+| --- | --- |
+| GET `employee-registration-options` | 200 with `departments`, `skills`, `genders`, `job_titles`, `levels` and `contract_types` as `{value,label}` arrays, plus `defaults.leave_days_per_year` from company settings. |
+| POST `employee-registration-validate` | 200 with normalized field values for review, including sorted skill codes, nullable automatic `code` and nullable avatar extension. Accepts JSON or multipart. Performs read-only validation. |
+| POST `employees` | 201 with `data: {id, code, email, email_delivery}`. Requires multipart. `email_delivery` is `sent` when SMTP accepts the message and `failed` otherwise. Both outcomes mean the registration committed. |
+
+The POST fields are `code`, `name`, `email`, `phone`, `birthday`, `gender`, `department_id`,
+`job_title`, `level`, `skills`, `contract_type`, `join_date`, `leave_days_per_year` and the
+optional multipart `avatar` file. Encode skills as repeated `skills[]` parts or as a JSON array
+for JSON validation. The form initializes its required leave value from options, sends that value
+explicitly and permits HR to edit it. File validation uses the employee scope (JPG/JPEG/PNG,
+2 MiB). Field errors, including tenant duplicates, use 422 and the field name. A lock or reference
+conflict that reaches the DB constraint uses 409 with `errors.reason = "registration_conflict"`.
+
+Both manual and automatic creation lock the tenant's company row. The automatic code is one
+greater than the highest current `NV` plus four digits in that tenant. Lowercase legacy variants
+occupy the same number under the DB collation. Other code shapes are excluded, and `NV9999`
+requires entering a manual code. Validation checks the current department and skills again during
+save. The transaction writes the employee and all skill links, and a pre-commit failure cleans up
+any newly persisted avatar. Provision writable `final-api/web/avatar/employee/` for uploaded images
+as described under Shared avatar uploads.
+
+The employee starts active with a NULL password. The invitation token expires 72 hours from DB
+time, and the shared mail helper builds the No13 link from `FRONTEND_PUBLIC_URL` after confirmed
+commit. Mail problems preserve the employee, skill links, avatar and token. When the commit response
+is uncertain, the server returns 503 with `errors.reason = "outcome_unknown"` and retains the
+avatar to avoid deleting a potentially committed reference. The form directs HR to check the list
+before trying again if the registration response was lost.
+
 ## Admin company-account list (No2)
 
 Vue `/admin/accounts` (`admin-accounts`) uses the existing Admin workspace/guard, Home shortcut and sidebar
@@ -794,8 +829,8 @@ accounts and statuses. HR checks both `users.avatar` and legacy `employees.avata
 the existing No2 helper. Employee cleanup checks `employees.avatar` within its separate directory.
 `pending` means cleanup needs follow-up. The database outcome still stands.
 
-When No9/No10/No17 begin storing employee uploads, their image consumers must use the employee URL
-above. The current shared header still resolves legacy basenames at `/avatar/{basename}`.
+The shared header resolves No9 employee uploads at `/avatar/employee/{basename}` and supports
+legacy images at `/avatar/{basename}`.
 
 Map `AvatarUploadException::$reason` to the feature envelope and `errors.avatar`. For HR, map `size`
 to **Avatar không vượt quá 2MB.** and `format` to **Avatar phải là ảnh jpg, jpeg, png hoặc gif.** For

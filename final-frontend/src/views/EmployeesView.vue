@@ -1,5 +1,6 @@
 <script setup>
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import BaseAlert from '../components/common/BaseAlert.vue'
 import BaseBadge from '../components/common/BaseBadge.vue'
 import BaseButton from '../components/common/BaseButton.vue'
@@ -17,6 +18,7 @@ import { employeePageSizes, employeeRequestKey, useEmployees } from '../composab
 import { useAuthStore } from '../stores/auth.js'
 
 const request = inject(employeeRequestKey, undefined)
+const router = useRouter()
 const auth = request ? null : useAuthStore()
 const sessionKey = auth
   ? () => auth.role === 'hr' && `${auth.identity.id}:${auth.company?.id}:${auth.csrfToken}`
@@ -138,7 +140,16 @@ onMounted(() => {
 
 <template>
   <div class="employees">
-    <PageHeader ref="heading" title="Danh sách nhân viên" tabindex="-1" />
+    <PageHeader ref="heading" title="Danh sách nhân viên" tabindex="-1">
+      <template v-if="router.hasRoute('hr-employee-registration')" #actions>
+        <RouterLink
+          class="button button--primary button--md"
+          :to="{ name: 'hr-employee-registration' }"
+        >
+          Đăng ký nhân viên
+        </RouterLink>
+      </template>
+    </PageHeader>
     <BaseCard flush>
       <form class="employee-filters" role="search" @submit.prevent="submitSearch">
         <div class="employee-fields">

@@ -46,9 +46,9 @@ test('employee directory on an isolated localhost database', { timeout: 45000 },
 
     function client() {
       let cookie, csrf
-      return async (route, body) => {
+      return async (route, body, method = body === undefined ? 'GET' : 'POST') => {
         const response = await fetch(base + route, {
-          method: body === undefined ? 'GET' : 'POST',
+          method,
           headers: {
             ...(cookie && { Cookie: cookie }),
             ...(csrf && { 'X-CSRF-Token': csrf }),
@@ -183,9 +183,9 @@ test('employee directory on an isolated localhost database', { timeout: 45000 },
           assert.equal(response.code, 403)
           assert.deepEqual(response.errors, { auth: reason })
         }
-        const wrongMethod = await hr(route, {})
+        const wrongMethod = await hr(route, undefined, 'PUT')
         assert.equal(wrongMethod.code, 405)
-        assert.equal(wrongMethod.allow, 'GET')
+        assert.equal(wrongMethod.allow, route === 'employees' ? 'GET, POST' : 'GET')
       }
       const secondSession = await login('hr@technova.test')
       run('login-fixture', 'hr-locked')

@@ -2,6 +2,12 @@
 declare(strict_types=1);
 
 // Employee codes from No5, section No9.
+const EMPLOYEE_GENDERS = [
+    1 => 'Nam',
+    2 => 'Nữ',
+    3 => 'Khác',
+];
+
 const EMPLOYEE_JOB_TITLES = [
     1 => 'Developer',
     2 => 'Tester / QA',

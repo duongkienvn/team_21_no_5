@@ -102,6 +102,14 @@ if (($_GET['route'] ?? '') === 'departments') {
     }
     $controller->store();
 }
+if (in_array($_GET['route'] ?? '', ['employee-registration-options', 'employee-registration-validate'], true)) {
+    require_once __DIR__ . '/../app/controller/employee_registration.php';
+    $registration = new EmployeeRegistrationController();
+    if ($_GET['route'] === 'employee-registration-options') {
+        $registration->options();
+    }
+    $registration->submit(validateOnly: true);
+}
 if (in_array($_GET['route'] ?? '', ['employees', 'employee-filter-options', 'employee'], true)) {
     require_once __DIR__ . '/../app/controller/employee.php';
     $controller = new EmployeeController();
@@ -110,6 +118,10 @@ if (in_array($_GET['route'] ?? '', ['employees', 'employee-filter-options', 'emp
     }
     if ($_GET['route'] === 'employee') {
         $controller->delete($_GET);
+    }
+    if (require_method(['GET', 'POST']) === 'POST') {
+        require_once __DIR__ . '/../app/controller/employee_registration.php';
+        (new EmployeeRegistrationController())->submit(validateOnly: false);
     }
     $controller->index($_GET);
 }

@@ -390,7 +390,13 @@ test('header metadata uses account data, minute precision, safe avatar paths and
     assert.equal(result.name, 'Actual account')
     assert.equal(result.companyName, companyName)
     assert.equal(result.avatar, `${base}/avatar/avatar%20name.png`)
-    if (role === 'employee') assert.equal(result.employeeCode, 'NV0001')
+    if (role === 'employee') {
+      assert.equal(result.employeeCode, 'NV0001')
+      const basename = 'abcd0123'.repeat(4) + '.png'
+      const uploaded = workspaceSession({ ...auth, avatar: basename }, base)
+      assert.equal(uploaded.avatar, `${base}/avatar/employee/${basename}`)
+      assert.equal(uploaded.avatarFallback, `${base}/avatar/${basename}`)
+    }
     for (const avatar of ['../secret.png', 'https://example.test/image.png', 'bad\\path.png'])
       assert.equal(workspaceSession({ ...auth, avatar }, base).avatar, '')
   }

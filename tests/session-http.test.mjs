@@ -614,9 +614,13 @@ test('session lifecycle, CSRF and tenant-aware authorization with real PHP/MySQL
         assert.equal(payload.data, null)
       }
       const hr = client(); await hr.login('hr@technova.test')
-      const wrongMethod = await hr.request('employees', { method: 'POST', body: {} })
+      const wrongMethod = await hr.request('employees', { method: 'PUT', body: {} })
       assert.equal(wrongMethod.response.status, 405)
-      assert.equal(wrongMethod.response.headers.get('allow'), 'GET')
+      assert.equal(wrongMethod.response.headers.get('allow'), 'GET, POST')
+
+      const wrongMediaType = await hr.request('employees', { method: 'POST', body: {} })
+      assert.equal(wrongMediaType.response.status, 415)
+      assert.equal(wrongMediaType.payload.data, null)
     })
 
     await t.test('resigned employee and inactive Admin lose access on next protected request', async () => {
