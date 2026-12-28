@@ -640,7 +640,7 @@ generate, store, expire, consume or replace tokens; those checks belong in the f
 The employee-password route and its [public token APIs](authentication.md#employee-invitation-and-password-reset-no13)
 and HR [activation](authentication.md#hr-account-activation-no4) are implemented. Neither flow automatically logs in. Configure
 the frontend server's SPA fallback and any Vite/router subpath base consistently. The No16 HR
-notification targets the pending No12 path `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
+notification targets the protected No12 path `/hr/leave` (the existing `hr-leave` navigation target); it requires normal HR login and
 tenant authorization, not an activation token. Business code must not log token URLs.
 
 ## Admin HR password reset (No2)
@@ -1065,8 +1065,60 @@ never reserves time. The Vue client refreshes the No14 store after success
 or an uncertain response and never automatically retries a POST.
 
 After commit, mail_send attempts one notification to the tenant HR, using
-the validated FRONTEND_PUBLIC_URL base and `/hr/leave`. The No12 owner
-still needs to register this protected route. Missing configuration, SMTP
+the validated FRONTEND_PUBLIC_URL base and `/hr/leave`. Missing configuration, SMTP
 failure or uncertain delivery leaves the saved request intact with an
 email_warning. There is no outbox or automatic resend. On a lost response
 check pending requests or contact HR before resubmitting.
+
+### HR leave review (No12)
+
+The HR menu and No16 email open the protected Vue route `hr-leave` at
+`/hr/leave`. All endpoints use `index.php?route=...`, the existing
+`{success,code,message,data,errors}` envelope and an active HR session.
+The server takes the company and HR IDs from the revalidated identity.
+
+| Method | Route | Request and data on success |
+| --- | --- | --- |
+| GET | `hr-leave-options` | `statuses`, `types`, `departments` as tenant-scoped value/label choices |
+| GET | `hr-leave` | `items` and `pagination` with page, per_page, total and total_pages |
+| POST | `hr-leave-decision` | Equivalent of leave.php. Send JSON `{"id":42,"action":"approve"}` or `{"id":42,"action":"reject","reject_reason":"Thiếu thông tin"}` with X-CSRF-Token. Returns id, action, status, status_label, approved_by, approved_at, reject_reason and nullable email_warning. |
+
+Omit status for pending, use `status=1,2` for multiple states or `status=`
+for all. Codes 1–4 mean pending, approved, rejected and cancelled. Optional
+filters include leave_type (1–4), department_id, q (literal employee code
+or name substring, up to 100 Unicode characters) and inclusive ISO dates.
+The request must end on or after from and start on or before to. Each
+bound works alone. Order is created then id ascending, including former
+employees. Page starts at 1 and per_page defaults to 10 or accepts 20.
+An out-of-range page returns empty items with the actual count.
+
+Rows include identity and department labels, dates and period, stored days,
+reason, status, rejection and approver metadata. For annual leave,
+before_balance uses current employee entitlement less pending and approved
+annual days in the same start year, excluding this request. The list computes
+DECIMAL totals for the page in one batch and restores this row's reservation
+only for status 1 or 2. Historical values can change when entitlement changes.
+Negative balances are preserved. Other types have null before_balance.
+The server sets insufficient when the annual request exceeds this balance.
+
+The list is advisory. Resolve the employee by tenant and request ID, then
+use employee_transaction with a five-second InnoDB lock wait. Lock employee
+first, company and active HR next, then re-read the scoped request FOR UPDATE.
+Approval checks other pending and approved periods and annual quota with
+current locking reads. Opposite halves on a single date can coexist. Preserve
+the original days even if workdays changed. Rejection requires 1–255 Unicode
+characters after trimming and releases any annual reservation. Approval keeps
+that reservation. Both updates require the same tenant, employee, ID and
+status 1, exactly one affected row, HR ID and database NOW(). Errors roll
+back. Missing or foreign IDs return 404, stale decisions or lock conflicts
+409, and invalid input, overlap or insufficient leave 422.
+
+Only the committed winner calls mail_send once for the employee address
+read under lock. Failure or uncertain SMTP acknowledgement keeps HTTP 200
+and sets email_warning. SMTP acceptance cannot guarantee inbox receipt.
+On conflict or an unconfirmed POST, refresh the list without retrying the
+mutation. No11 and No14 read approved periods directly. Attendance stays
+unchanged. Future No15 cancellation must scope to the employee session,
+follow the same parent-first ordering, check eligible status and dates
+again under lock, conditionally transition to 4 and refresh quota and
+calendar from the database. No15 is outside this change.

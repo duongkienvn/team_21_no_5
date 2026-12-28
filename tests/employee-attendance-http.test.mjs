@@ -43,7 +43,7 @@ test('employee attendance history and Home use real PHP sessions and scoped data
     await new Promise((resolve) => socket.close(resolve))
     const path = join(directory, `http-${index}.log`)
     const log = openSync(path, 'a')
-    const server = spawn(php, ['-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${port}`, '-t', 'final-api/web'], {
+    const server = spawn(php, ['-d', `error_log=${path}`, '-d', `session.save_path=${directory}`, '-S', `127.0.0.1:${port}`, '-t', 'final-api/web'], {
       env, stdio: ['ignore', log, log],
     })
     const closed = new Promise((resolve) => server.once('close', resolve))
@@ -616,6 +616,279 @@ test('employee attendance history and Home use real PHP sessions and scoped data
         assert.equal(row(await get(employee, february), '29').status, 'V')
       },
     )
+
+    await t.test('No12 scoped options, filters, order, pagination and yearly reservations', async () => {
+      fixture('review')
+      const before = fixture('leave-state')
+      const hr = await login('hr@technova.test')
+      const other = await login('hr@codewave.test')
+      const list = (query = '') => get(hr, 'hr-leave' + query)
+      for (const user of [client(), employee, await login('admin')]) {
+        for (const route of ['hr-leave', 'hr-leave-options']) assert.equal((await user(route)).code, 403)
+      }
+      const options = await get(hr, 'hr-leave-options')
+      assert.equal(options.statuses.length, 4)
+      assert.equal(options.types.length, 4)
+      assert.ok(!options.departments.some((d) => d.value === 5))
+      assert.equal((await hr('hr-leave&department_id=5')).code, 404)
+      assert.equal((await list('&department_id=2')).pagination.total, 21)
+      assert.equal((await list('&department_id=1')).pagination.total, 2)
+      for (const type of [2, 3, 4]) assert.equal((await list('&leave_type=' + type)).pagination.total, 7)
+      const first = await list('&company_id=2')
+      assert.equal(first.pagination.total, 23)
+      assert.equal(first.items.length, 10)
+      assert.ok(first.items.every((r) => r.status === 1))
+      const next = await list('&page=2')
+      const twenty = await list('&per_page=20&status=1,1')
+      assert.deepEqual(twenty.items, [...first.items, ...next.items])
+      assert.ok(twenty.items.every((r, i, a) => !i || r.id > a[i - 1].id))
+      assert.equal((await list('&page=4')).items.length, 0)
+      assert.equal((await list('&status=')).pagination.total, 26)
+      const rows = (await list('&status=&q=NV0001')).items
+      assert.deepEqual(
+        rows.map((r) => r.before_balance),
+        [-1, 0.5, -1.5, -1.5, 1],
+      )
+      assert.equal(rows[0].insufficient, true)
+      assert.equal(rows[4].insufficient, false)
+      assert.equal(first.items[2].before_balance, null)
+      assert.equal(rows[0].days, 0.5)
+      assert.doesNotMatch(JSON.stringify(first), /password|email|token|Tenant B/)
+      assert.deepEqual(
+        (await get(other, 'hr-leave&company_id=1')).items.map((r) => r.reason),
+        ['Tenant B'],
+      )
+      assert.equal((await list('&q=%25_')).pagination.total, 0)
+      assert.equal(
+        (await list('&status=2,3&department_id=1&q=mẫu&leave_type=1&from=2060-01-03&to=2060-01-03')).items[0].id,
+        rows[1].id,
+      )
+      assert.equal((await list('&from=2061-01-01')).pagination.total, 1)
+      assert.equal((await list('&to=2060-01-01')).pagination.total, 1)
+      for (const q of [
+        'status[]=1',
+        'status=1,5',
+        'status=0',
+        'leave_type=5',
+        'department_id=-1',
+        'page=0',
+        'per_page=5',
+        'q[]=a',
+        'q=' + 'á'.repeat(101),
+        'from=2060-02-30',
+        'to[]=x',
+        'from=2060-02-01&to=2060-01-01',
+      ]) {
+        assert.equal((await hr('hr-leave&' + q)).code, 422, q)
+      }
+      assert.deepEqual(fixture('leave-state'), before)
+      fixture('lock-hr')
+      assert.equal((await hr('hr-leave')).errors.auth, 'invalid_session')
+      fixture('unlock-hr')
+      fixture('review-clear')
+    })
+
+    const decision = 'hr-leave-decision'
+    const leaveState = () => JSON.parse(fixture('leave-state'))
+    const mailAttempts = () =>
+      workers.reduce(
+        (total, { path }) =>
+          total + [...readFileSync(path, 'utf8').matchAll(/Mail delivery failed: configuration/g)].length,
+        0,
+      )
+    const createLeave = async (half_day = 0, date = '2096-01-02', leave_type = 1, user = employee) =>
+      user('employee-leave-create', 'POST', {
+        start_date: date,
+        end_date: date,
+        leave_type,
+        half_day,
+        reason: 'Nghỉ',
+      })
+    await t.test('No12 authorization, validation, rollback and canonical transitions', async () => {
+      fixture('review')
+      const hr = await login('hr@technova.test')
+      const hrB = await login('hr@codewave.test')
+      const [pending, approved, rejected, cancelled, exact] = leaveState()
+      const input = { id: pending.id, action: 'approve' }
+      const before = mailAttempts()
+      const records = fixture('leave-state')
+      for (const user of [employee, client(), await login('admin')])
+        assert.equal((await user(decision, 'POST', input)).code, 403)
+      assert.equal((await hr(decision)).code, 405)
+      assert.equal((await hr(decision, 'POST', input, { 'X-CSRF-Token': 'bad' })).errors.auth, 'csrf')
+      assert.equal((await hr(decision, 'POST', [])).code, 400)
+      assert.equal((await hrB(decision, 'POST', input)).code, 404)
+      assert.equal((await hr(decision, 'POST', { ...input, id: 2147483647 })).code, 404)
+      for (const id of [0, -1, [], true, '01', 1.5])
+        assert.equal((await hr(decision, 'POST', { ...input, id })).code, 422)
+      for (const action of ['cancel', [], null])
+        assert.equal((await hr(decision, 'POST', { ...input, action })).code, 422)
+      for (const { id } of [approved, rejected, cancelled])
+        assert.equal((await hr(decision, 'POST', { ...input, id })).code, 409)
+      for (const reject_reason of [undefined, '', ' \t\n', '\u200b\u0001', {}, '🌿'.repeat(256)]) {
+        const res = await hr(decision, 'POST', { ...input, action: 'reject', reject_reason })
+        assert.equal(res.code, 422)
+        assert.ok(res.errors.reject_reason)
+      }
+      assert.equal((await hr(decision, 'POST', input)).message, 'Nhân viên không đủ ngày phép năm.')
+      fixture('review-block')
+      try {
+        assert.equal((await hr(decision, 'POST', { ...input, id: exact.id })).code, 500)
+      } finally {
+        fixture('review-unblock')
+      }
+      fixture('lock-hr')
+      assert.equal((await hrB(decision, 'POST', input)).code, 404)
+      assert.equal((await hr(decision, 'POST', input)).errors.auth, 'invalid_session')
+      fixture('unlock-hr')
+      assert.equal(mailAttempts(), before)
+      assert.deepEqual(fixture('leave-state'), records)
+      const active = await login('hr@technova.test')
+      const quota = async (year) =>
+        (await get(employee, 'employee-leave-options&year=' + year)).leave.annual_remaining
+      assert.equal(await quota(2061), 0)
+      const success = await active(decision, 'POST', {
+        ...input,
+        id: exact.id,
+        approved_by: 2,
+        company_id: 2,
+        employee_id: 21,
+        days: 99,
+        status: 4,
+        reject_reason: 'forged',
+        recipient: 'forged@example.test',
+      })
+      assert.equal(success.code, 200)
+      assert.equal(success.data.action, 'approve')
+      assert.ok(success.data.email_warning)
+      assert.equal(await quota(2061), 0)
+      assert.equal(await quota(2060), -1.5)
+      const reason = '🌿'.repeat(255)
+      const denied = await active(decision, 'POST', {
+        ...input,
+        action: 'reject',
+        reject_reason: ' ' + reason + ' ',
+      })
+      assert.equal(denied.data.reject_reason, reason)
+      assert.equal(await quota(2060), -1)
+      const saved = leaveState()
+      for (const [row, old, status, why] of [
+        [saved[4], exact, 2, null],
+        [saved[0], pending, 3, reason],
+      ]) {
+        assert.match(row.approved_at, /^\d{4}-/)
+        assert.deepEqual(row, {
+          ...old,
+          status,
+          updated: row.approved_at,
+          approved_at: row.approved_at,
+          approved_by: 1,
+          reject_reason: why,
+        })
+      }
+      assert.equal(mailAttempts() - before, 2)
+    })
+
+    await t.test('No12 two workers, current quota, creation and employment changes', async () => {
+      const a = await login('hr@technova.test')
+      const b = await login('hr@technova.test', '', 1)
+      const decide = (user, id, action = 'approve') =>
+        user(decision, 'POST', { id, action, reject_reason: 'Bận' })
+      for (const pair of [
+        ['approve', 'approve'],
+        ['approve', 'reject'],
+        ['reject', 'reject'],
+      ]) {
+        fixture('leave-setup')
+        const { id } = (await createLeave()).data
+        const before = mailAttempts()
+        const responses = await race([a, b].map((user, i) => () => decide(user, id, pair[i])))
+        assert.deepEqual(responses.map((r) => r.code).sort(), [200, 409])
+        assert.equal(leaveState()[0].status, responses.find((r) => r.success).data.status)
+        assert.equal(mailAttempts() - before, 1)
+      }
+      const nv = await login('employee01@example.test', 'technova', 1)
+      for (const date of ['2096-01-02', '2096-01-03']) {
+        fixture('leave-setup')
+        const { id } = (await createLeave()).data
+        const [result, created] = await race([() => decide(a, id), () => createLeave(0, date, 1, nv)])
+        assert.equal(result.code, 200)
+        assert.equal(created.code, 422)
+        assert.match(created.message, date.endsWith('02') ? /Đã có đơn/ : /chỉ còn 0 ngày/)
+      }
+      for (const operation of ['review-reduce', 'review-resign']) {
+        fixture('leave-setup')
+        const { id } = (await createLeave()).data
+        const [result] = await race([() => decide(a, id), () => b('hr-leave')], operation)
+        assert.equal(result.code, operation === 'review-reduce' ? 422 : 200)
+        assert.equal(leaveState()[0].status, operation === 'review-reduce' ? 1 : 2)
+        fixture('review-restore')
+      }
+    })
+
+    await t.test('No12 employee lock timeout leaves the request pending without mail', async () => {
+      fixture('leave-setup')
+      const { id } = (await createLeave()).data
+      const hr = await login('hr@technova.test')
+      const before = mailAttempts()
+      const owner = spawn(php, ['tests/employee-attendance-fixture.php', 'hold-punch'], {
+        env,
+        stdio: ['pipe', 'pipe', 'inherit'],
+        timeout: 10000,
+        killSignal: 'SIGKILL',
+      })
+      const closed = once(owner, 'close')
+      try {
+        const [message] = await once(owner.stdout, 'data', { signal: AbortSignal.timeout(3000) })
+        assert.equal(message.toString().trim(), 'ready')
+        assert.equal((await hr(decision, 'POST', { id, action: 'approve' })).code, 409)
+        assert.equal(leaveState()[0].status, 1)
+        assert.equal(mailAttempts(), before)
+      } finally {
+        owner.stdin.end()
+        assert.equal((await closed)[0], 0)
+      }
+    })
+
+    await t.test('No12 historical half days, No11/14, overlap and controlled delivery after commit', async () => {
+      fixture('leave-setup')
+      fixture('review-legacy')
+      const hr = await login('hr@technova.test')
+      const snapshot = fixture('review-attendance')
+      const before = mailAttempts()
+      assert.match(
+        (await hr(decision, 'POST', { id: leaveState()[2].id, action: 'approve' })).message,
+        /Đã có đơn/,
+      )
+      assert.equal(mailAttempts(), before)
+      const [results, messages] = JSON.parse(fixture('review-mail'))
+      const history = (await get(hr, 'hr-leave&status=2,3')).items
+      assert.equal(history.length, 4)
+      assert.ok(history.every((r) => r.approver && r.approved_by === 1 && r.approved_at))
+      assert.equal(history[1].reject_reason, '<b>Không & đủ')
+      assert.equal((await get(employee, 'employee-leave-options&year=2024')).leave.annual_remaining, 0.5)
+      assert.equal(messages.length, 4)
+      assert.deepEqual(
+        results.map((r) => Boolean(r.email_warning)),
+        [false, false, true, true],
+      )
+      for (const [i, [address, subject, html, text, inTransaction, status]] of messages.entries()) {
+        assert.deepEqual(
+          [address, subject, inTransaction, status],
+          ['employee01@example.test', 'Kết quả duyệt nghỉ phép', false, i ? 3 : 2],
+        )
+        for (const part of ['TechNova', 'Nhân viên mẫu 01', i ? 'Từ chối' : 'Đã duyệt'])
+          assert.ok(text.includes(part))
+        if (i) assert.match(html, /&lt;b&gt;Không &amp; đủ/)
+        else
+          for (const part of ['Phép năm', '2024-02-02', 'Buổi sáng', '0.5 ngày']) assert.ok(text.includes(part))
+      }
+      assert.equal(row(await get(employee, february), '02').status, '½P')
+      const grid = await get(hr, 'attendance-grid&month=2024-02&q=NV0001')
+      assert.equal(grid.items.find((r) => r.id === 1).days[1].status, '½P')
+      assert.deepEqual(fixture('review-attendance'), snapshot)
+      fixture('review-clear')
+    })
 
     await t.test('tenant and coworker isolation, employment bounds and session revocation', async () => {
       assert.equal(row(await get(employee, february + '&company_id=2&employee_id=21'), '02').work_minutes, 439)

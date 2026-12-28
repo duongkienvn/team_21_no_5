@@ -17,6 +17,10 @@ api_init(array_values(array_filter(array_map('trim', explode(',', (string) confi
     'CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'
 ))))));
 
+if (in_array($_GET['route'] ?? '', ['hr-leave', 'hr-leave-options', 'hr-leave-decision'], true)) {
+    require_once __DIR__ . '/../app/controller/hr_leave.php';
+    (new HrLeaveController())->handle($_GET['route']);
+}
 if (in_array($_GET['route'] ?? '', ['employee-leave-options', 'employee-leave-validate', 'employee-leave-create'], true)) {
     require_once __DIR__ . '/../app/controller/employee_leave.php';
     (new EmployeeLeaveController())->handle($_GET['route']);

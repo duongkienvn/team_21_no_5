@@ -405,6 +405,7 @@ test('header metadata uses account data, minute precision, safe avatar paths and
 
 test('attendance editing and leave creation keep the correct sidebar and role', async () => {
   for (const [role, path, nav] of [
+    ['hr', '/hr/leave', 'leave'],
     ['hr', '/hr/attendance/1/2024-02-01/edit', 'attendance'],
     ['employee', '/employee/leave/new', 'leave-create'],
   ]) {

@@ -84,6 +84,94 @@ if (in_array($operation, ['create', 'drop'], true)) {
 }
 
 switch ($operation) {
+    case 'review-reduce':
+    case 'review-resign':
+        db()->beginTransaction();
+        db()->exec($operation === 'review-reduce'
+            ? 'UPDATE employees SET leave_days_per_year=0 WHERE id=1'
+            : "UPDATE employees SET status=2,resign_date='2025-01-01' WHERE id=1");
+        echo "ready\n";
+        fflush(STDOUT);
+        fgets(STDIN);
+        db()->commit();
+        break;
+    case 'review-restore':
+        db()->exec('UPDATE employees SET status=1,resign_date=NULL WHERE id=1');
+        break;
+    case 'review-block':
+        db()->exec("CREATE TRIGGER fail_review AFTER UPDATE ON leave_requests FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'");
+        break;
+    case 'review-unblock':
+        db()->exec('DROP TRIGGER fail_review');
+        break;
+    case 'review-legacy':
+        db()->exec("INSERT INTO leave_requests(company_id,employee_id,leave_type,start_date,end_date,half_day,days,reason)
+            VALUES (1,1,1,'2024-02-02','2024-02-02',1,0.5,'Sáng'),
+                   (1,1,2,'2024-02-02','2024-02-02',2,0.5,'Chiều'),
+                   (1,1,3,'2024-02-05','2024-02-05',0,1,'Trùng'),
+                   (1,1,4,'2024-02-05','2024-02-05',1,0.5,'Trùng')");
+        break;
+    case 'review-attendance':
+        echo json_encode(db()->query('SELECT * FROM attendances ORDER BY id')->fetchAll());
+        break;
+    case 'review-mail':
+        require_once __DIR__ . '/../final-api/app/common/api.php';
+        require_once __DIR__ . '/../final-api/app/controller/hr_leave.php';
+        foreach (['SMTP_HOST=localhost','SMTP_USERNAME=test','SMTP_PASSWORD=fixture','MAIL_FROM_ADDRESS=test@example.test'] as $setting) {
+            putenv($setting);
+        }
+        $model = new HrLeaveModel(db(), 1);
+        $controller = new HrLeaveController();
+        $ids = db()->query('SELECT id FROM leave_requests WHERE employee_id=1 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        $messages = $results = [];
+        foreach (['approve','reject','reject','reject'] as $index => $action) {
+            $id = $ids[$index];
+            $transport = static function ($mail) use (&$messages, $id, $index): bool {
+                $messages[] = [$mail->getToAddresses()[0][0], $mail->Subject, $mail->Body, $mail->AltBody, db()->inTransaction(),
+                    db()->query("SELECT status FROM leave_requests WHERE id=$id")->fetchColumn()];
+                if ($index === 3) {
+                    throw new RuntimeException('Unknown delivery');
+                }
+                return $index !== 2;
+            };
+            $input = ['action'=>$action,'id'=>$id,'recipient'=>'forged@example.test','reject_reason'=>'<b>Không & đủ'];
+            $results[] = $controller->submit($model, 1, $input, $transport);
+            try {
+                $controller->submit($model, 1, $input, $transport);
+                throw new RuntimeException('Repeated decision accepted');
+            } catch (ApiException $error) {
+                if ($error->getMessage() !== 'Đơn đã được xử lý hoặc đã hủy.') {
+                    throw $error;
+                }
+            }
+        }
+        echo json_encode([$results,$messages]);
+        break;
+    case 'review':
+        db()->exec('UPDATE employees SET department_id=2 WHERE id=2');
+        db()->exec("DELETE FROM leave_requests");
+        db()->exec("UPDATE employees SET leave_days_per_year=1 WHERE id=1");
+        $add = db()->prepare("INSERT INTO leave_requests
+            (company_id,employee_id,leave_type,start_date,end_date,half_day,days,status,reason,created)
+            VALUES (?,?,?,?,?,?,?,?,?,'2025-01-01')");
+        foreach ([
+            [1,1,1,'2060-01-01','2060-01-01',1,0.5,1,str_repeat('🌿',51).'<b>'],
+            [1,1,1,'2060-01-02','2060-01-03',0,2,2,'Đã duyệt'],
+            [1,1,1,'2060-01-04','2060-01-04',0,1,3,'Từ chối'],
+            [1,1,1,'2060-01-05','2060-01-05',0,1,4,'Hủy'],
+            [1,1,1,'2061-01-05','2061-01-05',0,1,1,'Năm khác'],
+            [2,21,1,'2060-01-01','2060-01-01',0,1,1,'Tenant B'],
+        ] as $row) {
+            $add->execute($row);
+        }
+        for ($i=1; $i<=21; $i++) {
+            $date = sprintf('2060-02-%02d', $i);
+            $add->execute([1,2,2+$i%3,$date,$date,0,1,1,"Đơn $i"]);
+        }
+        break;
+    case 'review-clear':
+        db()->exec('DELETE FROM leave_requests');
+        break;
     case 'leave-setup':
         db()->exec('DELETE FROM leave_requests WHERE employee_id IN (1,21)');
         db()->exec("UPDATE companies SET work_days=IF(id=1,'1,2,3,4,5','6,7')");

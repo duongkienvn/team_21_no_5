@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/leave_balance.php';
+require_once __DIR__ . '/leave_overlap.php';
 require_once __DIR__ . '/../common/employee_transaction.php';
 require_once __DIR__ . '/../common/work_time.php';
 require_once __DIR__ . '/../common/define.php';
@@ -97,16 +98,7 @@ final class EmployeeLeaveModel
         if (!$units) {
             throw new ApiException(422, 'Khoảng thời gian chọn không có ngày làm việc.');
         }
-        $overlap = $this->db->prepare(
-            'SELECT id FROM leave_requests WHERE company_id=? AND employee_id=? AND status IN (1,2)
-             AND start_date<=? AND end_date>=?
-             AND NOT (start_date=end_date AND start_date=? AND half_day IN (1,2) AND half_day+?=3)
-             LIMIT 1' . ($lock ? ' FOR UPDATE' : '')
-        );
-        $overlap->execute([$this->cid, $this->eid, $end, $start, $start, $half]);
-        if ($overlap->fetchColumn() !== false) {
-            throw new ApiException(422, 'Đã có đơn nghỉ khác trong khoảng thời gian này.');
-        }
+        check_leave_overlap($this->db, $this->cid, $this->eid, $start, $end, $half, $lock);
         $balance = leave_balance($this->db, $this->cid, $this->eid, $year, $context['leave_days_per_year'], $lock);
         if ($type === 1 && $units > $balance['annual_remaining'] * 2) {
             throw new ApiException(422, "Bạn chỉ còn {$balance['annual_remaining']} ngày phép năm.");
