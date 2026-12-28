@@ -14,3 +14,12 @@ function leave_balance(PDO $db, int $cid, int $eid, int $year, string $entitleme
     $row = $query->fetch();
     return ['year' => $year, 'annual_remaining' => (int) $row['units'] / 2, 'pending_count' => (int) $row['pending_count']];
 }
+
+// Remaining already excludes all reservations. Restore this one only if counted.
+function leave_before_balance(array $row, float $remaining): ?float
+{
+    if ($row['leave_type'] !== 1) {
+        return null;
+    }
+    return $remaining + (in_array($row['status'], [1, 2], true) ? (float) $row['days'] : 0);
+}

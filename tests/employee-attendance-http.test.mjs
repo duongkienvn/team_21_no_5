@@ -617,6 +617,52 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       },
     )
 
+    await t.test('No12 scoped options, filters, order, pagination and yearly reservations', async () => {
+      fixture('review')
+      const before = fixture('leave-state')
+      const hr = await login('hr@technova.test')
+      const other = await login('hr@codewave.test')
+      const list = (query = '') => get(hr, 'hr-leave' + query)
+      for (const user of [client(),employee,await login('admin')]) {
+        for (const route of ['hr-leave','hr-leave-options']) assert.equal((await user(route)).code,403)
+      }
+      const options = await get(hr,'hr-leave-options')
+      assert.equal(options.statuses.length,4)
+      assert.equal(options.types.length,4)
+      assert.ok(!options.departments.some(d=>d.value===5))
+      assert.equal((await hr('hr-leave&department_id=5')).code,404)
+      const first = await list('&company_id=2')
+      assert.equal(first.pagination.total,23)
+      assert.equal(first.items.length,10)
+      assert.ok(first.items.every(r=>r.status===1))
+      const next = await list('&page=2')
+      const twenty = await list('&per_page=20&status=1,1')
+      assert.deepEqual(twenty.items,[...first.items,...next.items])
+      assert.ok(twenty.items.every((r,i,a)=>!i||r.id>a[i-1].id))
+      assert.equal((await list('&page=4')).items.length,0)
+      assert.equal((await list('&status=')).pagination.total,26)
+      const rows = (await list('&status=&q=NV0001')).items
+      assert.deepEqual(rows.map(r=>r.before_balance),[-1,0.5,-1.5,-1.5,1])
+      assert.equal(rows[0].insufficient,true)
+      assert.equal(rows[4].insufficient,false)
+      assert.equal(first.items[2].before_balance,null)
+      assert.equal(rows[0].days,0.5)
+      assert.doesNotMatch(JSON.stringify(first),/password|email|token|Tenant B/)
+      assert.deepEqual((await get(other,'hr-leave&company_id=1')).items.map(r=>r.reason),['Tenant B'])
+      assert.equal((await list('&q=%25_')).pagination.total,0)
+      assert.equal((await list('&status=2,3&department_id=1&q=mẫu&leave_type=1&from=2060-01-03&to=2060-01-03')).items[0].id,rows[1].id)
+      assert.equal((await list('&from=2061-01-01')).pagination.total,1)
+      assert.equal((await list('&to=2060-01-01')).pagination.total,1)
+      for(const q of ['status[]=1','status=1,5','status=0','leave_type=5','department_id=-1','page=0','per_page=5','q[]=a','q='+'á'.repeat(101),'from=2060-02-30','to[]=x','from=2060-02-01&to=2060-01-01']){
+        assert.equal((await hr('hr-leave&'+q)).code,422,q)
+      }
+      assert.deepEqual(fixture('leave-state'),before)
+      fixture('lock-hr')
+      assert.equal((await hr('hr-leave')).errors.auth,'invalid_session')
+      fixture('unlock-hr')
+      fixture('review-clear')
+    })
+
     await t.test('tenant and coworker isolation, employment bounds and session revocation', async () => {
       assert.equal(row(await get(employee, february + '&company_id=2&employee_id=21'), '02').work_minutes, 439)
       assert.equal(row(await get(coworker, february + '&company_id=1&employee_id=1'), '02').work_minutes, 777)

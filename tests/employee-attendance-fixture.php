@@ -84,6 +84,30 @@ if (in_array($operation, ['create', 'drop'], true)) {
 }
 
 switch ($operation) {
+    case 'review':
+        db()->exec("DELETE FROM leave_requests");
+        db()->exec("UPDATE employees SET leave_days_per_year=1 WHERE id=1");
+        $add = db()->prepare("INSERT INTO leave_requests
+            (company_id,employee_id,leave_type,start_date,end_date,half_day,days,status,reason,created)
+            VALUES (?,?,?,?,?,?,?,?,?,'2025-01-01')");
+        foreach ([
+            [1,1,1,'2060-01-01','2060-01-01',1,0.5,1,str_repeat('🌿',51).'<b>'],
+            [1,1,1,'2060-01-02','2060-01-03',0,2,2,'Đã duyệt'],
+            [1,1,1,'2060-01-04','2060-01-04',0,1,3,'Từ chối'],
+            [1,1,1,'2060-01-05','2060-01-05',0,1,4,'Hủy'],
+            [1,1,1,'2061-01-05','2061-01-05',0,1,1,'Năm khác'],
+            [2,21,1,'2060-01-01','2060-01-01',0,1,1,'Tenant B'],
+        ] as $row) {
+            $add->execute($row);
+        }
+        for ($i=1; $i<=21; $i++) {
+            $date = sprintf('2060-02-%02d', $i);
+            $add->execute([1,2,2+$i%3,$date,$date,0,1,1,"Đơn $i"]);
+        }
+        break;
+    case 'review-clear':
+        db()->exec('DELETE FROM leave_requests');
+        break;
     case 'leave-setup':
         db()->exec('DELETE FROM leave_requests WHERE employee_id IN (1,21)');
         db()->exec("UPDATE companies SET work_days=IF(id=1,'1,2,3,4,5','6,7')");
