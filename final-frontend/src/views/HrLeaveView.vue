@@ -1,5 +1,6 @@
 <script setup>
-import { ref, watch, onScopeDispose } from 'vue'
+import LeaveDecision from '../components/leave/LeaveDecision.vue'
+import { nextTick, ref, watch, onScopeDispose } from 'vue'
 import { api } from '../services/api.js'
 import { useAuthStore } from '../stores/auth.js'
 import PageHeader from '../components/layout/PageHeader.vue'
@@ -39,6 +40,29 @@ const options = ref(null)
 const result = ref(null)
 const loading = ref(false)
 const error = ref('')
+const dialog = ref(null)
+const notice = ref(null)
+const feedback = ref(null)
+function openDecision(row, approve) {
+  notice.value = null
+  const details =
+    row.type + ' của ' + row.name + ' (' + period(row) + ', ' + number.format(row.days) + ' ngày)'
+  dialog.value = {
+    row,
+    approve,
+    description: approve ? 'Duyệt đơn ' + details + '?' : 'Đơn ' + details,
+  }
+}
+async function refresh(message) {
+  notice.value = message
+  load()
+  await nextTick()
+  if (!dialog.value) feedback.value?.focus()
+}
+function closeDecision() {
+  dialog.value = null
+  if (notice.value?.variant === 'danger') nextTick(() => feedback.value?.focus())
+}
 let selection
 let pending
 async function load(params = selection) {
@@ -67,6 +91,7 @@ async function load(params = selection) {
   }
 }
 function search() {
+  notice.value = null
   const { status, ...fields } = form.value
   const filters = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''))
   load({ ...filters, status: status.join(','), page: 1, per_page: selection?.per_page ?? 10 })
@@ -83,6 +108,7 @@ watch(
   () => [auth.csrfToken, auth.identity?.id, auth.identity?.company_id],
   () => {
     pending?.abort()
+    dialog.value = notice.value = null
     options.value = result.value = null
     error.value = ''
     form.value = defaults()
@@ -141,6 +167,11 @@ onScopeDispose(() => pending?.abort())
         </div>
       </form>
     </BaseCard>
+    <div v-if="notice" ref="feedback" tabindex="-1">
+      <BaseAlert :variant="notice.variant">{{ notice.message }}</BaseAlert>
+      <BaseAlert v-if="notice.warning" variant="warning">{{ notice.warning }}</BaseAlert>
+    </div>
+    <LeaveDecision v-if="dialog" v-bind="dialog" @close="closeDecision" @refresh="refresh" />
     <BaseAlert v-if="error" variant="danger"
       >{{ error }} <BaseButton variant="secondary" @click="load()">Thử lại</BaseButton></BaseAlert
     >
@@ -188,7 +219,15 @@ onScopeDispose(() => pending?.abort())
             >{{ row.approver }} · {{ row.approved_at }}</small
           ></template
         >
-        <template #cell-actions>—</template>
+        <template #cell-actions="{ row }">
+          <div v-if="row.status === 1" class="buttons">
+            <BaseButton size="sm" @click="openDecision(row, true)">Duyệt</BaseButton>
+            <BaseButton size="sm" variant="secondary" @click="openDecision(row, false)"
+              >Từ chối</BaseButton
+            >
+          </div>
+          <template v-else>—</template></template
+        >
         <template #empty>Không tìm thấy đơn nghỉ phù hợp.</template>
       </BaseTable>
       <BasePagination

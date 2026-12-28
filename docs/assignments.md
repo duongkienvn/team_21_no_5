@@ -227,16 +227,18 @@
 - [x] **Kiểm thử local với DB riêng và mail giả:** weekend khác nhau theo tenant, nửa ngày/nghỉ không lương, end sang năm, đơn trùng và hai buổi khác nhau, vượt phép kể cả pending, gửi song song, eid khác bị chặn.
 - [ ] **Phụ thuộc:** A auth/mail, B cấu hình/NV; C dùng chung công thức với No12/No15. Không có NC riêng.
 
-- [ ] **Bàn giao:** No12 cần route HR `/hr/leave`. Chưa nghiệm thu hộp thư thật hay CI từ xa. Xem [contract](development.md#employee-leave-creation-no16).
+- [x] **Bàn giao:** No12 đã đăng ký route HR `/hr/leave`. Chưa nghiệm thu hộp thư thật hay CI từ xa. Xem [contract](development.md#employee-leave-creation-no16).
 
 ### No12 — HR duyệt/từ chối · BB · T4
 
-- [ ] **Mục tiêu/quyền:** HR chỉ đơn trong công ty; pending mặc định, created tăng dần, 10/20 dòng.
-- [ ] **DB/backend:** lọc status IN/type/phòng/keyword mã-tên/khoảng ngày giao nhau; kiểm tra tenant; approve/reject chỉ status1, UPDATE điều kiện trạng thái và kiểm tra affected rows; lưu approved_by/at, reject_reason khi từ chối; gửi email thật báo NV.
-- [ ] **Frontend:** bảng ngày gửi/NV/phòng/loại/thời gian/ngày/lý do/status/người duyệt; annual balance trước đơn này, thiếu tô cảnh báo; nút chỉ pending, xác nhận duyệt, nhập lý do từ chối.
-- [ ] **Validation/quy tắc:** filter from≤to; reject reason bắt buộc ≤255; duyệt annual phải kiểm tra lại balance không đếm trừ chính đơn thêm lần nữa; chống duyệt lặp/đồng thời và approve vượt phép.
-- [ ] **Nghiệm thu/kiểm thử:** đổi ID tenant khác như không tồn tại; NV gọi duyệt403; đã hủy/đã xử lý không duyệt lại; từ chối thiếu lý do; số ngày/phép đồng nhất No16/No15, mail đúng người nhận.
-- [ ] **Phụ thuộc:** A auth/mail, B phòng/NV/cấu hình. Không có NC riêng ở No12.
+- [x] **Mục tiêu/quyền:** HR chỉ đơn trong công ty; pending mặc định, created tăng dần, 10/20 dòng.
+- [x] **DB/backend:** lọc status IN/type/phòng/keyword mã-tên/khoảng ngày giao nhau; kiểm tra tenant; approve/reject chỉ status1, UPDATE điều kiện trạng thái và kiểm tra affected rows; lưu approved_by/at, reject_reason khi từ chối; gọi mail_send sau commit để thông báo NV.
+- [x] **Frontend:** bảng ngày gửi/NV/phòng/loại/thời gian/ngày/lý do/status/người duyệt; annual balance trước đơn này, thiếu tô cảnh báo; nút chỉ pending, xác nhận duyệt, nhập lý do từ chối.
+- [x] **Validation/quy tắc:** filter from≤to; reject reason bắt buộc ≤255; duyệt annual phải kiểm tra lại balance không đếm trừ chính đơn thêm lần nữa; chống duyệt lặp/đồng thời và approve vượt phép.
+- [x] **Nghiệm thu/kiểm thử:** đổi ID tenant khác như không tồn tại; NV gọi duyệt403; đã hủy/đã xử lý không duyệt lại; từ chối thiếu lý do; số ngày và phép đồng nhất No14/No16, mail đúng người nhận qua transport kiểm thử.
+- [x] **Phụ thuộc:** A auth/mail, B phòng/NV/cấu hình. Không có NC riêng ở No12.
+- [x] **#56 và #57** đã tích hợp [API và giao diện](development.md#hr-leave-review-no12). [Kiểm thử](testing.md#hr-leave-review-no12) dùng transport cô lập.
+- [ ] Kiểm tra hộp thư được phép và CI từ xa. Khi #54 tích hợp, chạy lại luồng sửa hạn mức và nghỉ việc qua API No10.
 
 ### No15 — Đơn nghỉ của tôi · BB · T5
 

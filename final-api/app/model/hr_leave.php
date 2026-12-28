@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/leave_balance.php';
 require_once __DIR__ . '/../common/define.php';
+require_once __DIR__ . '/../common/employee_transaction.php';
+require_once __DIR__ . '/leave_overlap.php';
 
 final class HrLeaveModel
 {
@@ -79,7 +81,8 @@ final class HrLeaveModel
             $item['type'] = LEAVE_TYPES[$item['leave_type']];
             $item['period'] = LEAVE_HALF_DAYS[$item['half_day']];
             $item['status_label'] = LEAVE_STATUSES[$item['status']];
-            $item['before_balance'] = leave_before_balance($item, (float) ($balances[$item['id']] ?? 0));
+            $item['before_balance'] = $item['leave_type'] === 1
+                ? leave_before_balance($item, (float) $balances[$item['id']]) : null;
             $item['insufficient'] = $item['before_balance'] !== null && $item['before_balance'] < $item['days'];
         }
         return ['items' => $items, 'pagination' => [
@@ -103,5 +106,55 @@ final class HrLeaveModel
             [$this->cid, ...$ids]
         );
         return array_column($rows, 'remaining', 'id');
+    }
+
+    public function decide(int $id, int $hrId, bool $approve, ?string $reason): array
+    {
+        // Resolve the parent without acquiring a leave lock ahead of No16.
+        $owner = $this->rows(
+            'SELECT l.employee_id FROM leave_requests l JOIN employees e
+             ON e.company_id=l.company_id AND e.id=l.employee_id WHERE l.company_id=? AND l.id=?',
+            [$this->cid, $id]
+        );
+        if (!$owner) {
+            throw new ApiException(404, 'Không tìm thấy đơn nghỉ.');
+        }
+        $eid = $owner[0]['employee_id'];
+        return employee_transaction($this->db, $this->cid, $eid, $hrId,
+            function (array $person) use ($id, $eid, $hrId, $approve, $reason): array {
+                $key = [$this->cid, $eid, $id];
+                $scope = ' WHERE company_id=? AND employee_id=? AND id=?';
+                $row = $this->rows(
+                    'SELECT leave_type,start_date,end_date,half_day,days,status FROM leave_requests' . $scope . ' FOR UPDATE', $key
+                )[0] ?? throw new ApiException(404, 'Không tìm thấy đơn nghỉ.');
+                if ($row['status'] !== 1) {
+                    throw new ApiException(409, 'Đơn đã được xử lý hoặc đã hủy.');
+                }
+                if ($approve) {
+                    check_leave_overlap($this->db, $this->cid, $eid, $row['start_date'], $row['end_date'], $row['half_day'], true, $id);
+                    if ($row['leave_type'] === 1) {
+                        $balance = leave_balance($this->db, $this->cid, $eid, (int) substr($row['start_date'], 0, 4),
+                            $person['leave_days_per_year'], true);
+                        if (leave_before_balance($row, $balance['annual_remaining']) < (float) $row['days']) {
+                            throw new ApiException(422, 'Nhân viên không đủ ngày phép năm.');
+                        }
+                    }
+                }
+                $write = $this->db->prepare(
+                    'UPDATE leave_requests SET status=?,approved_by=?,approved_at=NOW(),reject_reason=?' . $scope . ' AND status=1'
+                );
+                $write->execute([$approve ? 2 : 3, $hrId, $approve ? null : $reason, ...$key]);
+                if ($write->rowCount() !== 1) {
+                    throw new ApiException(409, 'Đơn đã được xử lý hoặc đã hủy.');
+                }
+                $decision = $this->rows(
+                    'SELECT id,status,approved_by,approved_at,reject_reason FROM leave_requests' . $scope, $key
+                )[0];
+                $recipient = $this->rows(
+                    'SELECT e.email,e.name,c.name AS company FROM employees e JOIN companies c ON c.id=e.company_id
+                     WHERE e.company_id=? AND e.id=? LOCK IN SHARE MODE', [$this->cid, $eid]
+                )[0];
+                return [$decision, $recipient + $row];
+            });
     }
 }

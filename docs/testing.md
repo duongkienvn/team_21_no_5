@@ -905,3 +905,22 @@ HTTP workers disable SMTP. The browser run also exercises Foundation and
 Home, employee history after HR edits, confirmation and revision, mail
 warnings, pending counts, revoked sessions and a lost create response.
 Use PHP 8.2 with Argon2id for the separate registration and password suites.
+
+### HR leave review (No12)
+
+Run the existing CI entry point `node --test tests/employee-attendance-http.test.mjs`
+on MySQL 8.0 after Composer install. The fixture creates a random database,
+uses separate PHP sessions and drops it during cleanup. Tests exercise scoped
+filters, pagination, annual reservations and historical records. Two workers
+wait on a held employee row for duplicate and opposing decisions and concurrent
+creation. The fixture also changes entitlement or employment under lock to
+simulate No10 until #54 is available. A failing trigger checks rollback.
+Worker logs count attempts with SMTP disabled. A separate injected transport
+checks the committed row, recipient, escaping, failures and unknown delivery.
+
+Run `node tests/attendance-browser.mjs` using the Chromium setup above for
+1440px and 390px checks. It drives employee creation through HR decisions,
+lost replies, stale lists, quota warnings, session revocation and the same half-day symbol in No11 and No14. Run
+`npm test` in final-frontend for route protection. External inbox verification
+requires an authorized test recipient and SMTP settings outside CI. Never
+send to the fixture addresses.
