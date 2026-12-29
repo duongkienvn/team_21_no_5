@@ -36,7 +36,7 @@ const features = {
       icon: 'users',
       description: 'Xem danh sách và thông tin công việc của nhân viên.',
       routeName: 'hr-employees',
-      relatedRoutes: ['hr-employee-registration'],
+      relatedRoutes: ['hr-employee-registration', 'hr-employee-edit'],
     },
     {
       id: 'attendance',
@@ -122,10 +122,7 @@ export function workspaceNavigation(role, router) {
   ]
 }
 
-export function workspaceSession(auth, apiBase) {
-  const identity = auth.identity
-  if (!identity || !workspaceRoles.includes(identity.role)) return null
-  const filename = auth.avatar
+export function workspaceAvatar(role, filename, apiBase) {
   const safeAvatar =
     typeof filename === 'string' &&
     filename.trim() &&
@@ -135,18 +132,25 @@ export function workspaceSession(auth, apiBase) {
     [...filename].every((char) => char.charCodeAt(0) > 31)
   const avatarBase = `${apiBase.replace(/\/+$/, '')}/avatar/`
   const avatarName = safeAvatar ? encodeURIComponent(filename) : ''
-  const employeeUpload =
-    identity.role === 'employee' && /^[a-f0-9]{32}\.(?:jpg|png)$/.test(filename)
+  const employeeUpload = role === 'employee' && /^[a-f0-9]{32}\.(?:jpg|png)$/.test(filename)
+  return {
+    avatar:
+      role !== 'admin' && avatarName
+        ? `${avatarBase}${employeeUpload ? 'employee/' : ''}${avatarName}`
+        : '',
+    avatarFallback: employeeUpload ? avatarBase + avatarName : '',
+  }
+}
+
+export function workspaceSession(auth, apiBase) {
+  const identity = auth.identity
+  if (!identity || !workspaceRoles.includes(identity.role)) return null
   return {
     role: identity.role,
     name: identity.role === 'admin' ? identity.login_id : identity.name,
     companyName: auth.company?.name || '',
     employeeCode: identity.role === 'employee' ? identity.code : '',
-    avatar:
-      identity.role !== 'admin' && avatarName
-        ? `${avatarBase}${employeeUpload ? 'employee/' : ''}${avatarName}`
-        : '',
-    avatarFallback: employeeUpload ? avatarBase + avatarName : '',
+    ...workspaceAvatar(identity.role, auth.avatar, apiBase),
     lastLogin: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(identity.logged_in_at || '')
       ? identity.logged_in_at.slice(0, 16)
       : '—',

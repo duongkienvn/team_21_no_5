@@ -46,6 +46,13 @@ export const featureRoutes = {
       meta: { title: 'Đăng ký nhân viên' },
     },
     {
+      path: 'employees/:id/edit',
+      name: 'hr-employee-edit',
+      component: () => import('../views/EmployeeRegistrationView.vue'),
+      props: (route) => ({ employeeId: route.params.id }),
+      meta: { title: 'Sửa thông tin nhân viên' },
+    },
+    {
       path: 'employees',
       name: 'hr-employees',
       component: () => import('../views/EmployeesView.vue'),

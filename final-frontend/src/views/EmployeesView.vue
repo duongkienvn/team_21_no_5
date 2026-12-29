@@ -227,6 +227,14 @@ onMounted(() => {
           <time :datetime="row.join_date">{{ row.join_date }}</time>
         </template>
         <template #cell-actions="{ row }">
+          <RouterLink
+            v-if="router.hasRoute('hr-employee-edit')"
+            class="button button--ghost button--sm"
+            :to="{ name: 'hr-employee-edit', params: { id: row.id } }"
+            :aria-label="`Sửa nhân viên ${row.name} (${row.code})`"
+          >
+            Sửa
+          </RouterLink>
           <BaseButton
             variant="ghost"
             size="sm"
