@@ -7,7 +7,7 @@
         "php": ">=8.2",
         "ext-mbstring": "*",
         "ext-openssl": "*",
-        "phpmailer/phpmailer": "^7.5"
+        "phpmailer/phpmailer": "^7.5.2"
     },
     "config": {
         "sort-packages": true
