@@ -52,6 +52,7 @@ export function useEmployeeRegistration({
   const error = ref('')
   const uncertain = ref(false)
   const savedEmployee = ref(null)
+  const passwordEmailVersion = ref('')
   const labels = ref(null)
   const stale = ref(false)
   let snapshot
@@ -83,6 +84,7 @@ export function useEmployeeRegistration({
     uncertain.value = false
     stale.value = false
     savedEmployee.value = labels.value = null
+    passwordEmailVersion.value = ''
     snapshot = undefined
   }
   if (identity) watch(identity, reset, { flush: 'sync' })
@@ -158,12 +160,13 @@ export function useEmployeeRegistration({
                 employee[key] ?? '',
               ]),
             )
-            savedEmployee.value = employee
             snapshot = data.snapshot
           } else if (data.snapshot !== snapshot) {
             stale.value = true
             error.value = 'Thông tin nhân viên đã thay đổi. Hãy kiểm tra hồ sơ mới nhất.'
           }
+          savedEmployee.value = data.employee
+          passwordEmailVersion.value = data.password_email_version
           options.value = data.options
         },
       )
@@ -265,6 +268,7 @@ export function useEmployeeRegistration({
     stale,
     labels,
     savedEmployee,
+    passwordEmailVersion,
     selectAvatar,
     load,
     confirm,

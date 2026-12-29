@@ -110,6 +110,10 @@ if (in_array($_GET['route'] ?? '', ['employee-edit', 'employee-edit-validate'], 
     require_once __DIR__ . '/../app/controller/employee_edit.php';
     (new EmployeeEditController())->handle($_GET, $_GET['route'] === 'employee-edit-validate');
 }
+if (($_GET['route'] ?? '') === 'employee-password-resend') {
+    require_once __DIR__ . '/../app/controller/employee_password_resend.php';
+    (new EmployeePasswordResendController())->handle($_GET);
+}
 if (in_array($_GET['route'] ?? '', ['employee-registration-options', 'employee-registration-validate'], true)) {
     require_once __DIR__ . '/../app/controller/employee_registration.php';
     $registration = new EmployeeRegistrationController();

@@ -14,7 +14,8 @@ function mail_send(
     string $subject,
     #[SensitiveParameter] string $text,
     #[SensitiveParameter] ?string $html = null,
-    ?callable $transport = null
+    ?callable $transport = null,
+    bool $reportUncertainDelivery = false
 ): array {
     $failure = static function (string $code): array {
         error_log('Mail delivery failed: ' . $code);
@@ -46,7 +47,22 @@ function mail_send(
         $mailer->SMTPDebug = SMTP::DEBUG_OFF;
         $mailer->SMTPKeepAlive = false;
         $mailer->Timeout = $settings['timeout'];
-        $smtp = new SMTP();
+        $smtp = new class extends SMTP {
+            public bool $deliveryUncertain = false;
+
+            protected function sendCommand($command, $commandstring, $expect)
+            {
+                if ($command !== 'DATA END') {
+                    return parent::sendCommand($command, $commandstring, $expect);
+                }
+                // Once the end of DATA is written, a lost final reply can mean the peer queued it.
+                $this->deliveryUncertain = true;
+                $accepted = parent::sendCommand($command, $commandstring, $expect);
+                $replyCode = (int) ($this->getError()['smtp_code'] ?? 0);
+                $this->deliveryUncertain = !$accepted && ($replyCode < 400 || $replyCode >= 600);
+                return $accepted;
+            }
+        };
         $smtp->Timeout = $settings['timeout'];
         $smtp->Timelimit = $settings['timeout'];
         $mailer->setSMTPInstance($smtp);
@@ -72,13 +88,15 @@ function mail_send(
 
     try {
         $sent = $transport === null ? $mailer->send() : $transport($mailer);
-        return $sent === true ? ['success' => true, 'error' => null] : $failure('transport');
+        if ($sent === true) {
+            return ['success' => true, 'error' => null];
+        }
     } catch (Throwable) {
         // Do not log ErrorInfo/exception/SMTP dialogue: they may contain passwords or tokens.
-        return $failure('transport');
     } finally {
         try { $mailer->smtpClose(); } catch (Throwable) { /* Preserve the safe result on disconnect failure. */ }
     }
+    return $failure($reportUncertainDelivery && $smtp->deliveryUncertain ? 'delivery_unknown' : 'transport');
 }
 
 function mail_valid_header(string $value): bool

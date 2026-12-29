@@ -173,6 +173,24 @@ rollback after an injected skill-write failure, avatar reference cleanup, compet
 resignation, history, leave balance and password-link revocation. Both suites use the No9
 fixture's isolated database, sessions, avatar directory and loopback-only mail transport.
 
+### Employee password resend tests (No10, #55)
+
+Use the same disposable MySQL 8, PHP 8.2, Node 22, frontend dependencies and Playwright settings
+as the employee edit tests. The fixture starts loopback-only TLS SMTP with isolated sessions
+and a fresh database. It accepts only fixture addresses under `.test`.
+
+```sh
+node --test tests/employee-password-resend-http.test.mjs
+node tests/employee-password-resend-browser.mjs
+```
+
+The HTTP suite covers authorization, tenant and CSRF guards, invite/reset templates and No13
+links, password preservation, expiration and replay, concurrent writes, rollback, SMTP rejection
+and acknowledgement loss. The Playwright suite covers both 1440 px and 390 px, saved recipient
+confirmation, keyboard cancellation, dirty and stale guards, duplicate-submit prevention,
+login around a reset, and a lost HTTP response after commit. SMTP acceptance is verified by
+the loopback fixture. Inbox verification requires a separate authorized mailbox run.
+
 ### HR activation tests (No4)
 
 No3 registration (#29) is not required to run No4 independently. Use PHP 8.2, Node 22 and disposable
@@ -372,8 +390,9 @@ result without printing a hash/token, e.g. pipe `{"kind":"invite","candidate":"B
 
 Also test hard refresh/direct link, loading with throttling, Offline/retry, keyboard Tab/Space/Enter and
 focus indicators at desktop/mobile widths. Both No13 and existing Login must use the real isolated PHP/MySQL
-backend. Stop owned test servers afterward; databases are retained for inspection. Real email invitation,
-resend and inbox-to-No13 integration remain pending B's No9/No10 and authorized SMTP verification.
+backend. Stop owned test servers afterward. The standalone No13 fixture retains its database for
+inspection. The No9 and No10 suites exercise the email link through loopback SMTP. An authorized
+inbox run is still pending.
 
 PR #23 CI investigation: the original `INNODB_TRX`/`PROCESSLIST` observer could keep returning a stale
 snapshot despite a real row-lock wait. MySQL's [cache update rule](https://github.com/mysql/mysql-server/blob/mysql-8.0.46/storage/innobase/trx/trx0i_s.cc#L767-L787)

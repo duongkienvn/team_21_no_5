@@ -11,7 +11,7 @@ function employee_transaction(
     $committing = false;
     try {
         $employee = $db->prepare(
-            'SELECT id, name, code, avatar, join_date, resign_date, status, password IS NOT NULL AS has_password, leave_days_per_year
+            'SELECT id, name, code, email, avatar, join_date, resign_date, status, password IS NOT NULL AS has_password, leave_days_per_year
              FROM employees WHERE company_id=? AND id=? FOR UPDATE'
         );
         $employee->execute([$cid, $eid]);
@@ -20,7 +20,8 @@ function employee_transaction(
             throw new ApiException(404, 'Không tìm thấy nhân viên.');
         }
         $company = $db->prepare(
-            'SELECT c.work_start,c.work_end,c.break_start,c.break_end,c.late_grace_minutes,c.work_days,u.id,u.email
+            'SELECT c.work_start,c.work_end,c.break_start,c.break_end,c.late_grace_minutes,c.work_days,
+                    c.name AS company_name,c.code AS company_code,u.id,u.email
              FROM companies c JOIN users u ON u.company_id=c.id WHERE c.id=? AND u.status=1 LOCK IN SHARE MODE'
         );
         $company->execute([$cid]);
