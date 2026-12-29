@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../common/employee_registration.php';
+require_once __DIR__ . '/../common/employee_password_email.php';
 require_once __DIR__ . '/../common/upload.php';
 require_once __DIR__ . '/employee.php';
 require_once __DIR__ . '/company_settings.php';
@@ -91,7 +92,7 @@ final class EmployeeRegistrationModel
             unset($values['skills']);
 
             $avatar = avatar_upload_persist(AVATAR_UPLOAD_EMPLOYEE, $files, $length, $fields);
-            $token = bin2hex(random_bytes(32));
+            $token = employee_password_token();
             $insert = $this->db->prepare(
                 'INSERT INTO employees (company_id, code, name, email, phone, birthday, gender, department_id,
                     job_title, level, contract_type, join_date, leave_days_per_year, avatar, status, password,
@@ -137,7 +138,7 @@ final class EmployeeRegistrationModel
             throw $error;
         }
 
-        $sent = $this->sendInvitation($values, $company, $token);
+        $sent = send_employee_password_email($values, $company, $token) === 'sent';
         return [
             'id' => $id,
             'code' => $values['code'],
@@ -173,27 +174,5 @@ final class EmployeeRegistrationModel
             ]);
         }
         return sprintf('NV%04d', $next);
-    }
-
-    private function sendInvitation(array $values, array $company, #[SensitiveParameter] string $token): bool
-    {
-        try {
-            $url = mail_token_url('employee_password', $token);
-            $content = [
-                'Xin chào ' . $values['name'] . ',',
-                'Công ty: ' . $company['name'],
-                'Mã công ty: ' . $company['code'],
-                'Email đăng nhập: ' . $values['email'],
-                'Liên kết đặt mật khẩu có hiệu lực 72 giờ và dùng được một lần.',
-            ];
-            $text = implode("\n", [...$content, $url]);
-            $html = '<p>' . implode('</p><p>', array_map('mail_escape_html', $content))
-                . '</p><p><a href="' . mail_escape_html($url) . '">Đặt mật khẩu</a></p>';
-            return mail_send($values['email'], '[Quản lý nhân sự (HRM)] Mời bạn đặt mật khẩu tài khoản nhân viên',
-                $text, $html)['success'];
-        } catch (Throwable) {
-            error_log('Employee invitation unavailable.');
-            return false;
-        }
     }
 }

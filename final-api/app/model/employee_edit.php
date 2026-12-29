@@ -56,7 +56,12 @@ final class EmployeeEditModel
     public function detail(int $companyId, int $id): array
     {
         $employee = $this->employee($companyId, $id);
-        return ['employee' => $employee, 'options' => $this->options($companyId), 'snapshot' => $this->snapshot($employee)];
+        return [
+            'employee' => $employee,
+            'options' => $this->options($companyId),
+            'snapshot' => $this->snapshot($employee),
+            'password_email_version' => employee_password_email_version($employee),
+        ];
     }
 
     private function verifySnapshot(array $employee, string $snapshot): void

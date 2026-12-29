@@ -305,7 +305,7 @@ Use a positive integer employee ID. Unknown and other-company IDs return the sam
 
 | Request to `index.php?route=…` | Successful response |
 | --- | --- |
-| GET `employee-edit&id=…` | 200 with `{employee, options, snapshot}`. The employee contains its ID, the 16 edit fields and boolean `has_password`. Options match No9 and add `statuses`. |
+| GET `employee-edit&id=…` | 200 with `{employee, options, snapshot, password_email_version}`. The employee contains its ID, the 16 edit fields and boolean `has_password`. Options match No9 and add `statuses`. |
 | POST `employee-edit-validate&id=…` | 200 with `{values, labels, avatar_extension}`. Accepts JSON or multipart. The read-only response contains normalized fields, the current avatar basename, catalogue labels keyed by field and the validated extension of a new file, if present. |
 | POST `employee-edit&id=…` | 200 with `{employee, snapshot}`. Uses multipart, rechecks all rules and commits the profile and skills in one transaction. |
 
@@ -330,9 +330,33 @@ a new avatar if one was stored. An unconfirmed save returns 503 with
 `errors.reason = "outcome_unknown"`. The form retains the draft and links to the latest profile
 in a new tab after a stale or uncertain result.
 
-Issue #55 can read the saved employee's ID, email, status and `has_password` through this detail
-contract. The shared edit form exposes an `employee-email-actions` slot with `employee` and `draft`
-at the end of the input step. The edit operation issues no new link and sends no email.
+### Employee password email resend (No10, #55)
+
+POST `employee-password-resend&id=…` requires the verified active HR session and
+`X-CSRF-Token`. A missing or foreign employee ID returns 404. Only active employees are eligible.
+The edit form sends JSON `{version}` using the detail's opaque `password_email_version`.
+The server also accepts a bodyless POST. The version checks the saved recipient, status and
+password presence again under the employee lock. It gives the HR user a chance to reconfirm
+if the email recipient or invitation/reset purpose changed. A stale version or inactive employee
+returns 409 with `stale_email_action` or `employee_inactive`. The API rejects caller-supplied email,
+tenant and credential fields.
+
+The employee-first transaction replaces the pending No13 token and expiry together.
+The expiry uses database time plus 72 hours. The token rotates even if a mail attempt later fails.
+The existing password remains valid until No13 saves the new one. An email change or resignation
+revokes any pending link. Only the most recently issued link can work, regardless of inbox order.
+
+After a confirmed commit the server attempts SMTP once and returns HTTP 200 with
+`{id, email, purpose, email_delivery}` in `data`. `purpose` is `invite` or `reset`.
+`email_delivery` is `sent` for SMTP acceptance, `failed` for configuration or definitive transport
+failure, or `unknown` when the SMTP final acceptance reply is uncertain. A confirmed persistence
+rollback returns 503 with `issuance_failed`. An unconfirmed mutation returns 503 with
+`outcome_unknown` and the server sends no mail without a confirmed commit. If the browser
+loses the response, it asks HR to check the result and leaves any further send to HR.
+
+The `employee-email-actions` slot is available at the end of the input step. The confirmation
+dialog shows the persisted recipient and requires HR to save or restore pending email or
+employment-status edits first. Link issuance is separate from saving the employee profile.
 
 ## Admin company-account list (No2)
 

@@ -15,6 +15,7 @@ import BaseInput from '../components/common/BaseInput.vue'
 import BaseLoading from '../components/common/BaseLoading.vue'
 import BaseSelect from '../components/common/BaseSelect.vue'
 import BaseStepper from '../components/common/BaseStepper.vue'
+import EmployeePasswordEmailAction from '../components/employees/EmployeePasswordEmailAction.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 
 const props = defineProps({ employeeId: { type: String, default: '' } })
@@ -41,6 +42,7 @@ const {
   stale,
   labels,
   savedEmployee,
+  passwordEmailVersion,
   selectAvatar,
   load,
   confirm,
@@ -371,12 +373,17 @@ async function refreshSession() {
             </template>
           </div>
         </BaseCard>
-        <slot
-          v-if="editing"
-          name="employee-email-actions"
-          :employee="savedEmployee"
-          :draft="draft"
-        />
+        <slot v-if="editing" name="employee-email-actions" :employee="savedEmployee" :draft="draft">
+          <EmployeePasswordEmailAction
+            v-if="savedEmployee && step === 1"
+            :key="identity"
+            :employee="savedEmployee"
+            :draft="draft"
+            :version="passwordEmailVersion"
+            :disabled="busy || stale || uncertain || refreshingSession"
+            :reload="load"
+          />
+        </slot>
       </fieldset>
 
       <div v-if="step === 2 && review" class="registration-fields">
@@ -444,8 +451,8 @@ async function refreshSession() {
         {{ result.email }}.
       </BaseAlert>
       <BaseAlert v-else variant="warning">
-        Đã tạo nhân viên {{ result.code }} nhưng chưa gửi được email mời. Hãy bấm Gửi lại email ở
-        màn hình Sửa khi chức năng này được cung cấp.
+        Đã tạo nhân viên {{ result.code }} nhưng chưa gửi được email mời. Mở hồ sơ nhân viên để gửi
+        lại email mời.
       </BaseAlert>
       <div class="registration-actions">
         <RouterLink class="button button--primary button--md" :to="{ name: 'hr-home' }">

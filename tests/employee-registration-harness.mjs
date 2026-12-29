@@ -22,7 +22,7 @@ export async function startRegistrationFixture(frontend = 'http://127.0.0.1:5173
   const messages = []
   const sockets = new Set()
   const children = []
-  let smtp, creating, rejectMail = false, onDeliver
+  let smtp, creating, delivery = 'accepted', onDeliver
   const env = {
     ...process.env,
     DB_HOST: '127.0.0.1',
@@ -113,16 +113,17 @@ export async function startRegistrationFixture(frontend = 'http://127.0.0.1:5173
               continue
             }
             receiving = false
-            const record = { recipient, raw: body.join('\r\n'), accepted: !rejectMail }
+            const outcome = delivery
+            const record = { recipient, raw: body.join('\r\n'), accepted: outcome !== 'rejected' }
             messages.push(record)
-            try {
-              onDeliver?.(record)
+            Promise.resolve().then(() => {
+              assert.match(recipient, /@[^@]+\.test$/)
+              return onDeliver?.(record)
+            }).then(() => {
               writeFileSync(mailFile, JSON.stringify(messages), { mode: 0o600 })
-            } catch {
-              socket.end('451 Fixture inspection failed\r\n')
-              return
-            }
-            socket.write(rejectMail ? '550 Fixture rejection\r\n' : '250 Stored by fixture\r\n')
+              if (outcome === 'unacknowledged') socket.end()
+              else socket.write(outcome === 'rejected' ? '550 Fixture rejection\r\n' : '250 Stored by fixture\r\n')
+            }).catch(() => socket.end('451 Fixture inspection failed\r\n'))
           } else if (line.startsWith('EHLO ')) socket.write('250-hrm fixture\r\n250 AUTH LOGIN\r\n')
           else if (line === 'AUTH LOGIN') { auth = 1; socket.write('334 VXNlcm5hbWU6\r\n') }
           else if (auth === 1) { auth = 2; socket.write('334 UGFzc3dvcmQ6\r\n') }
@@ -130,7 +131,7 @@ export async function startRegistrationFixture(frontend = 'http://127.0.0.1:5173
           else if (line.startsWith('MAIL FROM:')) socket.write('250 Accepted\r\n')
           else if (line.startsWith('RCPT TO:')) {
             recipient = /^RCPT TO:<([^>]+)>/.exec(line)?.[1]
-            socket.write('250 Accepted\r\n')
+            socket.write(/@[^@]+\.test$/.test(recipient) ? '250 Accepted\r\n' : '550 Fixture addresses only\r\n')
           } else if (line === 'DATA') { body = []; receiving = true; socket.write('354 Send data\r\n') }
           else if (line === 'QUIT') socket.end('221 Bye\r\n')
           else socket.write('500 Unexpected command\r\n')
@@ -172,7 +173,9 @@ export async function startRegistrationFixture(frontend = 'http://127.0.0.1:5173
 
     return {
       base, avatars, mailFile, messages, inspect, fixture, run, serve, close, holdCompany,
-      reject() { rejectMail = true },
+      reject() { delivery = 'rejected' },
+      dropAcknowledgement() { delivery = 'unacknowledged' },
+      acceptMail() { delivery = 'accepted' },
       observeDelivery(observer) { onDeliver = observer },
     }
   } catch (error) {

@@ -190,6 +190,10 @@
 Hợp đồng API #54 và lệnh kiểm thử cục bộ nằm trong [Tích hợp](development.md#employee-editing-and-resignation-no10-54)
 và [Kiểm thử](testing.md#employee-edit-tests-no10-54).
 
+Hợp đồng gửi lại #55 và lệnh kiểm thử SMTP loopback nằm trong
+[Tích hợp](development.md#employee-password-email-resend-no10-55) và
+[Kiểm thử](testing.md#employee-password-resend-tests-no10-55).
+
 ### No17 — Hồ sơ NV · BB · T5
 
 - [ ] **Mục tiêu/quyền:** NV đang làm, HR hoạt động; chỉ bản thân, tenant/eid từ session.
