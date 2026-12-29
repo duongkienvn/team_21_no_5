@@ -180,11 +180,15 @@
 
 - [ ] **Mục tiêu/quyền:** HR sửa đúng nhân viên tenant; ID không tồn tại/công ty khác xử lý không tồn tại. Nhập → xác nhận → hoàn tất.
 - [ ] **DB/backend:** cập nhật cột cho phép của employees, thay employee_skills trong transaction; không đổi company_id theo form; giữ password khi sửa thông tin.
-- [ ] **Frontend:** tái sử dụng form No9, bổ sung trạng thái/ngày nghỉ; ảnh cũ nếu không upload; nút gửi lại mời khi password=NULL, gửi đặt lại nếu đã có password; chỉ NV đang làm có nút.
+- [ ] **Frontend #54:** tái sử dụng form No9, bổ sung trạng thái/ngày nghỉ, giữ ảnh cũ nếu không upload.
+- [ ] **Frontend #55:** dùng `has_password` để chọn gửi lại lời mời hoặc gửi thư đặt lại mật khẩu. Chỉ hiển thị tác vụ cho nhân viên đang làm.
 - [ ] **Validation/quy tắc:** như No9 nhưng code bắt buộc, kiểm tra trùng loại trừ chính ID; status đã nghỉ bắt buộc resign_date≥join_date; giữ dữ liệu công/nghỉ cũ, không cho NV nghỉ login.
 - [ ] **Gửi mail:** xác nhận, thay token mới/hạn72h, token cũ vô hiệu; password cũ vẫn dùng đến khi No13 hoàn tất. Không gửi password gốc.
 - [ ] **Nghiệm thu/kiểm thử:** không tự báo trùng khi giữ email/mã; ngày nghỉ trước ngày vào bị chặn; thay skill/ảnh đúng; token cũ không dùng được; đổi ID khác tenant bị chặn.
 - [ ] **Phụ thuộc:** A mail/No13/auth; C cần ngày nghỉ để lọc công tháng. Không có NC riêng.
+
+Hợp đồng API #54 và lệnh kiểm thử cục bộ nằm trong [Tích hợp](development.md#employee-editing-and-resignation-no10-54)
+và [Kiểm thử](testing.md#employee-edit-tests-no10-54).
 
 ### No17 — Hồ sơ NV · BB · T5
 

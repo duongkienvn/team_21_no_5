@@ -29,7 +29,7 @@ final class EmployeeRegistrationModel
     }
 
     /** The save transaction repeats these checks and locks referenced catalogue rows until commit. */
-    public function validate(int $companyId, array $values, bool $lock = false): array
+    public function validate(int $companyId, array $values, bool $lock = false, ?int $employeeId = null): array
     {
         $errors = [];
         $department = $this->db->prepare('SELECT id FROM departments WHERE company_id = ? AND id = ?'
@@ -53,8 +53,10 @@ final class EmployeeRegistrationModel
 
         foreach (['code' => self::DUPLICATE_CODE, 'email' => self::DUPLICATE_EMAIL] as $field => $message) {
             if ($values[$field] !== null) {
-                $duplicate = $this->db->prepare("SELECT id FROM employees WHERE company_id = ? AND $field = ?");
-                $duplicate->execute([$companyId, $values[$field]]);
+                $duplicate = $this->db->prepare("SELECT id FROM employees WHERE company_id = ? AND $field = ?"
+                    . ($employeeId === null ? '' : ' AND id <> ?'));
+                $duplicate->execute($employeeId === null
+                    ? [$companyId, $values[$field]] : [$companyId, $values[$field], $employeeId]);
                 if ($duplicate->fetchColumn() !== false) {
                     $errors[$field] = $message;
                 }
@@ -126,14 +128,7 @@ final class EmployeeRegistrationModel
             avatar_upload_cleanup_new(AVATAR_UPLOAD_EMPLOYEE, $avatar);
             if ($error instanceof PDOException) {
                 $driverCode = (int) ($error->errorInfo[1] ?? 0);
-                if ($driverCode === 1062) {
-                    $detail = $error->errorInfo[2] ?? '';
-                    foreach (['code' => self::DUPLICATE_CODE, 'email' => self::DUPLICATE_EMAIL] as $field => $message) {
-                        if (preg_match("/\\b(?:employees\\.)?uq_employee_{$field}['`]$/", $detail)) {
-                            throw new ApiException(422, 'Vui lòng kiểm tra thông tin nhân viên.', [$field => $message]);
-                        }
-                    }
-                }
+                self::throwDuplicateField($error);
                 if (in_array($driverCode, [1062, 1205, 1213, 1452], true)) {
                     throw new ApiException(409, 'Dữ liệu vừa thay đổi. Vui lòng kiểm tra lại thông tin.',
                         ['reason' => 'registration_conflict']);
@@ -149,6 +144,19 @@ final class EmployeeRegistrationModel
             'email' => $values['email'],
             'email_delivery' => $sent ? 'sent' : 'failed',
         ];
+    }
+
+    public static function throwDuplicateField(PDOException $error): void
+    {
+        if ((int) ($error->errorInfo[1] ?? 0) !== 1062) {
+            return;
+        }
+        $detail = $error->errorInfo[2] ?? '';
+        foreach (['code' => self::DUPLICATE_CODE, 'email' => self::DUPLICATE_EMAIL] as $field => $message) {
+            if (preg_match("/\\b(?:employees\\.)?uq_employee_{$field}['`]$/", $detail)) {
+                throw new ApiException(422, 'Vui lòng kiểm tra thông tin nhân viên.', [$field => $message]);
+            }
+        }
     }
 
     private function nextCode(int $companyId): string

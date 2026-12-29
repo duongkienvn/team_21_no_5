@@ -297,6 +297,43 @@ is uncertain, the server returns 503 with `errors.reason = "outcome_unknown"` an
 avatar to avoid deleting a potentially committed reference. The form directs HR to check the list
 before trying again if the registration response was lost.
 
+### Employee editing and resignation (No10, #54)
+
+HR opens `/hr/employees/:id/edit` from the employee directory. Each request revalidates the
+active HR session and takes company scope from that session. POST requires `X-CSRF-Token`.
+Use a positive integer employee ID. Unknown and other-company IDs return the same 404.
+
+| Request to `index.php?route=…` | Successful response |
+| --- | --- |
+| GET `employee-edit&id=…` | 200 with `{employee, options, snapshot}`. The employee contains its ID, the 16 edit fields and boolean `has_password`. Options match No9 and add `statuses`. |
+| POST `employee-edit-validate&id=…` | 200 with `{values, labels, avatar_extension}`. Accepts JSON or multipart. The read-only response contains normalized fields, the current avatar basename, catalogue labels keyed by field and the validated extension of a new file, if present. |
+| POST `employee-edit&id=…` | 200 with `{employee, snapshot}`. Uses multipart, rechecks all rules and commits the profile and skills in one transaction. |
+
+Both POST operations accept the No9 fields plus `status`, `resign_date` and the opaque `snapshot`
+returned by GET. `code` is required. Row and tenant IDs, credential fields and other fields outside
+the allowlist receive 422. Use repeated `skills[]` multipart parts, or a JSON array for confirmation.
+Omit all skill parts to clear the selection. With no avatar file, the saved basename is retained.
+A file must pass the existing employee-avatar checks and replaces the previous image. Old images
+are eligible for cleanup after confirmed commit, subject to the helper's reference check.
+
+Status 2 requires a valid resignation date on or after `join_date`, including future dates.
+Access ends immediately when status 2 commits. The attendance grid keeps history through the
+resignation month. Status 1 stores `resign_date` as NULL. HR must clear or reassign department
+manager duties before resigning a manager. The write follows employee → company and active HR →
+catalogues. Email changes and transitions to status 2 clear pending link fields in that transaction.
+The existing password, login timestamp, attendance records and leave requests are preserved.
+
+Field errors use 422. A stale profile or skill snapshot returns 409 with
+`errors.reason = "stale_edit"`. A DB lock conflict returns 409. A confirmed rollback after an
+unexpected persistence error returns 503 with `errors.reason = "edit_unavailable"` and cleans up
+a new avatar if one was stored. An unconfirmed save returns 503 with
+`errors.reason = "outcome_unknown"`. The form retains the draft and links to the latest profile
+in a new tab after a stale or uncertain result.
+
+Issue #55 can read the saved employee's ID, email, status and `has_password` through this detail
+contract. The shared edit form exposes an `employee-email-actions` slot with `employee` and `draft`
+at the end of the input step. The edit operation issues no new link and sends no email.
+
 ## Admin company-account list (No2)
 
 Vue `/admin/accounts` (`admin-accounts`) uses the existing Admin workspace/guard, Home shortcut and sidebar

@@ -149,6 +149,30 @@ record, decode its MIME body, and open the `/employee/password?token=…` link i
 context. Set a fixture password, verify replay is blocked, then log in with company code
 `technova` and the new email. Keep the capture and link local to the fixture.
 
+### Employee edit tests (No10, #54)
+
+Run the following from the repository root with the same disposable MySQL 8, PHP 8.2,
+Node 22 and Composer dependencies as the No9 fixture. Set `DB_PORT` to the disposable MySQL
+port and `PHP_BIN` if the fixture PHP executable is outside PATH.
+
+```sh
+node --test tests/employee-edit-http.test.mjs
+node tests/employee-edit-browser.mjs
+```
+
+Install the frontend dependencies before running the browser command. It uses Playwright with
+Chromium, starts its own loopback API and Vite instances and tests 1440 px and 390 px layouts.
+Set `PLAYWRIGHT_MODULE` to an absolute Playwright package directory when Playwright is installed
+in a separate workspace. Set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge browser.
+For manual reproduction, use the No9 harness and Vite commands above, then select **Sửa** on
+employee `NV0002`. After saving resignation, clear the directory's default active-status filter
+to see the updated row.
+
+The HTTP suite covers role and tenant access, CSRF, field validation, confirmation without writes,
+rollback after an injected skill-write failure, avatar reference cleanup, competing editors,
+resignation, history, leave balance and password-link revocation. Both suites use the No9
+fixture's isolated database, sessions, avatar directory and loopback-only mail transport.
+
 ### HR activation tests (No4)
 
 No3 registration (#29) is not required to run No4 independently. Use PHP 8.2, Node 22 and disposable

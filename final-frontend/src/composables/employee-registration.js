@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, watch } from 'vue'
+import { onScopeDispose, ref, toValue, watch } from 'vue'
 import { api } from '../services/api.js'
 
 const emptyDraft = () => ({
@@ -17,7 +17,7 @@ const emptyDraft = () => ({
   leave_days_per_year: '',
 })
 
-function multipart(values, avatar) {
+function multipart(values, avatar, snapshot) {
   const payload = new FormData()
   for (const key of Object.keys(emptyDraft())) {
     const value = values[key]
@@ -25,10 +25,21 @@ function multipart(values, avatar) {
     else if (value != null) payload.append(key, value)
   }
   if (avatar) payload.append('avatar', avatar)
+  if (snapshot) {
+    payload.append('snapshot', snapshot)
+    payload.append('status', values.status)
+    if (values.resign_date != null) payload.append('resign_date', values.resign_date)
+  }
   return payload
 }
 
-export function useEmployeeRegistration({ client = api, identity, urls = URL } = {}) {
+export function useEmployeeRegistration({
+  client = api,
+  identity,
+  employeeId,
+  onMissing,
+  urls = URL,
+} = {}) {
   const draft = ref(emptyDraft())
   const avatar = ref(null)
   const preview = ref('')
@@ -40,6 +51,10 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
   const errors = ref({})
   const error = ref('')
   const uncertain = ref(false)
+  const savedEmployee = ref(null)
+  const labels = ref(null)
+  const stale = ref(false)
+  let snapshot
   let active
 
   function selectAvatar(file) {
@@ -66,6 +81,9 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
     error.value = ''
     errors.value = {}
     uncertain.value = false
+    stale.value = false
+    savedEmployee.value = labels.value = null
+    snapshot = undefined
   }
   if (identity) watch(identity, reset, { flush: 'sync' })
   onScopeDispose(reset)
@@ -90,24 +108,29 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
       if (active !== controller) return false
       errors.value = cause.errors || {}
       const reason = errors.value.reason
+      if (toValue(employeeId) && (cause.status === 404 || errors.value.id)) {
+        onMissing?.()
+        return false
+      }
+      if (reason === 'stale_edit') {
+        stale.value = true
+      }
       if (
         saving &&
         ![400, 403, 409, 413, 415, 422].includes(cause.status) &&
-        reason !== 'registration_unavailable' &&
+        !['registration_unavailable', 'edit_unavailable'].includes(reason) &&
         !errors.value.avatar
       ) {
         uncertain.value = true
-        error.value =
-          'Chưa xác định được kết quả đăng ký. Hãy kiểm tra email đăng nhập này trong danh sách nhân viên trước khi thử lại.'
+        error.value = toValue(employeeId)
+          ? 'Chưa xác định được kết quả cập nhật. Hãy kiểm tra lại hồ sơ nhân viên.'
+          : 'Chưa xác định được kết quả đăng ký. Hãy kiểm tra email đăng nhập này trong danh sách nhân viên trước khi thử lại.'
       } else {
         error.value =
           cause.name === 'TimeoutError'
             ? 'Máy chủ phản hồi quá chậm. Vui lòng thử lại.'
             : cause.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.'
-        if (
-          saving &&
-          (cause.status === 422 || errors.value.avatar || reason === 'registration_conflict')
-        ) {
+        if (saving && (cause.status === 422 || errors.value.avatar || cause.status === 409)) {
           review.value = null
           step.value = 1
         }
@@ -122,6 +145,29 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
   }
 
   function load() {
+    const id = toValue(employeeId)
+    if (id) {
+      return request(
+        (settings) => client.get('employee-edit', { ...settings, params: { id } }),
+        (data) => {
+          if (!snapshot) {
+            const { employee } = data
+            draft.value = Object.fromEntries(
+              [...Object.keys(emptyDraft()), 'status', 'resign_date'].map((key) => [
+                key,
+                employee[key] ?? '',
+              ]),
+            )
+            savedEmployee.value = employee
+            snapshot = data.snapshot
+          } else if (data.snapshot !== snapshot) {
+            stale.value = true
+            error.value = 'Thông tin nhân viên đã thay đổi. Hãy kiểm tra hồ sơ mới nhất.'
+          }
+          options.value = data.options
+        },
+      )
+    }
     return request(
       (settings) => client.get('employee-registration-options', settings),
       (data) => {
@@ -134,18 +180,21 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
   }
 
   function confirm() {
-    if (!options.value || step.value !== 1) return false
+    if (!options.value || step.value !== 1 || stale.value) return false
+    const id = toValue(employeeId)
     return request(
       (settings) =>
         client.post(
-          'employee-registration-validate',
-          multipart(draft.value, avatar.value),
-          settings,
+          id ? 'employee-edit-validate' : 'employee-registration-validate',
+          multipart(draft.value, avatar.value, snapshot),
+          id ? { ...settings, params: { id } } : settings,
         ),
       (data) => {
-        if (!data || typeof data.email !== 'string')
+        const values = id ? data?.values : data
+        if (!values || typeof values.email !== 'string')
           throw new Error('Phản hồi xác nhận không hợp lệ.')
-        review.value = data
+        labels.value = id ? data.labels : null
+        review.value = values
         step.value = 2
       },
     )
@@ -159,7 +208,27 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
   }
 
   function register() {
-    if (uncertain.value || step.value !== 2 || !review.value) return false
+    if (uncertain.value || stale.value || step.value !== 2 || !review.value) return false
+    const id = toValue(employeeId)
+    if (id) {
+      return request(
+        (settings) =>
+          client.post('employee-edit', multipart(review.value, avatar.value, snapshot), {
+            ...settings,
+            params: { id },
+          }),
+        (data) => {
+          if (data?.employee?.id !== Number(id)) throw new Error('Phản hồi cập nhật không hợp lệ.')
+          result.value = data.employee
+          savedEmployee.value = data.employee
+          draft.value = emptyDraft()
+          selectAvatar(null)
+          review.value = null
+          step.value = 3
+        },
+        true,
+      )
+    }
     return request(
       (settings) => client.post('employees', multipart(review.value, avatar.value), settings),
       (data) => {
@@ -193,6 +262,9 @@ export function useEmployeeRegistration({ client = api, identity, urls = URL } =
     errors,
     error,
     uncertain,
+    stale,
+    labels,
+    savedEmployee,
     selectAvatar,
     load,
     confirm,

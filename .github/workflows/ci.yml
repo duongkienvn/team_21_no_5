@@ -118,6 +118,8 @@ jobs:
         run: node --test tests/employee-search-http.test.mjs tests/employee-delete-http.test.mjs
       - name: Employee registration and invitation (localhost TLS SMTP)
         run: node --test tests/employee-registration-http.test.mjs
+      - name: Employee edit integration tests
+        run: node --test tests/employee-edit-http.test.mjs
       - name: Employee attendance history integration tests
         run: node --test tests/employee-attendance-http.test.mjs
       - name: HR company settings integration tests

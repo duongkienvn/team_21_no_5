@@ -171,7 +171,7 @@ export async function startRegistrationFixture(frontend = 'http://127.0.0.1:5173
     }
 
     return {
-      base, avatars, mailFile, messages, inspect, fixture, serve, close, holdCompany,
+      base, avatars, mailFile, messages, inspect, fixture, run, serve, close, holdCompany,
       reject() { rejectMail = true },
       observeDelivery(observer) { onDeliver = observer },
     }

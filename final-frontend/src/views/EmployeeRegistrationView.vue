@@ -1,8 +1,12 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth.js'
+import { useRouter } from 'vue-router'
 import { useEmployeeRegistration } from '../composables/employee-registration.js'
+import { workspaceAvatar } from '../navigation/workspace.js'
+import { API_BASE_URL } from '../services/api.js'
 import BaseAlert from '../components/common/BaseAlert.vue'
+import BaseAvatar from '../components/common/BaseAvatar.vue'
 import BaseButton from '../components/common/BaseButton.vue'
 import BaseCard from '../components/common/BaseCard.vue'
 import BaseChoice from '../components/common/BaseChoice.vue'
@@ -13,9 +17,14 @@ import BaseSelect from '../components/common/BaseSelect.vue'
 import BaseStepper from '../components/common/BaseStepper.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 
+const props = defineProps({ employeeId: { type: String, default: '' } })
+const router = useRouter()
 const auth = useAuthStore()
+const editing = computed(() => props.employeeId !== '')
 const identity = computed(() =>
-  auth.role === 'hr' ? `${auth.identity.id}:${auth.company?.id}` : '',
+  auth.role === 'hr'
+    ? `${auth.identity.id}:${auth.company?.id}:${auth.csrfToken}:${props.employeeId}`
+    : '',
 )
 const {
   draft,
@@ -29,18 +38,32 @@ const {
   errors,
   error,
   uncertain,
+  stale,
+  labels,
+  savedEmployee,
   selectAvatar,
   load,
   confirm,
   edit,
   register,
-} = useEmployeeRegistration({ identity })
+} = useEmployeeRegistration({
+  identity,
+  employeeId: () => props.employeeId,
+  onMissing: () => router.replace({ name: 'hr-employees' }),
+})
 
-const groups = [
+const groups = computed(() => [
   {
     title: 'Thông tin cá nhân',
     fields: [
-      { key: 'code', label: 'Mã nhân viên', hint: 'Để trống để tự sinh mã khi lưu.' },
+      {
+        key: 'code',
+        label: 'Mã nhân viên',
+        required: editing.value,
+        hint: editing.value
+          ? 'Tối đa 10 ký tự, gồm chữ in hoa và số.'
+          : 'Để trống để tự sinh mã khi lưu.',
+      },
       { key: 'name', label: 'Họ và tên', required: true, attrs: { autocomplete: 'name' } },
       {
         key: 'email',
@@ -78,7 +101,34 @@ const groups = [
       { key: 'skills', label: 'Kỹ năng', options: 'skills', choice: 'checkbox' },
     ],
   },
-]
+  ...(editing.value
+    ? [
+        {
+          title: 'Tình trạng làm việc',
+          fields: [
+            {
+              key: 'status',
+              label: 'Trạng thái',
+              options: 'statuses',
+              choice: 'radio',
+              required: true,
+            },
+            { key: 'resign_date', label: 'Ngày nghỉ việc', type: 'date', required: true },
+          ],
+        },
+      ]
+    : []),
+])
+const inputGroups = computed(() =>
+  groups.value.map((group) => ({
+    ...group,
+    fields: group.fields.filter(({ key }) => key !== 'resign_date' || draft.value.status === 2),
+  })),
+)
+const currentAvatar = computed(() =>
+  workspaceAvatar('employee', savedEmployee.value?.avatar, API_BASE_URL),
+)
+const avatarDisplay = computed(() => (avatar.value ? preview.value : currentAvatar.value.avatar))
 
 const heading = ref(null)
 const alert = ref(null)
@@ -109,7 +159,12 @@ function removeAvatar() {
 function labelFor(field) {
   const value = review.value[field.key]
   if (field.key === 'code') return value ?? 'Tự sinh khi lưu'
-  if (field.key === 'avatar') return avatar.value?.name ?? '—'
+  if (field.key === 'avatar')
+    return avatar.value?.name ?? (currentAvatar.value.avatar ? 'Ảnh hiện tại' : '—')
+  if (labels.value && field.options) {
+    const label = labels.value[field.key]
+    return (Array.isArray(label) ? label.filter(Boolean).join(', ') : label) || '—'
+  }
   if (field.options) {
     const selected = Array.isArray(value) ? value : [value]
     return (
@@ -128,7 +183,7 @@ async function submit() {
   await nextTick()
   const invalid =
     step.value === 1
-      ? groups.flatMap(({ fields }) => fields).find(({ key }) => errors.value[key])
+      ? inputGroups.value.flatMap(({ fields }) => fields).find(({ key }) => errors.value[key])
       : null
   const id = invalid ? `registration-${invalid.key}${invalid.choice ? '-0' : ''}` : ''
   const target = (id && document.getElementById(id)) || alert.value?.$el
@@ -154,7 +209,11 @@ async function refreshSession() {
 
 <template>
   <div class="employee-registration">
-    <PageHeader ref="heading" title="Đăng ký nhân viên" tabindex="-1">
+    <PageHeader
+      ref="heading"
+      :title="editing ? 'Sửa thông tin nhân viên' : 'Đăng ký nhân viên'"
+      tabindex="-1"
+    >
       <template v-if="step < 3" #actions>
         <RouterLink class="button button--secondary button--md" :to="{ name: 'hr-employees' }">
           Danh sách nhân viên
@@ -168,6 +227,15 @@ async function refreshSession() {
       {{ error }}
     </BaseAlert>
     <BaseAlert v-if="sessionError" variant="danger">{{ sessionError }}</BaseAlert>
+    <RouterLink
+      v-if="editing && (stale || uncertain)"
+      class="button button--secondary button--md"
+      :to="{ name: 'hr-employee-edit', params: { id: employeeId } }"
+      target="_blank"
+      rel="noopener"
+    >
+      Kiểm tra hồ sơ trong tab mới
+    </RouterLink>
     <BaseButton
       v-if="errors.auth === 'csrf'"
       variant="secondary"
@@ -186,7 +254,7 @@ async function refreshSession() {
         class="registration-fields"
         :disabled="busy || refreshingSession"
       >
-        <BaseCard v-for="group in groups" :key="group.title" :title="group.title">
+        <BaseCard v-for="group in inputGroups" :key="group.title" :title="group.title">
           <div class="registration-grid">
             <template v-for="field in group.fields" :key="field.key">
               <fieldset
@@ -254,9 +322,17 @@ async function refreshSession() {
                     :aria-invalid="invalid"
                     @change="changeAvatar"
                   />
-                  <div v-if="avatar" class="avatar-row">
-                    <img v-if="preview" :src="preview" alt="Ảnh đại diện đã chọn" />
-                    <BaseButton variant="secondary" @click="removeAvatar">Bỏ ảnh</BaseButton>
+                  <div v-if="avatar || currentAvatar.avatar" class="avatar-row">
+                    <BaseAvatar
+                      v-if="avatarDisplay"
+                      :src="avatarDisplay"
+                      :fallback-src="avatar ? '' : currentAvatar.avatarFallback"
+                      :size="64"
+                      :alt="avatar ? 'Ảnh đại diện đã chọn' : 'Ảnh đại diện hiện tại'"
+                    />
+                    <BaseButton v-if="avatar" variant="secondary" @click="removeAvatar">
+                      {{ editing ? 'Bỏ ảnh mới' : 'Bỏ ảnh' }}
+                    </BaseButton>
                   </div>
                 </template>
               </BaseField>
@@ -295,6 +371,12 @@ async function refreshSession() {
             </template>
           </div>
         </BaseCard>
+        <slot
+          v-if="editing"
+          name="employee-email-actions"
+          :employee="savedEmployee"
+          :draft="draft"
+        />
       </fieldset>
 
       <div v-if="step === 2 && review" class="registration-fields">
@@ -303,18 +385,23 @@ async function refreshSession() {
             <div v-for="field in group.fields" :key="field.key">
               <dt>{{ field.label }}</dt>
               <dd>{{ labelFor(field) }}</dd>
-              <dd v-if="field.key === 'avatar' && preview" class="avatar-row">
-                <img :src="preview" alt="Ảnh đại diện đã chọn" />
+              <dd v-if="field.key === 'avatar' && avatarDisplay" class="avatar-row">
+                <BaseAvatar
+                  :src="avatarDisplay"
+                  :fallback-src="avatar ? '' : currentAvatar.avatarFallback"
+                  :size="64"
+                  :alt="avatar ? 'Ảnh đại diện đã chọn' : 'Ảnh đại diện hiện tại'"
+                />
               </dd>
             </div>
           </dl>
         </BaseCard>
-        <p v-if="!uncertain" class="field-hint">
+        <p v-if="!editing && !uncertain" class="field-hint">
           Liên kết đặt mật khẩu trong email mời có hiệu lực 72 giờ.
         </p>
       </div>
 
-      <div v-if="!uncertain" class="registration-actions">
+      <div v-if="!uncertain && !stale" class="registration-actions">
         <BaseButton v-if="step === 2" variant="secondary" :disabled="busy" @click="edit"
           >Sửa lại</BaseButton
         >
@@ -332,14 +419,27 @@ async function refreshSession() {
           :disabled="refreshingSession || errors.auth === 'csrf'"
         >
           {{
-            step === 1 ? (busy ? 'Đang kiểm tra…' : 'Xác nhận') : busy ? 'Đang đăng ký…' : 'Đăng ký'
+            step === 1
+              ? busy
+                ? 'Đang kiểm tra…'
+                : 'Xác nhận'
+              : editing
+                ? busy
+                  ? 'Đang cập nhật…'
+                  : 'Cập nhật'
+                : busy
+                  ? 'Đang đăng ký…'
+                  : 'Đăng ký'
           }}
         </BaseButton>
       </div>
     </form>
 
-    <BaseCard v-else-if="result" title="Hoàn tất đăng ký">
-      <BaseAlert v-if="result.email_delivery === 'sent'" variant="success">
+    <BaseCard v-else-if="result" :title="editing ? 'Hoàn tất cập nhật' : 'Hoàn tất đăng ký'">
+      <BaseAlert v-if="editing" variant="success">
+        Bạn đã cập nhật thành công nhân viên.
+      </BaseAlert>
+      <BaseAlert v-else-if="result.email_delivery === 'sent'" variant="success">
         Bạn đã đăng ký thành công nhân viên {{ result.code }}. Máy chủ thư đã nhận email mời gửi đến
         {{ result.email }}.
       </BaseAlert>
@@ -400,10 +500,7 @@ async function refreshSession() {
   margin-top: var(--space-4);
 }
 
-.avatar-row img {
-  inline-size: 64px;
-  block-size: 64px;
-  object-fit: cover;
+.avatar-row :deep(.avatar) {
   border-radius: var(--radius-md);
 }
 
