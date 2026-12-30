@@ -9,6 +9,96 @@ cleanup below. Tests do not overwrite the demo database. Never point test setup 
 
 ## Backend checks
 
+### HR password change (No5, Issue #62)
+
+Issue #61 is merged through PR #64. Run with the same PHP 8.2/MySQL 8.0 test environment as the profile
+suite below, including native Argon2id support, Node 22, Composer dependencies and a test account able to
+create/drop isolated schemas. No SMTP or development configuration is changed.
+
+```sh
+php tests/hr-password-change-validation.php
+node --test tests/hr-password-change-http.test.mjs
+# Frontend checks from final-frontend:
+npm ci
+npm test
+npm run lint
+npm run format:check
+npm run build
+# From root, Playwright available via NODE_PATH, installed Chromium or BROWSER_PATH:
+node tests/hr-password-change-browser.mjs
+node tests/hr-profile-browser.mjs
+```
+
+The new HTTP suite has 36 cases plus its parent (37 TAP tests). It uses a random `hrm_login_test_*`
+schema, private sessions/API/avatar files and bounded workers, reusing the #61 harness with trusted test-only
+setup/router hooks. Schema and files are removed even on failure. CLI fixture operations reject non-test
+database names. No test fault is reachable from the production web root or request parameters.
+
+Coverage includes missing/incorrect current, required new/confirmation, 7/8/32/33 code-point boundaries,
+letters/digits, Unicode and four-byte characters, spaces without normalization, equality, mismatched
+confirmation, malformed/array/null/NUL/oversized values, extra fields, role/tenant/CSRF/method/body contracts
+and account revocation. Protected-column digests and credential fingerprints verify exact preservation on
+failure without exposing hashes or plaintext. Login accepts the new password and rejects the old. Both
+bcrypt and Argon2id current hashes are exercised; every new credential is Argon2id.
+
+Native cookies/session files verify ID regeneration, deletion of the old ID, preserved identity/login time/CSRF,
+continued protected writes and the unchanged policy for other devices. Real SessionHandler write/destroy
+failures are armed after commit only in the private router, including a private marker for same-origin browser
+faults. Tests verify committed credentials survive renewal failure, the browser is invalidated, and native
+warning text does not leak IDs. Trigger rollback, unconfirmed commit before/after and failed rollback are tested.
+performance_schema barriers verify two waiting writers, an actual No2 reset using a controlled in-memory
+transport, Admin lock/delete and a concurrent profile edit. There is no external SMTP delivery.
+
+Frontend tests verify independent local form state, validation, pending/double-submit, field errors, success,
+confirmed rollback/rate failures, secret cleanup, session change/disposal and stale responses. Real API-client
+cases include malformed/truncated 200 JSON, invalid 201/299 envelopes, empty 204 and invalid session payloads;
+all unconfirmed outcomes block retries until reauthentication. A regression catches synchronous profile
+watchers issuing obsolete GETs when invalidation clears CSRF before identity: identity is now removed first,
+preserving the post-commit explanation on Login without changing authorization policy.
+
+Final local verification (2026-12-30):
+
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Password-change policy/rate assertions | 39 | 0 | 0 |
+| Password-change HTTP (included in total below) | 37 | 0 | 0 |
+| All 21 backend HTTP suites, parents included | 557 | 0 | 0 |
+| All frontend tests, including 16 password-form cases and the invalidation regression | 244 | 0 | 0 |
+| Loopback SMTP tests | 3 | 0 | 0 |
+| UI token/contrast tests | 3 | 0 | 0 |
+| Password browser checks | 29 | 0 | 0 |
+| Profile browser / existing Home regression | 27 / 69 | 0 | 0 |
+
+Backend regression ran unprivileged on Linux PHP 8.2.36, Node 22.24.0 and MySQL 8.0.46; supplementary
+Windows PHP 8.2.12/Node 22.17.0 HTTP runs also passed. Chrome 142 checked 1440px, 390px, 200% zoom and
+keyboard behavior using disposable fixtures. The browser begins with a fixture temporary bcrypt credential,
+checks wrong-current and success, old/new Login, independent dirty name/preview, protected profile saving
+after renewal, pending state and mobile success. A committed save with truncated JSON requires explicit
+reauthentication; a real native write failure after commit explains that the new password must be used.
+Pinia and Web Storage are checked for absence of fixture passwords. Review images remain local under
+`.local/password-change-review/`; no screenshot contains a visible password.
+
+All nine PHP check scripts passed: configuration, database (49 assertions), mail (79), work-time (96),
+shared define (7 catalogues/list regression), registration validation (92), forgot-password limiter (22),
+temporary passwords (512 structural samples plus 3 bcrypt checks), and the new 39-assertion policy suite.
+PHP syntax passed for 104 app/web/test files plus config.example.php. Composer strict validate/locked
+install/audit, actionlint, npm ci/audit, ESLint, Prettier, build and git diff --check passed. An intentional
+7-character-policy mutation was rejected and restored; the invalidation ordering test was red before the
+fix and green afterward. Earlier fixture SMTP/proxy synchronization and lint failures were corrected;
+assertions were retained and no failing tests were skipped.
+
+Remote CI and actual external inbox delivery were not executed or claimed. No #63 batch, No17 employee
+password change, schema change or global session revocation is included. Pending reset requests remain
+eligible for a later Admin reset; per-session throttling is not distributed abuse protection. Unconfirmed
+commit/session-storage failures require reauthentication or operator reconciliation, never automatic replay.
+
+Manual UI: start isolated fixtures, login HR, open My Profile, leave an invalid/dirty name and selected image
+in the information form, then change password independently. Verify wrong-current/required/length/confirmation
+errors, keyboard focus and visibility toggle; successful change clears passwords, retains profile draft and
+allows a CSRF-protected profile save. Logout: old password fails and new succeeds. Repeat at 390px. For a lost
+acknowledgement, expect disabled password fields and the explicit reauthentication action. Use only private
+fixtures to simulate DB/session failures. No5 is locally verified only after both #61 and #62 checks pass.
+
 ### HR profile (No5, Issue #61)
 
 Run from the repository root with PHP 8.2 (pdo_mysql, mbstring, fileinfo, gd), Node 22 and a test
@@ -105,7 +195,8 @@ Manual review: sign in with an isolated fixture HR account, open My Profile from
 ArrowDown/Enter, verify read-only email and default/current avatar, submit blank/51-character names, then
 save a valid name and JPG/PNG/GIF. Check immediate header changes, reload and logout/login persistence.
 Repeat at 390px, use Tab/Enter and verify error focus. Simulate a dropped save response only on disposable
-fixtures: saving must stay blocked until “Tải lại hồ sơ” reads current data. Password controls should be absent.
+fixtures: saving must stay blocked until “Tải lại hồ sơ” reads current data. The #62 password section is now
+independent; submitting profile information must never submit its password fields.
 Pending cleanup or an uncertain transaction requires maintenance reconciliation, not automatic file deletion/retry.
 
 Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` as appropriate for your test environment,

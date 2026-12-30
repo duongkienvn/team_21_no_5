@@ -16,7 +16,7 @@ export async function profileDeadline(promise, milliseconds = 5000) {
   } finally { clearTimeout(timer) }
 }
 
-export async function profileHarness(frontend = 'http://127.0.0.1:5173') {
+export async function profileHarness(frontend = 'http://127.0.0.1:5173', { setup, router } = {}) {
   const php = process.env.PHP_BIN || 'php'
   mkdirSync('.local', { recursive: true })
   const directory = mkdtempSync(resolve('.local/hr-profile-'))
@@ -52,8 +52,8 @@ export async function profileHarness(frontend = 'http://127.0.0.1:5173') {
     const port = socket.address().port
     await new Promise((r) => socket.close(r))
     const child = spawn(php, ['-d', `session.save_path=${directory}`, '-d', 'display_errors=0',
-      '-d', 'upload_max_filesize=2500K', '-d', 'post_max_size=3M', '-S', `127.0.0.1:${port}`, '-t', join(root, 'web')], {
-      env: { ...env, PROFILE_TEST_FAULT: fault }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+      '-d', 'upload_max_filesize=2500K', '-d', 'post_max_size=3M', '-S', `127.0.0.1:${port}`, '-t', join(root, 'web'), ...(router ? [router] : [])], {
+      env: { ...env, PROFILE_TEST_FAULT: fault, PROFILE_API_ROOT: root }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     })
     const closed = once(child, 'close'); closed.catch(() => {})
     children.push({ child, closed })
@@ -127,6 +127,7 @@ export async function profileHarness(frontend = 'http://127.0.0.1:5173') {
     const dbSource = readFileSync(dbPath, 'utf8')
     assert.ok(dbSource.includes('new PDO('))
     writeFileSync(dbPath, dbSource.replace('new PDO(', 'new ProfileFaultPDO(') + '\n' + readFileSync('tests/hr-profile-faults.php', 'utf8').replace('<?php\ndeclare(strict_types=1);', ''))
+    if (setup) await setup({ root, directory, env })
     const base = await serve()
     return { base, avatars, root, directory, env, run, serve, client, login, holder, cleanup, logs: () => logs }
   } catch (error) { await cleanup(); throw error }

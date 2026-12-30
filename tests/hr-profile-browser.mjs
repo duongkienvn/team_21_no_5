@@ -48,7 +48,7 @@ try {
   await page.locator('#profile-name').waitFor()
   check(await page.locator('#profile-email').inputValue() === 'hr@technova.test', 'Email loaded from own account')
   check(await page.locator('#profile-email').getAttribute('readonly') !== null, 'Email read-only')
-  check(await page.locator('input[type=password]').count() === 0, 'No password-change controls in #61')
+  check(await page.locator('input[type=password]').count() === 3 && await page.locator('form').count() === 2, 'Independent password section accompanies the profile form')
   await page.locator('#profile-name').fill(' ')
   await save().click()
   check(await page.getByText('Hãy nhập tên hiển thị.').isVisible(), 'Required field error visible')

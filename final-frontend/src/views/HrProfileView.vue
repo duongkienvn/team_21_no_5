@@ -8,6 +8,7 @@ import BaseField from '../components/common/BaseField.vue'
 import BaseInput from '../components/common/BaseInput.vue'
 import BaseLoading from '../components/common/BaseLoading.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
+import HrPasswordChangeForm from '../components/profile/HrPasswordChangeForm.vue'
 import { hrProfileServiceKey, hrProfileService, useHrProfile } from '../composables/hr-profile.js'
 import { workspaceAvatar } from '../navigation/workspace.js'
 import { API_BASE_URL } from '../services/api.js'
@@ -58,7 +59,6 @@ async function reload() {
     title="Hồ sơ HR"
     description="Xem và cập nhật thông tin tài khoản của bạn."
   />
-  <!-- A10 adds a sibling password section here with its own form and endpoint. -->
   <div class="stack hr-profile-sections">
     <div ref="feedback" class="stack" tabindex="-1">
       <BaseAlert v-if="alert" variant="danger">{{ alert }}</BaseAlert>
@@ -126,6 +126,7 @@ async function reload() {
       </form>
       <BaseButton v-else variant="secondary" @click="reload">Tải lại hồ sơ</BaseButton>
     </BaseCard>
+    <HrPasswordChangeForm />
   </div>
 </template>
 
