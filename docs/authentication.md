@@ -116,6 +116,26 @@ Draft and preview clear when session ownership changes. There is no Web Storage 
 unconfirmed save response requires explicit profile retrieval before another manual save, without automatic
 mutation retries. See [API and transaction details](development.md#hr-profile-no5-issue-61).
 
+## HR self-service password change (#62)
+
+`POST hr-password-change` is a separate active-HR-only, CSRF-protected JSON action. Its ID/company scope
+is resolved from auth_current and checked again under the user-row lock. Current password is verified
+against that latest bcrypt/Argon2id hash; the new 8–32-code-point letter/digit password is hashed with
+Argon2id. Exact bytes are preserved. No reset/activation/profile field is changed.
+
+Only acknowledged commit is followed by session_regenerate_id(true). It deletes this browser's old session
+ID while retaining login time, identity, tenant and CSRF. A freshly revalidated canonical payload updates
+Pinia; profile dirty state remains independent. Other devices are not revoked by this feature. Validation,
+wrong-current, CSRF and confirmed rollback errors do not unnecessarily rotate IDs.
+
+Session regeneration/write failures after commit preserve the committed hash, clear/expire the current
+browser session best-effort and return invalid_session with password_session_failed, explaining login with
+the new password. Native warnings are sanitized. Commit acknowledgement loss instead returns outcome_unknown;
+the UI clears all secrets and prevents blind retry, including on malformed HTTP 2xx acknowledgements.
+Reauthenticate explicitly; a session GET cannot establish which password is currently valid. The session-local
+five/600-second limiter uses its own bucket and does not lock the tenant or change forgot-password behavior.
+See [API, concurrency, pending-reset semantics and limitations](development.md#hr-password-change-no5-issue-62).
+
 ## Session payload
 
 Successful login and session responses contain these keys in `data`:

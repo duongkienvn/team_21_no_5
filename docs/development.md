@@ -135,7 +135,8 @@ cross-tenant/role tests with the feature; do not put mock success handlers in th
 ## HR profile (No5, Issue #61)
 
 `/hr/profile` is an HR-only child of WorkspaceLayout. Registering `hr-profile` enables the existing
-header My Profile item and sidebar entry. No employee profile or password form is implemented here.
+header My Profile item and sidebar entry. Its information form is independent of the password section below.
+No employee profile is implemented here.
 
 | Method / API route | Input | Successful `data` |
 | --- | --- | --- |
@@ -180,10 +181,62 @@ header name/avatar. Files/object URLs stay in component memory and clear on repl
 session change or disposal. Validation errors preserve the draft; ambiguous responses disable saving until
 an explicit GET read-back. This read-back reports current DB state, not proof that an earlier write never ran.
 
-Handover for #62: add a sibling section/form in `.hr-profile-sections` in `HrProfileView.vue`, with its own
-state and endpoint. Do not couple password submission to profile dirty/validation/loading state. No password
-field, endpoint, session regeneration, #63 batch or No17 employee profile is supplied by #61.
+Issue #62 adds `HrPasswordChangeForm.vue` as a sibling in `.hr-profile-sections`, with its own state and endpoint.
+Password submission does not depend on profile dirty/validation/loading state; canonical session refresh
+preserves the profile draft because the CSRF/identity ownership key stays unchanged.
 Uncertain orphan files and pending cleanup require operator reconciliation; there is no new background job.
+
+## HR password change (No5, Issue #62)
+
+POST `index.php?route=hr-password-change`, JSON `{current_password,new_password,confirm_password}` only,
+requires a live active HR session and `X-CSRF-Token`. Extra body/query fields are rejected with 422;
+user/company IDs come exclusively from the native session. GET returns 405, wrong content type 415,
+malformed JSON/UTF-8/non-object body 400, JSON over 1 MiB 413. No password/hash is returned.
+
+| Result | Contract |
+| --- | --- |
+| 200 | `message: "Đã đổi mật khẩu."`; canonical `auth_payload` with refreshed identity/company/CSRF metadata |
+| 422 | Vietnamese No5 field errors on current_password/new_password/confirm_password; no credential or session rotation |
+| 403 | Existing unauthenticated/forbidden/invalid_session/CSRF contract |
+| 429 | `errors:{rate_limit:"hr_password_change",retry_after:N}`, `Retry-After: N`; no mutation |
+| 503, reason=password_change_unavailable | Confirmed pre-commit failure/rollback; explicit manual retry is allowed |
+| 503, reason=outcome_unknown | Commit/rollback not confirmed; never replay without reauthentication |
+| 403, auth=invalid_session, reason=password_session_failed | Password committed but session regeneration/persistence failed; browser session cleared/expired best-effort; sign in with the new password |
+
+Passwords are never trimmed or normalized. New password uses the No13/No3 policy: 8–32 Unicode code points,
+at least one Unicode letter and ASCII digit; confirmation must match exactly. All three fields reject
+non-strings, invalid UTF-8, NUL and more than 4096 bytes. Current is required and verified with password_verify
+against the latest locked hash. New must not verify against that hash. Existing bcrypt credentials remain
+valid for verification; new hashes use native Argon2id, with no silent bcrypt fallback if unavailable.
+
+The model locks `users WHERE id=:id AND company_id=:cid FOR UPDATE`, rechecks status=1, verifies current,
+hashes and updates only password/updated using the same scoped active predicate and affected-row check.
+A five-second InnoDB lock deadline bounds contention. Same-current concurrent changes cannot both win;
+an Admin reset that commits first makes the old current password invalid. Profile updates serialize on
+the same row and cannot overwrite credentials. Parent-first No2 locks are compatible because this operation
+does not acquire a parent lock after locking the user. No mutation is automatically retried after a deadlock,
+rollback or lost acknowledgement. `reset_requested` and `reset_requested_at` remain unchanged: only No2
+consumes that request. A pending Admin reset may therefore still issue another password later.
+
+The controller holds the native session lock until commit, then calls session_regenerate_id(true), revalidates
+auth and confirms session_write_close. Identity, tenant, role, logged_in_at and CSRF remain intact; the old ID
+cannot access protected APIs. There is no global session registry: other devices' existing sessions remain
+subject to normal status revalidation, not password-based revocation. Native renewal warnings are converted
+to fixed exceptions so IDs/paths do not enter logs. Failure after commit cannot roll back the password;
+the current browser is directed to sign in again. Failed storage cleanup is logged with a static message;
+an unavailable session backend may need operator repair.
+
+The existing five-attempt/600-second session limiter is reused with an independent fixed
+`hr_password_change_attempts` bucket. A CSRF-valid request reserves an attempt before parsing; rejected
+CSRF/roles/methods do not consume it. The default forgot-password bucket and behavior are unchanged.
+This is session-local throttling, not a distributed account lockout or comprehensive abuse protection.
+
+The password form uses local component state, appropriate autocomplete and keyboard-accessible visibility
+controls. Validation/confirmed failures allow explicit correction; success, logout, ownership change and
+disposal clear sensitive fields. Network loss, malformed/truncated 2xx JSON, invalid envelopes/session data
+and other unconfirmed acknowledgements clear secrets and block further changes. GET session cannot prove
+which credential won; use the explicit “Đăng nhập lại” action, then try the new password (or old if unchanged).
+Passwords never enter Pinia, Web Storage, URLs or logs. No #63 batch, No17 employee change or schema is added.
 
 ## HR company settings (No6)
 
@@ -798,8 +851,8 @@ Lock/unlock serialize on user without changing the reset result. Delete first pr
 reset first prevents deletion until mail/commit, after which deletion may legitimately succeed.
 
 The shared service sends plain UTF-8 with exact No2 subject `[Quản lý nhân sự (HRM)] Mật khẩu mới của bạn`
-and required greeting/instructions. It references future No5 T5 profile password change, which is not
-implemented here. Emailing a password is required by the assignment and exposes it to mailbox/provider
+and required greeting/instructions. It directs HR to the separate No5 self-service password-change form.
+Emailing a password is required by the assignment and exposes it to mailbox/provider
 access; no forced-change, token workflow, queue or session-revocation infrastructure is added.
 
 SMTP and MySQL cannot commit atomically. SMTP acceptance is not inbox receipt/read confirmation; a

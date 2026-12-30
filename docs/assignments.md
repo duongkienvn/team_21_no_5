@@ -86,7 +86,7 @@
 
 ### No3 — HR đăng ký công ty · BB · T4
 
-- [x] **Triển khai local — Issue #29:** public `/register`, Nhập → xác nhận → sửa → hoàn tất; tạo companies + users 1–1, mail kích hoạt qua helper chung. Đã login chuyển Home của vai trò; `/hr/home` là fallback tạm vì No5 chưa triển khai.
+- [x] **Triển khai local — Issue #29:** public `/register`, Nhập → xác nhận → sửa → hoàn tất; tạo companies + users 1–1, mail kích hoạt qua helper chung. Đã login chuyển Home của vai trò; `/hr/home` giữ đích trả về cho HR đã đăng nhập, No5 triển khai riêng tại `/hr/profile`.
 - [x] **DB/backend:** transaction, khóa company→user, status=0, random token hex64/hạn24h, Argon2id giữ đầy đủ password Unicode; mặc định công ty từ schema. UNIQUE bảo vệ lưu đồng thời; thay email cũ chỉ khi status0 và created quá1ngày, không có dữ liệu nghiệp vụ.
 - [x] **Frontend:** đầy đủ trường, File/preview trong RAM, quay lại giữ dữ liệu; xác nhận che password; chống submit lặp/stale/unmount, không tự login/activate/retry.
 - [x] **Validation:** tên công ty ≤100; mã 3–20 a–z/số/gạch ngang duy nhất; email hợp lệ ≤100 duy nhất; password 8–32 chữ/số, nhập lại khớp; tên ≤50; JPG/JPEG/PNG/GIF ≤2MiB kiểm tra nội dung phía server. Không nhận role/status/company-ID/settings từ client.
@@ -110,7 +110,8 @@
 - [x] **#61 / A9 — frontend:** `/hr/profile`, My Profile trong header; email chỉ đọc, tên, chọn/preview ảnh, loading/lỗi/success, đọc lại khi mất phản hồi, responsive/keyboard. Dùng shared auth/upload/header, không có dependency/schema mới.
 - [x] **#61 / A9 — validation:** tên bắt buộc, tối đa 50 code point Unicode, chặn malformed/control; jpg/jpeg/png/gif tối đa 2 MiB kiểm MIME/decode/extension qua helper HR. Không chọn ảnh giữ ảnh cũ.
 - [x] **#61 / A9 — kiểm thử:** HTTP với hai tenant/ba role, session/CSRF, forged fields, biên Unicode/file, rollback/commit không chắc chắn, shared/symlink avatar, hai worker và Admin lock/delete; frontend và browser desktop/mobile. [Lệnh và kết quả](testing.md#hr-profile-no5-issue-61).
-- [ ] **#62 / A10 — đổi mật khẩu:** form riêng current/new/confirm, endpoint riêng; verify/hash/regenerate session ID, lỗi và thông báo riêng. Thêm section ngang cấp trong `HrProfileView.vue`, độc lập draft/loading của profile. Chưa triển khai trong #61, không đánh dấu toàn bộ No5 hoàn tất.
+- [x] **#62 / A10 — đổi mật khẩu:** form current/new/confirm riêng trong `HrPasswordChangeForm.vue`, POST `hr-password-change`; verify credential mới nhất dưới lock, Argon2id, giữ profile/reset flags. Commit xác nhận rồi regenerate ID/persist phiên, giữ giờ đăng nhập/CSRF; lỗi sau commit hướng dẫn đăng nhập lại. Không tự retry kết quả chưa rõ, kể cả HTTP 2xx hỏng; secrets chỉ ở RAM của form và được xóa đúng lifecycle.
+- [x] **No5 hoàn tất nghiệm thu local:** #61 đã merge PR #64; cả thông tin tài khoản và đổi mật khẩu đã kiểm chứng HTTP/transaction/session, frontend và browser desktop/mobile/keyboard. Giữ draft tên/avatar khi đổi mật khẩu. [Kết quả và giới hạn](testing.md#hr-password-change-no5-issue-62); chưa tuyên bố remote CI/phát hành hay toàn bộ T5 hoàn tất.
 
 ### No13 — NV đặt mật khẩu · BB · T4
 
