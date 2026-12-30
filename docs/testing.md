@@ -1312,3 +1312,12 @@ lost replies, stale lists, quota warnings, session revocation and the same half-
 `npm test` in final-frontend for route protection. External inbox verification
 requires an authorized test recipient and SMTP settings outside CI. Never
 send to the fixture addresses.
+
+### Member C T5
+
+Run `node --test tests/employee-attendance-http.test.mjs` against a dedicated
+MariaDB/MySQL server with test database privileges. Run `node tests/attendance-browser.mjs`
+with Playwright and Chromium available (ports 5196 and 8196). Both create and
+drop random fixture databases. For No15 (#71), log in as an employee, create a
+half-day request, open Đơn nghỉ của tôi, switch years quickly and refresh.
+Check reserved days, history, empty state and the link back to creation.

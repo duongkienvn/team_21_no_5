@@ -1388,3 +1388,12 @@ unchanged. Future No15 cancellation must scope to the employee session,
 follow the same parent-first ordering, check eligible status and dates
 again under lock, conditionally transition to 4 and refresh quota and
 calendar from the database. No15 is outside this change.
+
+### Employee leave history (No15, #71)
+
+GET `employee-leave` takes only optional `year` (join year through the current
+Asia/Ho_Chi_Minh year). The employee session supplies both IDs. One repeatable
+read returns year, years, items with can_cancel and balance. Historical requests
+belong entirely to their start year. The schema stores only today's entitlement,
+so prior years use it too. Annual approved and pending days reduce the balance,
+which can be negative. pending_count covers every year and type.

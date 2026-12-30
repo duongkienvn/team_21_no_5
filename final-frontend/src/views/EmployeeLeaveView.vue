@@ -149,6 +149,7 @@ async function submit() {
 <template>
   <div class="leave">
     <PageHeader title="Tạo đơn nghỉ phép" />
+    <RouterLink to="/employee/leave">Đơn nghỉ của tôi</RouterLink>
     <BaseStepper :current="step" :steps="['Nhập', 'Xác nhận', 'Hoàn tất']" />
     <div ref="panel" tabindex="-1">
       <BaseAlert v-if="message" variant="danger">{{ message }}</BaseAlert>

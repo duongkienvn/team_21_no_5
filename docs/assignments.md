@@ -250,6 +250,8 @@ Hợp đồng gửi lại #55 và lệnh kiểm thử SMTP loopback nằm trong
 
 ### No15 — Đơn nghỉ của tôi · BB · T5
 
+#71 đã triển khai danh sách và số dư theo năm. Xem kiểm thử No15 trong docs/testing.md.
+
 - [ ] **Mục tiêu/quyền:** NV chỉ dữ liệu mình; năm từ năm join đến hiện tại; đơn có start_date trong năm, created giảm dần.
 - [ ] **DB/backend:** tính annual used (type1/status2), pending (type1/status1), remaining=leave_days_per_year−used−pending; hủy chỉ pending hoặc approved mà start_date>hôm nay, status4; điều kiện eid/cid và trạng thái trong UPDATE.
 - [ ] **Frontend:** thẻ quota/đã dùng/chờ/còn, bảng ngày gửi/loại/thời gian/ngày/lý do/trạng thái và lý do từ chối/người-ngày duyệt; chỉ hiện Hủy đủ điều kiện; link tạo đơn.

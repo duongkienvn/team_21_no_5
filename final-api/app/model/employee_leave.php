@@ -20,12 +20,57 @@ final class EmployeeLeaveModel
     private function context(): array
     {
         $read = $this->db->prepare(
-            'SELECT e.leave_days_per_year, c.work_start,c.work_end,c.break_start,c.break_end,c.late_grace_minutes,c.work_days
+            'SELECT e.join_date,e.leave_days_per_year, c.work_start,c.work_end,c.break_start,c.break_end,c.late_grace_minutes,c.work_days
              FROM employees e JOIN companies c ON c.id=e.company_id JOIN users u ON u.company_id=e.company_id
              WHERE e.company_id=? AND e.id=? AND e.status=1 AND e.password IS NOT NULL AND u.status=1'
         );
         $read->execute([$this->cid, $this->eid]);
         return $read->fetch() ?: throw new ApiException(403, 'Phiên đăng nhập không còn hợp lệ.', ['auth' => 'invalid_session']);
+    }
+
+    private static function canCancel(array $row, string $today): bool
+    {
+        return $row['status'] === 1 || ($row['status'] === 2 && $row['start_date'] > $today);
+    }
+
+    public function history(?int $year): array
+    {
+        $this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $this->db->beginTransaction();
+        try {
+            $context = $this->context();
+            $today = $this->today()->format('Y-m-d');
+            $current = (int) substr($today, 0, 4);
+            $first = (int) substr($context['join_date'], 0, 4);
+            $year ??= $current;
+            if ($year < $first || $year > $current) {
+                throw new ApiException(422, 'Năm phải từ năm vào làm đến năm hiện tại.');
+            }
+            $query = $this->db->prepare(
+                'SELECT l.id,l.created,l.leave_type,l.start_date,l.end_date,l.half_day,l.days,l.reason,
+                        l.status,l.reject_reason,l.approved_at,u.name AS approver
+                 FROM leave_requests l LEFT JOIN users u ON u.company_id=l.company_id AND u.id=l.approved_by
+                 WHERE l.company_id=? AND l.employee_id=? AND l.start_date BETWEEN ? AND ?
+                 ORDER BY l.created DESC,l.id DESC'
+            );
+            $query->execute([$this->cid, $this->eid, "$year-01-01", "$year-12-31"]);
+            $items = $query->fetchAll();
+            $balance = leave_balance($this->db, $this->cid, $this->eid, $year, $context['leave_days_per_year'], details: true);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+        foreach ($items as &$item) {
+            $item['days'] = (float) $item['days'];
+            $item['type'] = LEAVE_TYPES[$item['leave_type']];
+            $item['period'] = LEAVE_HALF_DAYS[$item['half_day']];
+            $item['status_label'] = LEAVE_STATUSES[$item['status']];
+            $item['can_cancel'] = self::canCancel($item, $today);
+        }
+        return ['year' => $year, 'years' => range($current, $first), 'balance' => $balance, 'items' => $items];
     }
 
     public function options(?int $year): array

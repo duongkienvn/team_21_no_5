@@ -76,7 +76,7 @@ if (in_array($operation, ['create', 'drop'], true)) {
         [4, "$year-04-05", "$year-04-06", 0, 2, 2],
         [1, "$year-02-04", "$year-02-05", 0, 2, 3],
         [1, "$year-02-06", "$year-02-07", 0, 2, 4],
-        [1, "$previous-12-31", "$previous-12-31", 0, 1, 1],
+        [1, "$previous-12-31", "$year-01-01", 0, 1, 1],
     ] as $request) {
         $leave->execute($request);
     }

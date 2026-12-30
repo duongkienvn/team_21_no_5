@@ -8,7 +8,7 @@ final class EmployeeLeaveController
 {
     public function handle(string $route): never
     {
-        $options = $route === 'employee-leave-options';
+        $options = in_array($route, ['employee-leave', 'employee-leave-options'], true);
         require_method([$options ? 'GET' : 'POST']);
         $actor = require_role('employee')['identity'];
         $model = new EmployeeLeaveModel(db(), $actor['company_id'], $actor['id']);
@@ -16,6 +16,12 @@ final class EmployeeLeaveController
             $year = $_GET['year'] ?? null;
             if ($year !== null && (!is_string($year) || !preg_match('/^[1-9][0-9]{3}$/D', $year))) {
                 throw new ApiException(422, 'Năm không hợp lệ.');
+            }
+            if ($route === 'employee-leave') {
+                if (array_diff(array_keys($_GET), ['route', 'year'])) {
+                    throw new ApiException(422, 'Tham số không hợp lệ.');
+                }
+                json_response(true, 'Đơn nghỉ của tôi.', $model->history($year === null ? null : (int) $year));
             }
             json_response(true, 'Thông tin nghỉ phép.', $model->options($year === null ? null : (int) $year));
         }

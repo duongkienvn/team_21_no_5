@@ -18,12 +18,12 @@ test('employee attendance history and Home use real PHP sessions and scoped data
   const client = (worker = 0) => {
     let cookie = ''
     let token = ''
-    return async (route, method = 'GET', body, headers = {}) => {
+    return async (route, method = 'GET', body, headers = {}, timeout = 6000) => {
       const response = await fetch(workers[worker].base + route, {
         method,
         headers: { Cookie: cookie, 'X-CSRF-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeout),
       })
       const json = await response.json()
       cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
@@ -115,12 +115,32 @@ test('employee attendance history and Home use real PHP sessions and scoped data
     await t.test('role, method and active employee/HR are enforced through the existing auth contract', async () => {
       const admin = await login('admin')
       const hr = await login('hr@technova.test')
-      for (const route of [history, overview]) {
+      for (const route of [history, overview, 'employee-leave']) {
         assert.equal((await client()(route)).errors.auth, 'unauthenticated')
         assert.equal((await admin(route)).errors.auth, 'forbidden')
         assert.equal((await hr(route)).errors.auth, 'forbidden')
         assert.equal((await employee(route, 'POST')).code, 405)
       }
+    })
+
+    await t.test('No15 history isolates tenants, preserves reservations and sorts all states', async () => {
+      const route = 'employee-leave'
+      const data = await get(employee, route)
+      assert.equal(data.year, data.years[0])
+      assert.equal(data.years.at(-1), 2024)
+      const prior = await get(employee,route+"&year="+(data.year-1))
+      assert.ok(prior.items.some(i=>i.end_date===data.year+"-01-01"))
+      assert.equal(prior.balance.reserved,1)
+      assert.deepEqual(data.balance, { year:data.year, entitlement:12.5, used:1.5, reserved:12.5, annual_remaining:-1.5, pending_count:3 })
+      assert.deepEqual(data.items.map(i=>i.status).sort(), [1,1,2,2,2,3,4])
+      assert.ok(data.items.every((r,i,a)=>!i || a[i-1].created>r.created || a[i-1].id>r.id))
+      for (const user of [otherTenant,coworker]) assert.deepEqual((await get(user,route)).items,[])
+      for (const query of ['year=2023','year=9999','year[]=2024','year=','year=2e03','employee_id=1','cid=2'])
+        assert.equal((await employee(route+'&'+query)).code,422)
+      const old = await get(employee,route+'&year=2024')
+      assert.equal(old.balance.used,3)
+      assert.ok(old.items.some(i=>i.start_date==='2024-02-29' && !i.can_cancel))
+      assert.ok(old.items.some(i=>i.days===0.5 && i.approver===null))
     })
 
     await t.test('server default month, leap year, month length and validation', async () => {
@@ -841,7 +861,8 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       try {
         const [message] = await once(owner.stdout, 'data', { signal: AbortSignal.timeout(3000) })
         assert.equal(message.toString().trim(), 'ready')
-        assert.equal((await hr(decision, 'POST', { id, action: 'approve' })).code, 409)
+        // MariaDB checks lock expiry periodically. Observe the 409 before the 10s lock holder exits.
+        assert.equal((await hr(decision, 'POST', { id, action: 'approve' }, {}, 9000)).code, 409)
         assert.equal(leaveState()[0].status, 1)
         assert.equal(mailAttempts(), before)
       } finally {
@@ -898,9 +919,12 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       assert.equal(march.days.find(({ date }) => date === '2024-03-14').status, 'V')
       assert.equal(march.days.find(({ date }) => date === '2024-03-15').status, 'gray')
       const revoked = await login('employee01@example.test','technova')
+      const lockedHistory = await login('employee01@example.test','technova')
+      const resignedHistory = await login('employee01@example.test','codewave')
       const resigned = await login('employee01@example.test','codewave')
       const today = (await get(otherTenant, overview)).today
       fixture('lock-hr')
+      assert.equal((await lockedHistory('employee-leave')).errors.auth,'invalid_session')
       assert.equal((await revoked('employee-leave-create','POST',{})).errors.auth,'invalid_session')
       assert.equal((await anotherSession(checkIn, 'POST', observed(today))).errors.auth, 'invalid_session')
       assert.equal((await employee(history)).errors.auth, 'invalid_session')
@@ -909,6 +933,7 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       fixture('unlock-hr')
       const previouslyActive = await login('employee01@example.test', 'codewave', 1)
       fixture('resign')
+      assert.equal((await resignedHistory('employee-leave')).errors.auth,'invalid_session')
       assert.equal((await resigned('employee-leave-create','POST',{})).errors.auth,'invalid_session')
       assert.equal((await previouslyActive(checkOut, 'POST', observed(today))).errors.auth, 'invalid_session')
       assert.equal((await otherTenant(history)).errors.auth, 'invalid_session')
