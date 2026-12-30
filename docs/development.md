@@ -1384,10 +1384,7 @@ read under lock. Failure or uncertain SMTP acknowledgement keeps HTTP 200
 and sets email_warning. SMTP acceptance cannot guarantee inbox receipt.
 On conflict or an unconfirmed POST, refresh the list without retrying the
 mutation. No11 and No14 read approved periods directly. Attendance stays
-unchanged. Future No15 cancellation must scope to the employee session,
-follow the same parent-first ordering, check eligible status and dates
-again under lock, conditionally transition to 4 and refresh quota and
-calendar from the database. No15 is outside this change.
+unchanged. See No15 for cancellation.
 
 ### Employee leave history (No15, #71)
 
@@ -1397,3 +1394,12 @@ read returns year, years, items with can_cancel and balance. Historical requests
 belong entirely to their start year. The schema stores only today's entitlement,
 so prior years use it too. Annual approved and pending days reduce the balance,
 which can be negative. pending_count covers every year and type.
+
+### Employee cancellation (#72)
+
+POST `employee-leave-cancel` accepts only a positive JSON integer
+`leave_request_id` and requires the employee CSRF token. Under the employee,
+company/HR and request locks, pending requests and approved requests starting
+strictly after today can transition to 4. Returns id, status, balance for the
+start year and nullable email_warning. Only a confirmed approved cancellation
+triggers HR mail. On 409 or a lost response, read the history before another action.

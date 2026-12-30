@@ -30,7 +30,7 @@ if (in_array($_GET['route'] ?? '', ['hr-leave', 'hr-leave-options', 'hr-leave-de
     require_once __DIR__ . '/../app/controller/hr_leave.php';
     (new HrLeaveController())->handle($_GET['route']);
 }
-if (in_array($_GET['route'] ?? '', ['employee-leave', 'employee-leave-options', 'employee-leave-validate', 'employee-leave-create'], true)) {
+if (in_array($_GET['route'] ?? '', ['employee-leave', 'employee-leave-cancel', 'employee-leave-options', 'employee-leave-validate', 'employee-leave-create'], true)) {
     require_once __DIR__ . '/../app/controller/employee_leave.php';
     (new EmployeeLeaveController())->handle($_GET['route']);
 }

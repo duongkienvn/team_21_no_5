@@ -26,11 +26,37 @@ final class EmployeeLeaveController
             json_response(true, 'Thông tin nghỉ phép.', $model->options($year === null ? null : (int) $year));
         }
         $input = read_json_body();
+        if ($route === 'employee-leave-cancel') {
+            $id = $input['leave_request_id'] ?? null;
+            if (!is_int($id) || $id <= 0 || count($input) !== 1 || count($_GET) !== 1) {
+                throw new ApiException(422, 'Mã đơn nghỉ không hợp lệ.');
+            }
+            json_response(true, 'Đã hủy đơn nghỉ.', $this->cancel($model, $id));
+        }
         if ($route === 'employee-leave-validate') {
             json_response(true, 'Vui lòng xác nhận đơn nghỉ.', $model->preview($input));
         }
         $data = $this->submit($model, $input);
         json_response(true, 'Bạn đã đăng ký thành công đơn nghỉ.', $data, 201);
+    }
+
+    public function cancel(EmployeeLeaveModel $model, int $id, ?callable $transport = null): array
+    {
+        [$result, $notice] = $model->cancel($id);
+        $result['email_warning'] = null;
+        if ($notice !== null) {
+            try {
+                $sent = mail_send($notice['recipient'], 'HRM — Hủy đơn nghỉ đã duyệt', $notice['text'],
+                    '<p>' . mail_escape_html($notice['text']) . '</p>', $transport)['success'];
+            } catch (Throwable) {
+                error_log('Leave cancellation notification unavailable.');
+                $sent = false;
+            }
+            if (!$sent) {
+                $result['email_warning'] = 'Đơn đã hủy nhưng chưa xác nhận được việc gửi email cho HR.';
+            }
+        }
+        return $result;
     }
 
     public function submit(EmployeeLeaveModel $model, array $input, ?callable $transport = null): array

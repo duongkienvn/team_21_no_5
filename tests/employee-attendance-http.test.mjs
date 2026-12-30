@@ -724,6 +724,58 @@ test('employee attendance history and Home use real PHP sessions and scoped data
         half_day,
         reason: 'Nghỉ',
       })
+    await t.test('No15 cancellation guards, rollback, quota, notifications and concurrent decisions', async () => {
+      fixture('cancel-setup')
+      const route = 'employee-leave-cancel'
+      const cancel = (id, user=employee) => user(route,'POST',{leave_request_id:id})
+      const hr = await login('hr@technova.test','',1)
+      const second = await login('employee01@example.test','technova',1)
+      const [cross,future,today,past,rejected,unpaid,pending] = leaveState()
+      const before = mailAttempts()
+      const records = fixture('review-attendance')
+      assert.equal((await employee(route)).code,405)
+      for (const user of [hr,client(),await login('admin')]) assert.equal((await cancel(cross.id,user)).code,403)
+      for (const user of [coworker,otherTenant]) assert.equal((await cancel(cross.id,user)).code,404)
+      for (const id of [null,0,-1,1.5,'1',true,{}]) assert.equal((await cancel(id)).code,422)
+      const body={leave_request_id:cross.id}
+      assert.equal((await employee(route,'POST',{...body,cid:1})).code,422)
+      assert.equal((await employee(route,'POST',body,{'X-CSRF-Token':'bad'})).errors.auth,'csrf')
+      for (const row of [today,past,rejected]) assert.equal((await cancel(row.id)).code,409)
+      fixture('review-block')
+      try { assert.equal((await cancel(future.id)).code,500) } finally { fixture('review-unblock') }
+      assert.deepEqual(leaveState()[1],future)
+      assert.equal((await cancel(cross.id)).data.balance.reserved,0.5)
+      assert.equal((await cancel(cross.id)).code,409)
+      const double=await race([()=>cancel(unpaid.id),()=>cancel(unpaid.id,second)])
+      assert.deepEqual(double.map(r=>r.code).sort(),[200,409])
+      assert.equal(double.find(r=>r.success).data.balance.annual_remaining,3.5)
+      assert.equal(mailAttempts(),before)
+      const response=await cancel(future.id)
+      assert.match(response.data.email_warning,/email/)
+      assert.equal(response.data.balance.annual_remaining,5)
+      assert.equal(mailAttempts(),before+1)
+      for (const key of ['approved_by','approved_at','reason']) assert.equal(leaveState()[1][key],future[key])
+      assert.deepEqual(fixture('review-attendance'),records)
+      for (const action of ['approve','reject']) {
+        fixture('cancel-setup')
+        const id=leaveState().at(-1).id
+        const outcomes=await race([()=>cancel(id),()=>hr(decision,'POST',{id,action,...(action==='reject'?{reject_reason:'Bận'}:{})})])
+        assert.deepEqual(outcomes.map(r=>r.code).sort(),[200,409])
+        assert.equal(leaveState().at(-1).status,outcomes[0].success?4:action==='approve'?2:3)
+      }
+      fixture('cancel-setup')
+      const [result,messages]=JSON.parse(fixture('cancel-mail'))
+      assert.equal(result.email_warning,null)
+      assert.deepEqual(messages,[['hr@technova.test',false,4]])
+      fixture('cancel-setup')
+      assert.deepEqual(JSON.parse(fixture('cancel-unknown')),['Lost commit acknowledgement',[]])
+      assert.equal(leaveState()[1].status,4)
+      const locked=await login('employee01@example.test','technova')
+      fixture('lock-hr')
+      try { assert.equal((await cancel(pending.id,locked)).errors.auth,'invalid_session') } finally { fixture('unlock-hr') }
+      fixture('review-clear')
+    })
+
     await t.test('No12 authorization, validation, rollback and canonical transitions', async () => {
       fixture('review')
       const hr = await login('hr@technova.test')

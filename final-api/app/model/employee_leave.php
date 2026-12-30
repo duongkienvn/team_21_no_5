@@ -73,6 +73,35 @@ final class EmployeeLeaveModel
         return ['year' => $year, 'years' => range($current, $first), 'balance' => $balance, 'items' => $items];
     }
 
+    public function cancel(int $id): array
+    {
+        return employee_transaction($this->db, $this->cid, $this->eid, null,
+            function (array $person, array $company) use ($id): array {
+                $key = [$this->cid, $this->eid, $id];
+                $scope = ' WHERE company_id=? AND employee_id=? AND id=?';
+                $read = $this->db->prepare('SELECT start_date,end_date,status FROM leave_requests' . $scope . ' FOR UPDATE');
+                $read->execute($key);
+                $row = $read->fetch() ?: throw new ApiException(404, 'Không tìm thấy đơn nghỉ.');
+                $today = $this->today()->format('Y-m-d');
+                if (!self::canCancel($row, $today)) {
+                    throw new ApiException(409, 'Đơn không còn đủ điều kiện hủy.');
+                }
+                $write = $this->db->prepare('UPDATE leave_requests SET status=4,updated=NOW()' . $scope .
+                    ' AND status=? AND (status=1 OR (status=2 AND start_date>?))');
+                $write->execute([...$key, $row['status'], $today]);
+                if ($write->rowCount() !== 1) {
+                    throw new ApiException(409, 'Đơn đã thay đổi. Vui lòng tải lại.');
+                }
+                $year = (int) substr($row['start_date'], 0, 4);
+                $balance = leave_balance($this->db, $this->cid, $this->eid, $year, $person['leave_days_per_year'], true, true);
+                $notice = $row['status'] === 2 ? [
+                    'recipient' => $company['email'],
+                    'text' => "{$person['code']} · {$person['name']} đã hủy đơn nghỉ #$id ({$row['start_date']} – {$row['end_date']}).",
+                ] : null;
+                return [['id' => $id, 'status' => 4, 'balance' => $balance], $notice];
+            });
+    }
+
     public function options(?int $year): array
     {
         $context = $this->context();

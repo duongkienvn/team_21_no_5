@@ -1321,3 +1321,9 @@ with Playwright and Chromium available (ports 5196 and 8196). Both create and
 drop random fixture databases. For No15 (#71), log in as an employee, create a
 half-day request, open Đơn nghỉ của tôi, switch years quickly and refresh.
 Check reserved days, history, empty state and the link back to creation.
+
+For #72 cancel a pending request, then an approved future request. Check
+the new balance, audit fields and HR review. Try again and test a request
+starting today. The fixture captures mail after commit, simulates a lost commit
+acknowledgement and exercises concurrent cancellation and review. Chromium
+tests Escape, double confirmation and loss of the HTTP response. No live inbox.

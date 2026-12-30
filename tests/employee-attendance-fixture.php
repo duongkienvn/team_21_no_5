@@ -172,6 +172,51 @@ switch ($operation) {
     case 'review-clear':
         db()->exec('DELETE FROM leave_requests');
         break;
+    case 'cancel-setup':
+        db()->exec("DELETE FROM leave_requests WHERE employee_id=1");
+        db()->exec("UPDATE employees SET leave_days_per_year=5 WHERE id=1");
+        db()->exec("INSERT INTO leave_requests(company_id,employee_id,leave_type,start_date,end_date,half_day,days,reason,status,approved_by,approved_at)
+            VALUES (1,1,1,'2024-12-31','2025-01-01',0,2,'Giao năm',1,NULL,NULL),
+                   (1,1,1,'2096-01-02','2096-01-02',1,0.5,'Nửa ngày',2,1,NOW()),
+                   (1,1,2,CURDATE(),CURDATE(),0,1,'Hôm nay',2,1,NOW()),
+                   (1,1,1,'2024-02-02','2024-02-02',0,1,'Cũ',2,1,NOW()),
+                   (1,1,1,CURDATE(),CURDATE(),0,1,'Từ chối',3,1,NOW()),
+                   (1,1,3,'2024-02-05','2024-02-05',0,1,'KL',1,NULL,NULL),
+                   (1,1,1,'2024-02-06','2024-02-06',1,0.5,'Đua',1,NULL,NULL)");
+        break;
+    case 'cancel-mail':
+    case 'cancel-unknown':
+        require_once __DIR__ . '/../final-api/app/common/api.php';
+        require_once __DIR__ . '/../final-api/app/controller/employee_leave.php';
+        foreach (['SMTP_HOST=localhost','SMTP_USERNAME=test','SMTP_PASSWORD=fixture','MAIL_FROM_ADDRESS=test@example.test'] as $setting) {
+            putenv($setting);
+        }
+        $pdo = db();
+        if ($operation === 'cancel-unknown') {
+            $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', config('DB_HOST'), config('DB_PORT',3306), $name);
+            $pdo = new class($dsn, config('DB_USER','root'), config('DB_PASSWORD',''),
+                [PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES=>false]) extends PDO {
+                public function commit(): bool
+                {
+                    parent::commit();
+                    throw new RuntimeException('Lost commit acknowledgement');
+                }
+            };
+        }
+        $id = db()->query("SELECT id FROM leave_requests WHERE employee_id=1 AND start_date='2096-01-02'")->fetchColumn();
+        $messages = [];
+        try {
+            $result = (new EmployeeLeaveController())->cancel(new EmployeeLeaveModel($pdo, 1, 1), $id,
+                static function ($mail) use (&$messages, $pdo, $id): bool {
+                    $messages[] = [$mail->getToAddresses()[0][0], $pdo->inTransaction(),
+                        db()->query("SELECT status FROM leave_requests WHERE id=$id")->fetchColumn()];
+                    return true;
+                });
+        } catch (RuntimeException $error) {
+            $result = $error->getMessage();
+        }
+        echo json_encode([$result,$messages]);
+        break;
     case 'leave-setup':
         db()->exec('DELETE FROM leave_requests WHERE employee_id IN (1,21)');
         db()->exec("UPDATE companies SET work_days=IF(id=1,'1,2,3,4,5','6,7')");

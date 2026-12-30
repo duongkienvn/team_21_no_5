@@ -250,13 +250,13 @@ Hợp đồng gửi lại #55 và lệnh kiểm thử SMTP loopback nằm trong
 
 ### No15 — Đơn nghỉ của tôi · BB · T5
 
-#71 đã triển khai danh sách và số dư theo năm. Xem kiểm thử No15 trong docs/testing.md.
+#71 và #72 đã triển khai danh sách, số dư và hủy đơn. Xem kiểm thử No15 trong docs/testing.md.
 
-- [ ] **Mục tiêu/quyền:** NV chỉ dữ liệu mình; năm từ năm join đến hiện tại; đơn có start_date trong năm, created giảm dần.
-- [ ] **DB/backend:** tính annual used (type1/status2), pending (type1/status1), remaining=leave_days_per_year−used−pending; hủy chỉ pending hoặc approved mà start_date>hôm nay, status4; điều kiện eid/cid và trạng thái trong UPDATE.
-- [ ] **Frontend:** thẻ quota/đã dùng/chờ/còn, bảng ngày gửi/loại/thời gian/ngày/lý do/trạng thái và lý do từ chối/người-ngày duyệt; chỉ hiện Hủy đủ điều kiện; link tạo đơn.
-- [ ] **Validation/quy tắc:** ID đúng người, năm hợp lệ; đã bắt đầu approved không hủy; hủy approved gửi email HR, trả lại phép; rejected/cancelled không trừ phép.
-- [ ] **Nghiệm thu/kiểm thử:** hủy người khác bị chặn; hủy đúng ngày bắt đầu không được với approved; hủy hai lần, approve/hủy đồng thời; số dư không âm/không hoàn hai lần.
+- [x] **Mục tiêu/quyền:** NV chỉ dữ liệu mình; năm từ năm join đến hiện tại; đơn có start_date trong năm, created giảm dần.
+- [x] **DB/backend:** tính annual used (type1/status2), pending (type1/status1), remaining=leave_days_per_year−used−pending; hủy chỉ pending hoặc approved mà start_date>hôm nay, status4; điều kiện eid/cid và trạng thái trong UPDATE.
+- [x] **Frontend:** thẻ quota/đã dùng/chờ/còn, bảng ngày gửi/loại/thời gian/ngày/lý do/trạng thái và lý do từ chối/người-ngày duyệt; chỉ hiện Hủy đủ điều kiện; link tạo đơn.
+- [x] **Validation/quy tắc:** ID đúng người, năm hợp lệ; đã bắt đầu approved không hủy; hủy approved gửi email HR, trả lại phép; rejected/cancelled không trừ phép.
+- [ ] **Nghiệm thu/kiểm thử:** hủy người khác bị chặn; hủy đúng ngày bắt đầu không được với approved; hủy hai lần, approve/hủy đồng thời; không hoàn hai lần, giữ số dư âm nếu hạn mức giảm.
 - [ ] **Phụ thuộc:** A auth/mail, C No12/No16/work_time; B ngày vào/phép NV. Không có NC riêng.
 
 ## Quyền sở hữu và phối hợp
