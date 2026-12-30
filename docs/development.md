@@ -238,6 +238,101 @@ and other unconfirmed acknowledgements clear secrets and block further changes. 
 which credential won; use the explicit “Đăng nhập lại” action, then try the new password (or old if unchanged).
 Passwords never enter Pinia, Web Storage, URLs or logs. No #63 batch, No17 employee change or schema is added.
 
+## Inactive HR cleanup batch (Issue #63)
+
+`final-api/batch/delete_inactive_users.php` is CLI-only, with no API route or frontend. The first guard
+rejects every SAPI other than `cli` before loading configuration, connecting to MySQL or creating logs.
+All paths use `__DIR__`; execution is independent of CWD on Windows/XAMPP and Linux. PDO/config and
+the existing `+07:00` database timezone are reused. There are no cutoff/ID/environment override arguments
+and no dry-run mode; use disposable fixtures for a read-only review of the intended scope before deployment.
+
+Eligibility is exactly `users.status=0 AND users.created < NOW() - INTERVAL 1 DAY`. Equality at 24 hours,
+recent registrations, active and locked users survive. Token expiry, updated and last_login do not replace
+created. The transaction captures one DB-clock cutoff, discovers IDs through idx_user_status_created,
+then locks/rechecks current rows in increasing PRIMARY ID order, matching activation's lock order.
+The discovery snapshot confers no deletion authority: only currently eligible locked rows supply IDs/avatars.
+Prepared per-ID DELETE repeats status and the same cutoff; any affected-row mismatch rolls back the whole set.
+New rows inserted after discovery are not in that set. Account activation or creation-time refresh that wins
+the row lock is respected. Registration that wins first leaves a fresh ID outside the snapshot; batch-first
+stale registration may return 422 and can be resubmitted explicitly with a fresh registration check.
+
+Only users are deleted. No parent company lock is acquired after locking users; companies, departments,
+employees, history, admins and catalogues are not modified. Foreign keys remain enabled: an audit reference
+to an expired HR makes the transaction fail/roll back, rather than deleting history or clearing references.
+InnoDB waits are bounded at five seconds and the previous connection setting is restored. Overlapping
+invocations serialize on current row locks; later writers skip rows already deleted. Deadlocks/timeouts
+fail safely without mutation retries. Unacknowledged commit or rollback is logged as transaction_outcome_unknown;
+files are retained even when the commit may actually have happened.
+
+After acknowledged commit, distinct captured avatar basenames pass through
+`avatar_upload_cleanup_replaced(..., AVATAR_UPLOAD_HR, ...)`. It checks all surviving HR and legacy employee
+references, NULL/missing files, basenames, symlinks and containment. Employee-directory files are never removed.
+The scope is the same physical web/avatar directory used by No3/No5 uploads. If optional AVATAR_DIRECTORY
+is configured, it must align with this absolute directory; a different/unsafe root produces cleanup_pending
+instead of silently deleting from either location. External storage migration is a separate decision.
+
+The company-code limitation is intentional: deleting an expired users row releases its email but leaves
+its companies row and UNIQUE code reserved. No3 can register the email with a new unused code. The old code
+may still be rejected, because the deleted email no longer proves ownership of that company. No orphan-company
+cleanup, code reassignment, schema change or cascading deletion is introduced by this batch.
+
+### Batch logs and exit status
+
+Before any deletion, the program opens `final-api/batch/log/delete_inactive_users.log`, outside the public
+web root and already ignored by Git. A missing log directory is safely created (0750; new log 0640 on Unix).
+Directories/files must be regular, writable and unredirected; symlinks, hardlinks and Windows junctions are
+rejected. Append uses a bounded exclusive flock, path/descriptor revalidation, complete-line writes and flush.
+The append lock is not held through DB work; overlapping jobs use DB locks for their selected sets.
+
+One result line is written for each CLI invocation when logging is available, in application timezone:
+
+```text
+2026-12-30 16:00:00  deleted 0 users
+2026-12-30 17:00:00  deleted 3 users
+2026-12-30 18:00:00  ERROR database_rolled_back; no avatar cleanup; do not automatically retry
+2026-12-30 19:00:00  ERROR committed deleted 1 users; avatar_cleanup_pending 1; do not replay deletion
+```
+
+Exit 0 means DB commit and result logging succeeded with no pending cleanup (including N=0). Exit 1 means
+preflight/arguments/DB/log failure, unknown transaction outcome, or committed deletion with pending avatar
+cleanup. `transaction_outcome_unknown` never claims a deletion count. A post-commit log failure reports
+`ERROR committed deleted N users; ... log_write_failed; do not replay deletion` through a safe error_log/stderr
+fallback. If the log is unavailable/unwritable/locked past its deadline, a file entry cannot be guaranteed;
+stderr is the execution record and deletion is prevented when detected during preflight. Partial appends are
+truncated back under the lock where possible. Errors contain fixed status/counts, not emails, paths, hashes,
+tokens, credentials or raw exceptions. Never interpret a committed cleanup/log warning as a DB rollback.
+
+### Manual execution and hourly scheduling
+
+First run the [isolated tests](testing.md#inactive-hr-cleanup-batch-issue-63), check the selected fixture
+rows and log, and verify the intended DB configuration. The command itself is destructive by default:
+
+```sh
+php /absolute/path/final-api/batch/delete_inactive_users.php
+# Linux schedule example only; this repository does not install/enable it:
+0 * * * * php /var/www/final-api/batch/delete_inactive_users.php
+```
+
+Use an absolute PHP executable if cron's PATH differs. Deploy with document root final-api/web only.
+Give the task account read access to code/ignored config, SELECT needed for eligibility/reference checks,
+DELETE on users and filesystem rights for its log and HR avatars; do not grant business-table DELETE or DROP.
+Keep credentials in the existing protected config/environment, not command arguments or crontab output.
+
+Windows Task Scheduler example (configuration instructions only): create a task under a dedicated account;
+Program/script `C:\xampp\php\php.exe`; Arguments
+`"C:\xampp\htdocs\final-api\batch\delete_inactive_users.php"`; Start in
+`C:\xampp\htdocs\final-api\batch`. Substitute the actual absolute deployment paths. Set a daily trigger
+at 00:00, repeat every 1 hour for 1 day, daily, so each invocation starts at minute zero. Use the appropriate
+run-whether-logged-on setting and filesystem/DB permissions. Prefer “Do not start a new instance” for
+operational simplicity, although DB/log concurrency is tested. Do not enable automatic restart-on-failure
+for an uncertain destructive result. Windows permissions use ACLs; POSIX mode bits are not a substitute.
+
+Monitor the file plus cron stderr/journal or Task Scheduler Last Run Result (0 success, 1 needs attention).
+Investigate pending avatar files separately using reference/containment checks; do not replay DELETE to
+repair files. Rotate logs only when no invocation is writing; preserve ownership/permissions and avoid links.
+To disable: remove/comment the cron line with crontab -e, or Disable the Windows task. No scheduler has
+been installed or activated as part of #63, and no real development/production cleanup was executed.
+
 ## HR company settings (No6)
 
 HR opens `/hr/company` from Home or the sidebar. All three API operations revalidate the active HR

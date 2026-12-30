@@ -9,6 +9,110 @@ cleanup below. Tests do not overwrite the demo database. Never point test setup 
 
 ## Backend checks
 
+### Inactive HR cleanup batch (Issue #63)
+
+#61 (PR #64) and #62 (PR #65) were verified merged into `main` before this branch was created.
+The original BATCH specification is unchanged. Run with PHP 8.2 (`pdo_mysql`, `mbstring`, `fileinfo`,
+`gd` and native Argon2id), Node 22, Composer dependencies and an isolated MySQL 8.0 test service.
+The database account needs create/drop privileges for disposable schemas and visibility of its own
+`performance_schema.data_lock_waits` fixtures. Never supply a production or development database service.
+
+```sh
+# Repository root, isolated test MySQL only; PHP_BIN is optional when php is on PATH.
+export DB_HOST=127.0.0.1 DB_PORT=3306 DB_USER=root DB_PASSWORD=fixture-only PHP_BIN=php
+node --test tests/inactive-users-batch.test.mjs
+```
+
+Windows/XAMPP verification used a separate test MySQL on port 3391, not the development service on 3306:
+
+```powershell
+$env:PHP_BIN='C:\xampp\php\php.exe'
+$env:DB_HOST='127.0.0.1'
+$env:DB_PORT='3391'
+$env:DB_USER='root'
+$env:DB_PASSWORD='' # Only the private test instance used for this run.
+node --test tests/inactive-users-batch.test.mjs
+```
+
+The suite creates a random `hrm_registration_test_[12 hex digits]` schema, copies the API and batch into
+its own `.local/hr-registration-*` tree and uses private sessions, avatar/log files, five PHP workers and
+a controlled in-memory mail transport. It never invokes the batch against the original API or demo schema.
+It fixes the database clock at `1800000000`, uses real lock-wait observations and stdin/transport barriers,
+then drops only its schema and removes its own files/workers on exit. Test-only PDO failure hooks are
+inserted into the private copy, never shipped in the production database helper or enabled by HTTP input.
+
+Coverage includes strict 25h/24h/23h/new boundaries, statuses 0/1/2, token expiry and unrelated timestamps,
+idempotency, exact counts, immutable cutoff and selected IDs, NULL/missing/shared avatars (including legacy
+employee references), protected-column/business-table fingerprints, real FK/trigger failures, statement and
+rowCount failures, rollback failures and unacknowledged commits before/after the actual commit. Actual No4
+activation and No3 registration race both ways with cleanup; concurrent batches serialize row decisions.
+New records after selection survive. Activation winning first preserves the account, while batch winning
+first invalidates the old token; registration must revalidate a stale identity. Old email/new code works,
+old company code stays reserved. No company, employee, administrator or business history is deleted.
+
+Filesystem cases verify commit-before-unlink, new/shared references, unsafe names/paths, symlinks,
+Windows junctions, configured-root mismatch and real permission failures. Log cases cover missing directory,
+read-only paths, symlink/hardlink/junction rejection, five-second flock deadline, concurrent append and
+post-commit log rotation. Windows uses native read-only files; Linux also tests directory permission bits
+as an unprivileged user. No test is skipped. HTTP execution is rejected before a private DB-load probe,
+configuration or log side effects; the public API has no batch route. Different CWDs and exact result lines,
+exit codes, zero counts and absence of credential/PII content are asserted.
+
+Final local verification (2026-12-30):
+
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| New batch, Windows PHP 8.2.12 / Node 22.17.0 | 33 | 0 | 0 |
+| New batch, unprivileged Linux PHP 8.2.36 / Node 22.24.0 | 33 | 0 | 0 |
+| Existing 21 backend HTTP suites, parents included | 557 | 0 | 0 |
+| Frontend regression | 244 | 0 | 0 |
+| Loopback SMTP | 3 | 0 | 0 |
+| UI token/contrast | 3 | 0 | 0 |
+| Existing PHP check scripts | 9 | 0 | 0 |
+| PHP syntax: app/web/batch/tests + config.example.php | 109 + 1 | 0 | 0 |
+
+MySQL was 8.0.46 on Linux. The nine PHP scripts cover configuration, database (49 assertions), mail (79),
+work-time (96), shared define (7 catalogues/list regression), registration (92), forgot-password limiter
+(22), temporary passwords (512 structural samples + 3 bcrypt checks), and password-change policy (39).
+Composer strict validate/locked install/audit, npm ci/audit, ESLint, Prettier, production build, actionlint
+and `git diff --check` passed. The strict-boundary mutation (`<` to `<=` in all three eligibility checks)
+was rejected by the 24-hour preservation test; the original was restored and the complete batch suite
+passed again. An initial Windows fixture read hit its mandatory log lock; reading after releasing that
+lock fixed the fixture while retaining all assertions. A private shell runner's trailing CR produced a
+wrapper error after all checks; its line endings were corrected and shell syntax rechecked. Individual
+check exit codes and TAP summaries above were verified, and the final batch reruns exited 0.
+
+Exact regression commands (isolated service/API workers as described in each suite below):
+
+```sh
+composer validate --strict --working-dir=final-api
+composer install --working-dir=final-api --no-interaction --prefer-dist --no-progress
+composer audit --working-dir=final-api
+find final-api/app final-api/web final-api/batch tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
+php -l final-api/config.example.php
+actionlint .github/workflows/ci.yml
+for f in tests/config.php tests/database.php tests/mail.php tests/work-time.php tests/shared-define.php tests/hr-registration-validation.php tests/hr-forgot-password-rate.php tests/hr-temporary-password.php tests/hr-password-change-validation.php; do php "$f" || exit 1; done
+for f in tests/*http.test.mjs tests/inactive-users-batch.test.mjs tests/mail-smtp.test.mjs tests/ui-tokens.test.mjs; do node --test "$f" || exit 1; done
+git diff --check
+# From final-frontend:
+npm ci
+npm test
+npm run lint
+npm run format:check
+npm run build
+```
+
+The CI workflow now includes the batch suite and PHP syntax under `final-api/batch`. Remote CI, browser/UI
+automation, real external inbox delivery and installed scheduler execution were **not executed** for #63;
+there is no new frontend or auth behavior. No destructive command ran against the real development DB.
+For safe manual verification, use the isolated suite above first. To exercise the CLI directly, use a
+separate API/avatar/log copy configured to a disposable schema, seed 25h/24h/recent/active/locked rows,
+run `php /absolute/private-api/batch/delete_inactive_users.php` from another directory, inspect its exit
+code/log/rows/files, then rerun for `deleted 0 users`. Never copy real avatars into this fixture.
+See [execution, logging and scheduling](development.md#inactive-hr-cleanup-batch-issue-63) for Linux cron
+and Windows Task Scheduler instructions; neither scheduler was enabled. A log storage failure can only
+be reported to stderr, and an uncertain commit requires operator reconciliation, never automatic replay.
+
 ### HR password change (No5, Issue #62)
 
 Issue #61 is merged through PR #64. Run with the same PHP 8.2/MySQL 8.0 test environment as the profile

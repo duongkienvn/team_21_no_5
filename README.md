@@ -16,6 +16,9 @@ Admin company-account listing/search, locking, unlocking and guarded deletion ar
 HR can view and update their own name/avatar at `/hr/profile` ([contract](docs/development.md#hr-profile-no5-issue-61)).
 HR can change their password in an independent form on the same page, retaining their login through session
 regeneration ([contract](docs/development.md#hr-password-change-no5-issue-62)). Employee profiles and leave cancellation remain planned.
+The optional [inactive HR cleanup batch](docs/development.md#inactive-hr-cleanup-batch-issue-63) is CLI-only:
+it removes unactivated users older than a strict day while preserving companies/business data. Scheduling
+instructions are provided; no scheduler is enabled. A deleted HR's old company code may remain reserved.
 HR company registration (Issue #29) is implemented locally for review; it has not been published or merged.
 See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 
