@@ -25,6 +25,7 @@ test('employee attendance history and Home use real PHP sessions and scoped data
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(timeout),
       })
+      if (response.headers.get('content-type')?.startsWith('text/csv')) return response
       const json = await response.json()
       cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
       token = json.data?.csrf_token ?? token
@@ -252,6 +253,105 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       fixture('unlock-hr')
     })
 
+    async function csv(month, filter, user) {
+      const response = await user('attendance-export&month=' + month + filter)
+      assert.equal(response.status, 200, response.message)
+      assert.equal(response.headers.get('content-type'), 'text/csv; charset=UTF-8')
+      assert.equal(
+        response.headers.get('content-disposition'),
+        'attachment; filename="attendance_' + month + '.csv"',
+      )
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      const bytes = Buffer.from(await response.arrayBuffer())
+      assert.equal(bytes.length, Number(response.headers.get('content-length')))
+      assert.equal(bytes.subarray(0, 3).toString('hex'), 'efbbbf')
+      assert.doesNotMatch(bytes.toString(), /192\.0\.2\.5|password|check_in_ip/)
+      return JSON.parse(
+        execFileSync(
+          php,
+          ['-r', `while (($r=fgetcsv(STDIN,0,',','"',''))!==false) $rows[]=$r; echo json_encode($rows);`],
+          { input: bytes.subarray(3) },
+        ),
+      )
+    }
+    await t.test('No11 CSV matches all grid pages and validates filters', async () => {
+      const hr = await login('hr@technova.test')
+      const other = await login('hr@codewave.test')
+      const route = 'attendance-export'
+      for (const user of [employee, await login('admin'), client()]) assert.equal((await user(route)).code, 403)
+      assert.equal((await hr(route, 'POST')).code, 405)
+      for (const param of [
+        'month=9999-01',
+        'month=2024-2',
+        'q[]=a',
+        'q=' + 'x'.repeat(101),
+        'department_id=0',
+        'page=1',
+        'company_id=2',
+      ])
+        assert.equal((await hr(route + '&' + param)).code, 422)
+      assert.equal((await other(route + '&department_id=1')).code, 404)
+      const monthNow = (await get(hr, 'attendance-grid')).month
+      for (const [month, filter = '', user = hr] of [
+        ['2023-02'],
+        ['2024-02'],
+        ['2024-03'],
+        ['2024-04'],
+        [monthNow],
+        ['2024-02', '&q=NV0001&department_id=1'],
+        ['2024-02', '&q=xxxmissing'],
+        ['2024-02', '', other],
+      ]) {
+        const [header, ...rows] = await csv(month, filter, user)
+        const grid = 'attendance-grid&month=' + month + filter
+        const first = await get(user, grid)
+        const all = [...first.items]
+        for (let page = 2; page <= first.pagination.total_pages; page++)
+          all.push(...(await get(user, grid + '&page=' + page)).items)
+        assert.deepEqual(header, [
+          'Mã',
+          'Họ và tên',
+          'Phòng ban',
+          ...first.calendar.map((_, i) => String(i + 1)),
+          'Công',
+          'Muộn',
+          'Sớm',
+          'Phép',
+          'KL',
+          'Vắng',
+        ])
+        assert.deepEqual(
+          rows,
+          all.map((r) => [
+            r.code,
+            r.name,
+            r.department_name,
+            ...r.days.map((d) => (d.status === 'gray' ? '' : d.status)),
+            ...[
+              'work_days',
+              'late_count',
+              'early_count',
+              'paid_leave_days',
+              'unpaid_leave_days',
+              'absent_days',
+            ].map((k) => String(r.summary[k])),
+          ]),
+        )
+        if (month === '2024-02' && !filter && user === hr) {
+          assert.ok(all.length > 20)
+          assert.deepEqual(
+            JSON.parse(fixture('csv-snapshot')),
+            all.map((r) => r.name),
+          )
+        }
+      }
+      fixture('lock-hr')
+      try {
+        assert.equal((await hr(route)).errors.auth, 'invalid_session')
+      } finally {
+        fixture('unlock-hr')
+      }
+    })
     await t.test('No15 quota follows server year, excludes other types and can be negative', async () => {
       const past = await get(employee, february)
       const home = await get(employee, overview + '&company_id=2&employee_id=21')
@@ -963,6 +1063,23 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       fixture('review-clear')
     })
 
+    await t.test('CSV employment boundaries and hostile text', async () => {
+      const hr = await login('hr@technova.test')
+      assert.deepEqual(
+        JSON.parse(fixture('csv-special')),
+        ['=x', '+x', '-x', '@x', ' \x01=x', '\ttext', '\ntext'].map((v) => "'" + v).concat('Tên'),
+      )
+      for (const [month, count] of [
+        ['2024-01', 1],
+        ['2024-02', 2],
+        ['2024-03', 2],
+        ['2024-04', 1],
+      ]) {
+        const rows = await csv(month, '&q=%2Bcsv', hr)
+        assert.equal(rows.length, count)
+        if (count === 2) assert.deepEqual(rows[1].slice(0, 3), ["'+csv", '\' \t=1,"Hà"\nAn', "'\r@Phòng"])
+      }
+    })
     await t.test('tenant and coworker isolation, employment bounds and session revocation', async () => {
       assert.equal(row(await get(employee, february + '&company_id=2&employee_id=21'), '02').work_minutes, 439)
       assert.equal(row(await get(coworker, february + '&company_id=1&employee_id=1'), '02').work_minutes, 777)

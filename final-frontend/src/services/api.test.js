@@ -87,3 +87,31 @@ test('notifies session expiry and preserves abort cancellation', async () => {
   }
   await assert.rejects(createApi('').get('health'), { name: 'AbortError' })
 })
+
+test('CSV credentials, malformed files, JSON errors and session expiry', async () => {
+  let expired = 0
+  const client = createApi('http://localhost', { onUnauthorized: () => expired++ })
+  const read = () => client.get('attendance-export', { csv: true })
+  const headers = { 'Content-Type': 'text/csv; charset=UTF-8' }
+  const body = '\uFEFFMã,"Họ và tên","Phòng ban",1,2\r\n'
+  globalThis.fetch = async (_, options) => {
+    assert.equal(options.credentials, 'include')
+    return new Response(body, { headers })
+  }
+  assert.equal((await read()).size, new Blob([body]).size)
+  for (const response of [
+    Response.json(envelope()),
+    new Response('partial', { headers }),
+    new Response(body, { headers: { ...headers, 'Content-Length': '900' } }),
+  ]) {
+    globalThis.fetch = async () => response
+    await assert.rejects(read, ApiError)
+  }
+  globalThis.fetch = async () =>
+    Response.json(
+      { ...envelope(), code: 403, success: false, errors: { auth: 'invalid_session' } },
+      { status: 403 },
+    )
+  await assert.rejects(read, { status: 403 })
+  assert.equal(expired, 1)
+})

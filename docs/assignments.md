@@ -224,7 +224,7 @@ Hợp đồng gửi lại #55 và lệnh kiểm thử SMTP loopback nằm trong
 - [x] **Thứ tự ký hiệu:** ngày không làm/không công nền xám → P/½P/KL đã duyệt → • hôm nay thiếu ra → T ngày cũ thiếu ra → M/S/MS → ✓ → V ngày làm đã qua hoặc hôm nay sau end không công/không phép. Ngày tương lai trống.
 - [x] **Sửa công DB/backend:** cho INSERT hoặc UPDATE, reason bắt buộc ≤255; có out phải có in và out>in; ngày≤hôm nay; NV cùng tenant; tính lại theo cấu hình hiện tại, ghi edited_by/reason. Composite FK cùng công ty.
 - [ ] **Nghiệm thu/kiểm thử:** tháng tương lai bị chặn; NV nghỉ giữa tháng, ngày trước join/sau resign, nửa phép, thứ Bảy khác nhau giữa hai công ty; NV gọi sửa bị403; editor khác tenant bị chặn; tổng đối chiếu SQL.
-- [ ] **NC:** popup chi tiết/sửa; export toàn bộ kết quả lọc (không chỉ trang), `attendance_YYYY-mm.csv`, UTF-8 BOM/fputcsv, chống CSV injection. T5 tùy chọn sau BB.
+- [x] #74 · Xuất toàn bộ kết quả lọc từ bảng công ra `attendance_YYYY-mm.csv`, UTF-8 BOM, fputcsv và chống CSV injection.
 - [ ] **Phụ thuộc:** A auth, B cấu hình/phòng/NV; C work_time/table/pagination.
 
 ### No16 — NV tạo đơn nghỉ · BB · T4
@@ -331,7 +331,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - [ ] **B BB:** No17 hồ sơ NV/đổi password; sửa lỗi/tích hợp/kiểm thử; review A.
 - [ ] **B NC tùy chọn:** popup thêm/sửa No7.
 - [ ] **C BB:** No15 đơn cá nhân/hủy/phép còn; sửa lỗi/tích hợp/kiểm thử; review B.
-- [ ] **C NC tùy chọn:** popup sửa công No11 và export CSV.
+- [x] **C NC tùy chọn:** popup sửa công No11 và export CSV.
 - [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.
 
 Tỷ lệ 20%–55%–25% là khối lượng dự kiến, không phải tỷ lệ điểm chấm. Toàn bộ BB phải xong T5; nghiệp vụ khó phải chạy T4. Phần chức năng A/B/C ở T2 được đánh dấu theo Issue #2/#3/#4/#9–#12, PR #14–#17 đã merge và source/tests hiện có; hồ sơ chung vẫn cần nghiệm thu riêng. Không dùng riêng kết quả Phase 0 để đánh dấu xong nghiệp vụ.

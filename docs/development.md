@@ -1405,3 +1405,19 @@ company/HR and request locks, pending requests and approved requests starting
 strictly after today can transition to 4. Returns id, status, balance for the
 start year and nullable email_warning. Only a confirmed approved cancellation
 triggers HR mail. On 409 or a lost response, read the history before another action.
+
+### No11 CSV export (#74)
+
+HR can select **Xuất CSV** at `/hr/attendance`. GET `attendance-export`
+accepts the same optional month, department_id and q as the grid. Extra
+parameters, including pagination and company IDs, are rejected. The UI
+sends only the applied filters. The server reuses the grid in batches of
+20 within one repeatable read and writes the complete UTF-8 BOM file to a
+temporary stream before sending download headers. Allow temporary space
+for one file per concurrent export. Empty results include the header.
+
+The file contains three identity columns, daily grid symbols and the six
+display totals. Gray cells are empty. Spreadsheet formula prefixes and
+leading tabs or line breaks in identity fields are protected with an
+apostrophe. The client checks the media type, byte length when supplied,
+BOM, header prefix and final line ending before starting a download.

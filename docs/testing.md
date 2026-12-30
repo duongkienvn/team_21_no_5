@@ -1333,3 +1333,26 @@ returns focus to the cell. Save a valid change, verify totals and reopen in
 a second tab to exercise stale versions. The browser suite also checks page
 two, a double click, a lost response after a write, malformed JSON envelopes,
 session expiry, mobile layout and CSS zoom at 200% on desktop.
+
+For #74 start on page two, change a draft filter without submitting, then
+select **Xuất CSV**. Compare every page of the applied grid with the file.
+Submit a filter matching nobody and verify a header-only file. Expire the
+HR session and check that the app redirects without downloading JSON.
+The HTTP test compares day symbols and totals, including 28–31 day months,
+and commits an independent change between batches to check snapshot isolation.
+
+Local verification on 2026-12-30 used PHP 8.2 with Argon2id, MySQL 8.0
+and the locked PHPMailer 7.5.2 in an isolated CI copy. The 9 PHP checks
+in the workflow and syntax checks on 111 files passed. Running
+`node --test --test-reporter=spec --test-concurrency=3 tests/*.test.mjs`
+passed 603/603 including the UI token tests. The final attendance HTTP
+rerun passed 22/22. Chromium passed at 1440px and 390px. LibreOffice
+headless imported 23 rows by 38 columns for the February 2024 fixture.
+Frontend tests passed 245/245 on Node 22. Lint, format, build and Composer
+validate/audit passed with the locked dependencies.
+
+MariaDB 10.4 lacks the MySQL 8 performance_schema tables used by other
+race tests. Some XAMPP PHP builds also lack Argon2id. The No12 lock test
+allows the HTTP client 9 seconds to observe the database's 5-second lock
+timeout before the fixture's 10-second deadline. It still requires 409,
+an unchanged pending request and zero mail attempts.

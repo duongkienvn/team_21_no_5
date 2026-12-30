@@ -284,6 +284,36 @@ switch ($operation) {
             echo json_encode([$before,$created,$messages,$e->errors]);
         }
         break;
+    case 'csv-snapshot':
+        require_once __DIR__ . '/../final-api/app/model/attendance_grid.php';
+        $other = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
+            config('DB_HOST','127.0.0.1'), config('DB_PORT',3306), $name), config('DB_USER','root'), config('DB_PASSWORD',''));
+        $names = [];
+        $saved = $other->query('SELECT id,name FROM employees WHERE company_id=1')->fetchAll(PDO::FETCH_KEY_PAIR);
+        try {
+            (new AttendanceGridModel(db()))->read(1, work_time_date('2024-02-01'), work_time_date('2024-02-12'),
+                null, '', ['offset'=>0, 'page'=>1], static function ($row) use ($other, &$names): void {
+                    $names[] = $row['name'];
+                    if (count($names) === 20) {
+                        $other->exec("UPDATE employees SET name='Changed between batches' WHERE company_id=1");
+                    }
+                });
+            echo json_encode($names);
+        } finally {
+            $restore = $other->prepare('UPDATE employees SET name=? WHERE company_id=1 AND id=?');
+            foreach ($saved as $id => $original) {
+                $restore->execute([$original, $id]);
+            }
+        }
+        break;
+    case 'csv-special':
+        db()->prepare("UPDATE employees SET code=?,name=?,join_date='2024-02-29',resign_date='2024-03-01'
+            WHERE company_id=1 AND code='ZNV0020'")->execute(['+csv', " \t=1,\"Hà\"\nAn"]);
+        db()->prepare("UPDATE departments SET name=? WHERE company_id=1 AND id=(SELECT department_id FROM employees
+            WHERE company_id=1 AND code='+csv')")->execute(["\r@Phòng"]);
+        require_once __DIR__ . '/../final-api/app/controller/attendance_csv.php';
+        echo json_encode(array_map('attendance_csv_text', ['=x', '+x', '-x', '@x', " \x01=x", "\ttext", "\ntext", 'Tên']));
+        break;
     case 'grid':
         require_once __DIR__ . '/../final-api/app/model/attendance_grid.php';
         db()->exec("INSERT INTO employees(company_id,department_id,code,name,email,gender,job_title,level,contract_type,join_date,leave_days_per_year)

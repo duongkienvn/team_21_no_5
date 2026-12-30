@@ -90,7 +90,7 @@ if (in_array($_GET['route'] ?? '', ['attendance-detail', 'attendance-edit'], tru
     require_once __DIR__ . '/../app/controller/attendance_edit.php';
     (new AttendanceEditController())->handle($_GET['route'] === 'attendance-edit');
 }
-if (in_array($_GET['route'] ?? '', ['attendance', 'attendance-grid'], true)) {
+if (in_array($_GET['route'] ?? '', ['attendance', 'attendance-grid', 'attendance-export'], true)) {
     require_once __DIR__ . '/../app/controller/attendance.php';
     (new AttendanceController())->index($_GET);
 }

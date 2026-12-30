@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { api } from '../services/api.js'
+import { onScopeDispose, computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import AttendanceEditView from './AttendanceEditView.vue'
@@ -67,6 +68,41 @@ const {
   changePage,
   clear,
 } = useAttendance(undefined, route.query.month || '', route.query)
+const exporting = ref(false)
+const exportError = ref('')
+let download
+onScopeDispose(() => download?.abort())
+async function exportCsv() {
+  if (exporting.value || loading.value || !result.value) return
+  const { month, department_id, q } = selection.value
+  exporting.value = true
+  exportError.value = ''
+  download = new AbortController()
+  const { signal } = download
+  try {
+    const blob = await api.get('attendance-export', {
+      params: { month, ...(department_id && { department_id }), ...(q && { q }) },
+      csv: true,
+      signal,
+    })
+    if (signal.aborted) return
+    const link = document.createElement('a')
+    link.download = 'attendance_' + month + '.csv'
+    link.href = URL.createObjectURL(blob)
+    try {
+      document.body.append(link)
+      link.click()
+    } finally {
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    }
+  } catch (e) {
+    if (!signal.aborted)
+      exportError.value = e.status ? e.message : 'Không tải được tệp CSV. Vui lòng thử lại.'
+  } finally {
+    exporting.value = false
+  }
+}
 const totals = {
   work_days: 'Công',
   late_count: 'Muộn',
@@ -98,6 +134,7 @@ function describe(row, day) {
 watch(
   () => auth.csrfToken,
   () => {
+    download?.abort()
     cell.value = null
     clear()
   },
@@ -150,7 +187,15 @@ onMounted(() => load())
         />
         <BaseInput id="keyword" v-model="keyword" label="Mã hoặc tên nhân viên" :error="error?.q" />
         <BaseButton type="submit" :loading="loading">Xem</BaseButton>
+        <BaseButton
+          variant="secondary"
+          :loading="exporting"
+          :disabled="loading || !result"
+          @click="exportCsv"
+          >Xuất CSV</BaseButton
+        >
       </form>
+      <BaseAlert v-if="exportError" variant="danger">{{ exportError }}</BaseAlert>
     </BaseCard>
     <BaseCard v-if="error">
       <BaseAlert variant="error" title="Không tải được bảng công">{{ error.message }}</BaseAlert>

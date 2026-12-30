@@ -100,12 +100,50 @@ try {
       await page.locator('.page-number').filter({hasText:'2'}).waitFor()
       assert.match(await pageTwo.getAttribute('title'),/17:30/)
     }
+    const exportButton = page.getByRole('button', { name: 'Xuất CSV' })
+    await page.fill('#keyword', 'Chưa áp dụng')
+    const exports = []
+    page.on('request', (r) => {
+      if (r.url().includes('attendance-export')) exports.push(new URL(r.url()))
+    })
+    const download = page.waitForEvent('download')
+    await exportButton.evaluate((el) => {
+      el.click()
+      el.click()
+    })
+    const file = await download
+    assert.equal(file.suggestedFilename(), 'attendance_2024-02.csv')
+    assert.equal(exports.length, 1)
+    assert.equal(exports[0].searchParams.has('page'), false)
+    assert.equal(exports[0].searchParams.has('q'), false)
+    assert.equal(
+      readFileSync(await file.path(), 'utf8')
+        .trimEnd()
+        .split('\n').length,
+      23,
+    )
+    if (process.env.ATTENDANCE_CSV_SAMPLE) await file.saveAs(process.env.ATTENDANCE_CSV_SAMPLE)
+    assert.equal(await page.inputValue('#keyword'), 'Chưa áp dụng')
+    await page.locator('.page-number').filter({ hasText: '2' }).waitFor()
+    await page.route('**/*route=attendance-export', (r) => r.abort(), { times: 1 })
+    await exportButton.click()
+    await page.getByText(/Không tải được tệp CSV/).waitFor()
+    assert.equal(exports.length, 2)
     await page.selectOption('#department', '1')
     await page.fill('#keyword', 'NV0001')
     await page.route('**/*route=attendance-grid', (r) => r.abort(), { times: 1 })
     await page.click('.attendance [type=submit]')
     await page.getByText('Thử lại', { exact: true }).click()
     const cell = page.locator('[title^="NV0001 · 2024-02-02"]')
+    await cell.waitFor()
+    await page.fill('#keyword', 'Không có kết quả')
+    const filtered = page.waitForEvent('download')
+    await exportButton.focus()
+    await page.keyboard.press('Enter')
+    assert.match(readFileSync(await (await filtered).path(), 'utf8'), /NV0001/)
+    assert.equal(exports.at(-1).searchParams.get('q'), 'NV0001')
+    assert.equal(exports.at(-1).searchParams.get('department_id'), '1')
+    await page.fill('#keyword', 'NV0001')
     await cell.focus()
     assert.match(await page.innerText('.tip'), /08:46:00/)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -173,6 +211,20 @@ try {
     assert.equal(await page.locator('#edited_reason').count(), 0)
     fixture('unlock-hr')
     await page.close()
+    const expired = await login()
+    await expired.goto(env.CORS_ORIGINS + '/hr/attendance')
+    await expired.locator('.attendance tbody th').first().waitFor()
+    let downloads = 0
+    expired.on('download', () => downloads++)
+    fixture('lock-hr')
+    try {
+      await expired.getByRole('button', { name: 'Xuất CSV' }).click()
+      await expired.waitForURL((url) => url.pathname === '/login')
+      assert.equal(downloads, 0)
+    } finally {
+      fixture('unlock-hr')
+    }
+    await expired.close()
     fixture('review-clear')
     fixture('leave-setup')
     const nv = await login(true)
