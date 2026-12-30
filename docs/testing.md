@@ -58,7 +58,58 @@ as an unprivileged user. No test is skipped. HTTP execution is rejected before a
 configuration or log side effects; the public API has no batch route. Different CWDs and exact result lines,
 exit codes, zero counts and absence of credential/PII content are asserted.
 
-Final local verification (2026-12-30):
+PR #66 logging follow-up (2026-12-30): GitHub Actions sends PHP `error_log()` to a configured file,
+so it did not satisfy the two existing STDERR assertions. The original 33-test suite reproduced with
+30 passed / 3 failed (two cases plus parent) / 0 skipped. With the two new configured-file variants,
+the regression was red at 30 passed / 5 failed (four cases plus parent) / 0 skipped before the fix.
+The batch now writes failure diagnostics directly to STDERR and preserves a separate configured PHP
+log destination without duplicating the default CLI stderr output. XAMPP also exposed PHP's fallback to
+stderr when its configured log directory was absent; the batch avoids this duplicate when that file is
+known to be unwritable. A separate regression checks the unavailable PHP-log case without deleting rows.
+Eligibility, transaction decisions, application batch logging and exit codes are unchanged; no destructive
+operation is replayed.
+
+Both existing diagnostic assertions are retained verbatim. Each now also runs with explicit
+`-d log_errors=On -d error_log=<private file>` arguments in the disposable batch copy. They verify one
+STDERR line, one matching configured PHP-log record, no credential/token/PII/configuration disclosure,
+an unchanged DB after log-lock failure, and committed deletion/avatar cleanup after log rotation.
+The suite is now 35 cases plus its parent (36 TAP tests).
+
+To reproduce the whole inherited GitHub Actions configuration on Linux, create a private additional
+INI directory, leaving the system PHP configuration intact:
+
+```sh
+mkdir -p .local/batch-ci-logging/ini
+printf 'log_errors=On\nerror_log=%s/.local/batch-ci-logging/php-errors.log\n' "$PWD" > .local/batch-ci-logging/ini/99-logging.ini
+# Same isolated DB environment as above; empty scan segment preserves PHP's default extension INIs.
+node --test tests/inactive-users-batch.test.mjs
+PHP_INI_SCAN_DIR=":$PWD/.local/batch-ci-logging/ini" node --test tests/inactive-users-batch.test.mjs
+```
+
+Final PR #66 follow-up verification:
+
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Final batch, Linux default PHP logging | 36 | 0 | 0 |
+| Final batch, Linux inherited Actions-style file logging | 36 | 0 | 0 |
+| Final batch, Windows/XAMPP logging (including explicit-file cases) | 36 | 0 | 0 |
+| Existing 21 backend HTTP suites, parents included | 557 | 0 | 0 |
+| Existing PHP check scripts | 9 | 0 | 0 |
+| Loopback SMTP | 3 | 0 | 0 |
+| UI token/contrast | 3 | 0 | 0 |
+| PHP syntax: app/web/batch/tests + config.example.php | 109 + 1 | 0 | 0 |
+
+Composer strict validate/locked install/audit, actionlint and `git diff --check` passed. Backend regression
+ran with the inherited Actions-style PHP configuration. Linux PHP 8.2.36/Node 22.24.0/MySQL 8.0.46 and
+Windows PHP 8.2.12/Node 22.17.0/private MySQL 8.0.39 were used. The configured-log condition was inverted
+in a disposable API copy: the PHP-log assertion rejected the mutant, then passed after restoration.
+The final full batch suites were rerun after the unavailable-file guard was added; no tests were weakened
+or skipped. Frontend build/lint/format/browser and external SMTP/scheduler checks were not rerun for this
+CLI-only fix. All deletion fixtures stayed isolated and the private test services were stopped afterward.
+Remote CI cannot be claimed green until this local fix is pushed and tested there; the workflow's PHP
+error_log configuration remains unchanged.
+
+Initial implementation verification (before the PR #66 follow-up, 2026-12-30):
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |

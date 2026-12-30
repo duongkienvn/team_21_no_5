@@ -28,6 +28,23 @@ test('inactive HR batch: strict eligibility, users-only deletion, CLI, logs and 
   const assertCleanLog = () => {
     for (const line of h.lines()) assert.match(line, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}  (?:deleted \d+ users|ERROR .+)$/)
   }
+  const assertDiagnostics = (result, account, phpLog) => {
+    assert.equal(result.stdout, '')
+    const diagnostic = result.stderr.trim()
+    assert.equal(diagnostic.split(/\r?\n/).length, 1, 'one CLI result on stderr')
+    const outputs = [diagnostic]
+    if (phpLog) {
+      const logged = readFileSync(phpLog, 'utf8')
+      assert.equal(logged.split(diagnostic).length - 1, 1, 'preserve one result in configured PHP log')
+      outputs.push(logged)
+    }
+    for (const output of outputs) {
+      for (const secret of [account.email, account.token, h.env.DB_PASSWORD, h.env.DB_NAME, h.root,
+        'RegistrationFixture9', 'PrivateConfigurationSecret', '$argon2id$', '$2y$', 'PDOException']) {
+        if (secret) assert.ok(!output.includes(secret), 'diagnostics contain no sensitive data')
+      }
+    }
+  }
 
   await t.test('non-CLI execution exits before loading DB/config/log and exposes no HTTP route', async () => {
     const before = snapshot(), source = join(h.root, 'app', 'common', 'db.php')
@@ -302,34 +319,54 @@ test('inactive HR batch: strict eligibility, users-only deletion, CLI, logs and 
       renameSync(owned(saved), owned(directory))
     }
   })
-  await t.test('log lock deadline fails closed before any deletion and uses a safe stderr result', async () => {
-    const account = seed(), before = snapshot(), log = readFileSync(h.log, 'utf8')
-    const child = spawn(process.env.PHP_BIN || 'php', [resolve('tests/inactive-users-fixture.php'), 'log-hold'], {
-      env: h.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, timeout: 12000,
+  for (const configuredLog of [false, true]) {
+    const suffix = configuredLog ? ' with PHP error_log directed to a private file' : ''
+    await t.test('log lock deadline fails closed before any deletion and uses a safe stderr result' + suffix, async () => {
+      const account = seed(), before = snapshot(), log = readFileSync(h.log, 'utf8')
+      const phpLog = configuredLog ? join(h.directory, 'php-lock-errors.log') : null
+      const phpArgs = phpLog ? ['-d', 'log_errors=On', '-d', `error_log=${phpLog}`] : []
+      const child = spawn(process.env.PHP_BIN || 'php', [resolve('tests/inactive-users-fixture.php'), 'log-hold'], {
+        env: h.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, timeout: 12000,
+      })
+      const closed = once(child, 'close'); closed.catch(() => {}); child.stderr.resume(); child.stdin.on('error', () => {})
+      child.stdin.write('{}\n')
+      try {
+        const [ready] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(4000) })
+        assert.equal(ready.toString().trim(), 'ready')
+        const result = await h.start('', { phpArgs }).result
+        assert.equal(result.code, 1); assert.match(result.stderr, /log_unavailable; no deletion attempted/)
+        assertDiagnostics(result, account, phpLog)
+        assert.deepEqual(snapshot(), before)
+      } finally {
+        child.stdin.end('continue\n'); await bounded(closed, 3000); retire(account)
+      }
+      // Windows locks are mandatory: inspect the unchanged log only after its holder releases it.
+      assert.equal(readFileSync(h.log, 'utf8'), log)
     })
-    const closed = once(child, 'close'); closed.catch(() => {}); child.stderr.resume(); child.stdin.on('error', () => {})
-    child.stdin.write('{}\n')
+    await t.test('post-commit log rotation reports committed outcome without replaying deletion or corrupting the moved file' + suffix, async () => {
+      const account = seed(), before = readFileSync(h.log, 'utf8')
+      const phpLog = configuredLog ? join(h.directory, 'php-rotation-errors.log') : null
+      const phpArgs = phpLog ? ['-d', 'log_errors=On', '-d', `error_log=${phpLog}`] : []
+      try {
+        const result = await h.start('log-rotate', { phpArgs }).result
+        assert.equal(result.code, 1); assert.equal(inspect(account), null)
+        assert.match(result.stderr, /ERROR committed deleted 1 users; .*log_write_failed/)
+        assertDiagnostics(result, account, phpLog)
+        assert.equal(readFileSync(h.log + '.rotated', 'utf8'), before)
+        assert.ok(!existsSync(join(h.avatars, account.avatar)))
+      } finally { renameSync(owned(h.log + '.rotated'), owned(h.log)) }
+    })
+  }
+  await t.test('unavailable configured PHP log does not duplicate the safe stderr diagnostic or attempt deletion', async () => {
+    const account = seed(), before = snapshot(), phpLog = join(h.directory, 'missing-php-log-dir', 'errors.log')
     try {
-      const [ready] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(4000) })
-      assert.equal(ready.toString().trim(), 'ready')
-      const result = await h.start().result
-      assert.equal(result.code, 1); assert.match(result.stderr, /log_unavailable; no deletion attempted/)
-      assert.deepEqual(snapshot(), before)
-    } finally {
-      child.stdin.end('continue\n'); await bounded(closed, 3000); retire(account)
-    }
-    // Windows locks are mandatory: inspect the unchanged log only after its holder releases it.
-    assert.equal(readFileSync(h.log, 'utf8'), log)
-  })
-  await t.test('post-commit log rotation reports committed outcome without replaying deletion or corrupting the moved file', async () => {
-    const account = seed(), before = readFileSync(h.log, 'utf8')
-    try {
-      const result = await h.start('log-rotate').result
-      assert.equal(result.code, 1); assert.equal(inspect(account), null)
-      assert.match(result.stderr, /ERROR committed deleted 1 users; .*log_write_failed/)
-      assert.equal(readFileSync(h.log + '.rotated', 'utf8'), before)
-      assert.ok(!existsSync(join(h.avatars, account.avatar)))
-    } finally { renameSync(owned(h.log + '.rotated'), owned(h.log)) }
+      const result = await h.start('', { args: ['--unsupported'],
+        phpArgs: ['-d', 'log_errors=On', '-d', `error_log=${phpLog}`] }).result
+      assert.equal(result.code, 1); assert.match(result.stderr, /unsupported_arguments; no deletion attempted/)
+      assertDiagnostics(result, account, null)
+      assert.deepEqual(snapshot(), before); assert.ok(!existsSync(phpLog))
+      assert.match(logEntry(), /ERROR unsupported_arguments; no deletion attempted$/)
+    } finally { retire(account) }
   })
   await t.test('concurrent zero-result runs append complete noninterleaved log records', async () => {
     const before = h.lines().length

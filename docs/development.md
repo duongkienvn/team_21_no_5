@@ -296,8 +296,12 @@ One result line is written for each CLI invocation when logging is available, in
 Exit 0 means DB commit and result logging succeeded with no pending cleanup (including N=0). Exit 1 means
 preflight/arguments/DB/log failure, unknown transaction outcome, or committed deletion with pending avatar
 cleanup. `transaction_outcome_unknown` never claims a deletion count. A post-commit log failure reports
-`ERROR committed deleted N users; ... log_write_failed; do not replay deletion` through a safe error_log/stderr
-fallback. If the log is unavailable/unwritable/locked past its deadline, a file entry cannot be guaranteed;
+`ERROR committed deleted N users; ... log_write_failed; do not replay deletion` directly to STDERR.
+Every CLI failure writes one safe diagnostic to STDERR regardless of PHP's error_log configuration;
+when PHP logging has an available separate configured destination, the same diagnostic is also sent there.
+The default CLI stderr destination is not written twice. A configured PHP log file known to be unwritable
+is skipped, since PHP would fall back to stderr and duplicate the explicit diagnostic. If the batch log
+is unavailable/unwritable/locked past its deadline, a file entry cannot be guaranteed;
 stderr is the execution record and deletion is prevented when detected during preflight. Partial appends are
 truncated back under the lock where possible. Errors contain fixed status/counts, not emails, paths, hashes,
 tokens, credentials or raw exceptions. Never interpret a committed cleanup/log warning as a DB rollback.

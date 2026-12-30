@@ -41,6 +41,17 @@ try {
         : 'ERROR committed deleted ' . $result['deleted'] . ' users; avatar_cleanup_pending ' . $result['cleanup_pending'] . '; log_write_failed; do not replay deletion';
 }
 if ($log !== null) { fclose($log['handle']); }
-if ($exitCode !== 0) { error_log(date('Y-m-d H:i:s') . '  ' . $summary); }
+if ($exitCode !== 0) {
+    $diagnostic = date('Y-m-d H:i:s') . '  ' . $summary;
+    fwrite(STDERR, $diagnostic . PHP_EOL);
+    // CLI's default PHP logger already targets stderr. Preserve a configured separate destination.
+    $errorLog = ini_get('error_log');
+    if ($errorLog !== false && $errorLog !== '' && $errorLog !== 'php://stderr') {
+        // PHP falls back to stderr when its configured file is unavailable; avoid a second copy.
+        $available = $errorLog === 'syslog' || str_contains($errorLog, '://')
+            || is_writable($errorLog) || (!file_exists($errorLog) && is_writable(dirname($errorLog)));
+        if ($available) { error_log($diagnostic); }
+    }
+}
 else { fwrite(STDOUT, $summary . PHP_EOL); }
 exit($exitCode);

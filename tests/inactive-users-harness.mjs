@@ -21,8 +21,8 @@ export async function inactiveUsersHarness() {
       env: h.env, input: JSON.stringify(input) + '\n', encoding: 'utf8', windowsHide: true, timeout: 15000,
     })
   }
-  function start(mode = '', { cwd = h.directory, args = [], env = {} } = {}) {
-    const child = spawn(php, [script, ...args], { cwd, env: { ...h.env, BATCH_TEST_MODE: mode, ...env },
+  function start(mode = '', { cwd = h.directory, args = [], phpArgs = [], env = {} } = {}) {
+    const child = spawn(php, [...phpArgs, script, ...args], { cwd, env: { ...h.env, BATCH_TEST_MODE: mode, ...env },
       stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     child.stdin.on('error', () => {})
     let stdout = '', stderr = '', barrierResolve
