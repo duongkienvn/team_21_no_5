@@ -132,6 +132,59 @@ and scope every resource query using the [tenant helpers and SQL examples](authe
 Client-side navigation metadata is never backend authorization. Use PDO prepared statements and add
 cross-tenant/role tests with the feature; do not put mock success handlers in the public API.
 
+## HR profile (No5, Issue #61)
+
+`/hr/profile` is an HR-only child of WorkspaceLayout. Registering `hr-profile` enables the existing
+header My Profile item and sidebar entry. No employee profile or password form is implemented here.
+
+| Method / API route | Input | Successful `data` |
+| --- | --- | --- |
+| `GET hr-profile` | Session cookie; no resource IDs | Canonical `auth_payload`: identity includes own email/name/avatar; company, display_name, logged_in_at, csrf_token |
+| `POST hr-profile-update` | CSRF header; JSON `{name}` or multipart `name` plus optional file `avatar` | Same freshly revalidated session payload, plus `avatar_cleanup` and nullable `warning` |
+
+All requests retain `{success,code,message,data,errors}` and no-store. POST success is 200 with
+`message: "Đã cập nhật hồ sơ."`. Body fields other than `name`, file parts other than `avatar`,
+and query parameters other than `route` are consistently rejected with 422 `errors.fields`.
+Thus email, IDs, role, status, password, activation/reset flags and tenant cannot be mass-assigned.
+An `avatar` text/base64 part is invalid; only a real HTTP upload is accepted. Do not set multipart
+boundaries manually in the API client.
+
+PHP validates the required trimmed display name, at most 50 Unicode code points (not bytes), rejecting
+arrays, invalid UTF-8 and control characters. Errors are `errors.name`, with the specification's
+“Hãy nhập tên hiển thị.” / “Không nhập quá 50 ký tự.”. Optional JPG/JPEG/PNG/GIF uploads use
+`AVATAR_UPLOAD_HR` and the existing MIME/extension/decode/2 MiB checks. File errors use `errors.avatar`
+and the No5 format/size messages. Normal method, JSON and content-type errors remain 405/400/415/413;
+PHP-discarded oversized multipart bodies are mapped to the avatar size error. Keep PHP upload/body
+limits large enough for a 2 MiB file plus multipart overhead (the fixture uses 2500K/3M).
+
+The model locks `users WHERE id=:id AND company_id=:cid FOR UPDATE`, verifies status=1 under the lock,
+then stores a unique random basename and updates only name/avatar/updated with the same tenant and active
+predicate. No-op saves succeed. A missing file preserves the latest locked avatar. Different sessions
+serialize on that row: the last committed name wins, and each replacement cleans up the actual prior
+avatar. The native session lock stays held through canonical refresh, avoiding a same-session logout
+resurrecting identity. Other sessions are not locked by PHP.
+
+Confirmed pre-commit rollback compensates the new file; unexpected DB failure returns 503
+`errors.reason=profile_unavailable`, with `errors.avatar_cleanup`. An unconfirmed commit or rollback
+returns 503 `errors.reason=outcome_unknown` and retains the possible new reference. Never automatically
+replay this write or delete its file based on an uncertain outcome. After acknowledged commit,
+`avatar_upload_cleanup_replaced` checks both users and legacy employee references, root containment,
+basenames and symlinks. Cleanup status is none/removed/missing/retained/pending. Pending returns 200,
+keeps the committed profile and supplies a maintenance warning; it never rolls back a committed save.
+
+`auth_current`/`auth_payload` refresh the native session after commit. ID, company, role, login time,
+CSRF and session ID remain unchanged; a concurrently revoked account returns the actual invalid-session
+status rather than restoring cached authority. The Vue composable applies only current-session,
+mounted-route responses. `applyProfileSession` supersedes older bootstrap responses, immediately updating
+header name/avatar. Files/object URLs stay in component memory and clear on replacement, successful read/save,
+session change or disposal. Validation errors preserve the draft; ambiguous responses disable saving until
+an explicit GET read-back. This read-back reports current DB state, not proof that an earlier write never ran.
+
+Handover for #62: add a sibling section/form in `.hr-profile-sections` in `HrProfileView.vue`, with its own
+state and endpoint. Do not couple password submission to profile dirty/validation/loading state. No password
+field, endpoint, session regeneration, #63 batch or No17 employee profile is supplied by #61.
+Uncertain orphan files and pending cleanup require operator reconciliation; there is no new background job.
+
 ## HR company settings (No6)
 
 HR opens `/hr/company` from Home or the sidebar. All three API operations revalidate the active HR
@@ -574,8 +627,8 @@ menu's `navId`. The HR workspace registers department list, create and edit, plu
 
 HR Home follows the [reference screen](ui/screenshots/03-home.png): welcome card and six shortcuts, without
 analytics/KPIs. Admin has only company-account navigation. Header names/company/code/time come from session
-metadata; Admin always uses a 32px default person icon and only Logout. HR/Employee profiles stay unavailable
-until real routes exist. The presenter builds safe avatar URLs below API `/avatar/`; failed images use a fallback.
+metadata; Admin always uses a 32px default person icon and only Logout. HR My Profile now opens `/hr/profile`;
+Employee profile remains unavailable. The presenter builds safe avatar URLs below API `/avatar/`; failed images use a fallback.
 
 The Employee branch in `HomeView.vue` mounts `EmployeeAttendanceOverview` in the two No14 panels.
 The [No14 contract](#employee-attendance-history-and-home-no14) covers the history route, today's

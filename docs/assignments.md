@@ -106,12 +106,11 @@
 
 ### No5 — Hồ sơ HR · BB · T5
 
-- [ ] **Mục tiêu/quyền:** HR hoạt động chỉ sửa hồ sơ mình; ID lấy từ session. Hai form thông tin và password gửi riêng.
-- [ ] **DB/backend:** chỉ UPDATE name/avatar hoặc password; email không đổi; giữ ảnh nếu không upload, thay ảnh thì dọn ảnh cũ; cập nhật session và header, đổi password thì regenerate ID.
-- [ ] **Frontend:** email chỉ đọc, tên, preview avatar; form current/new/confirm password; thông báo riêng từng form, lỗi tại ô.
-- [ ] **Validation:** tên bắt buộc ≤50; ảnh jpg/jpeg/png/gif ≤2MB/MIME; password hiện tại đúng, mới 8–32 có chữ/số, khác cũ, confirm khớp.
-- [ ] **Nghiệm thu/kiểm thử:** gửi thêm id/email/status bị bỏ qua; HR khác không bị sửa; ảnh rỗng giữ cũ; sai password không cập nhật.
-- [ ] **Phụ thuộc:** auth A, upload/header B. Không có NC riêng.
+- [x] **#61 / A9 — quyền và backend:** HR status=1 chỉ đọc/sửa chính mình qua session; GET `hr-profile`, POST `hr-profile-update`. Chỉ name/avatar/updated thay đổi; trường ngoài allowlist bị từ chối 422. Lock row tenant, transaction/rollback, cleanup an toàn sau commit; session/header đồng bộ, giữ CSRF và giờ đăng nhập.
+- [x] **#61 / A9 — frontend:** `/hr/profile`, My Profile trong header; email chỉ đọc, tên, chọn/preview ảnh, loading/lỗi/success, đọc lại khi mất phản hồi, responsive/keyboard. Dùng shared auth/upload/header, không có dependency/schema mới.
+- [x] **#61 / A9 — validation:** tên bắt buộc, tối đa 50 code point Unicode, chặn malformed/control; jpg/jpeg/png/gif tối đa 2 MiB kiểm MIME/decode/extension qua helper HR. Không chọn ảnh giữ ảnh cũ.
+- [x] **#61 / A9 — kiểm thử:** HTTP với hai tenant/ba role, session/CSRF, forged fields, biên Unicode/file, rollback/commit không chắc chắn, shared/symlink avatar, hai worker và Admin lock/delete; frontend và browser desktop/mobile. [Lệnh và kết quả](testing.md#hr-profile-no5-issue-61).
+- [ ] **#62 / A10 — đổi mật khẩu:** form riêng current/new/confirm, endpoint riêng; verify/hash/regenerate session ID, lỗi và thông báo riêng. Thêm section ngang cấp trong `HrProfileView.vue`, độc lập draft/loading của profile. Chưa triển khai trong #61, không đánh dấu toàn bộ No5 hoàn tất.
 
 ### No13 — NV đặt mật khẩu · BB · T4
 

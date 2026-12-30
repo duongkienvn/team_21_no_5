@@ -12,7 +12,9 @@ with a Vietnamese interface based on the Quiet Workspace design system.
 
 T2 also includes tenant-scoped HR department listing/creation, the basic employee list and sample monthly
 attendance data (merged PRs [#14](https://github.com/duongkienvn/team_21_no_5/pull/14)–[#17](https://github.com/duongkienvn/team_21_no_5/pull/17), closed issues #9–#12).
-Admin company-account listing/search, locking, unlocking and guarded deletion are available. Leave cancellation and profile workflows remain planned. Their navigation entries stay unavailable until implemented.
+Admin company-account listing/search, locking, unlocking and guarded deletion are available.
+HR can view and update their own name/avatar at `/hr/profile` ([contract](docs/development.md#hr-profile-no5-issue-61)).
+HR password change (#62), employee profiles and leave cancellation remain planned; their unavailable actions are not exposed.
 HR company registration (Issue #29) is implemented locally for review; it has not been published or merged.
 See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
 

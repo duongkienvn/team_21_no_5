@@ -9,6 +9,84 @@ cleanup below. Tests do not overwrite the demo database. Never point test setup 
 
 ## Backend checks
 
+### HR profile (No5, Issue #61)
+
+Run from the repository root with PHP 8.2 (pdo_mysql, mbstring, fileinfo, gd), Node 22 and a test
+MySQL 8.0 service. Supply `DB_HOST=127.0.0.1`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and optionally
+`PHP_BIN`. Do not point destructive fixtures at the development database. The new harness creates a random
+`hrm_login_test_*` schema, isolated copies of the API/avatar tree, sessions and workers under `.local/`,
+with SMTP disabled. It drops its schema and removes only its own temporary directory on exit/failure.
+
+```sh
+node --test tests/hr-profile-http.test.mjs
+cd final-frontend
+npm ci
+npm test
+npm run lint
+npm run format:check
+npm run build
+cd ..
+node --test tests/ui-tokens.test.mjs
+# Make Playwright available to Node (e.g. NODE_PATH); use its installed Chromium,
+# or set BROWSER_PATH to a local compatible Chrome executable. Keep port 5198 free.
+node tests/hr-profile-browser.mjs
+```
+
+The profile HTTP suite has 41 cases plus the parent (42 TAP tests). It verifies own-session reads/writes,
+two companies and three roles, invalid/mismatched/inactive/locked/deleted sessions, CSRF/method/content type,
+all forbidden fields, Unicode 50/51 including supplementary code points, malformed text/arrays/control,
+no-op saves and protected-column digests. File cases include JPG/JPEG/PNG/GIF, exact 2 MiB, excessive file
+and PHP upload limits, fake MIME/extension, traversal/array upload, NULL/legacy/shared/missing images,
+symlinks and cleanup failures. Real triggers test rollback compensation. Test-only PDO faults in the private
+API copy simulate commit acknowledgement loss, failed rollback and revocation after commit; no fault hook
+is installed in production. Two workers wait on an externally held user row; performance_schema verifies
+both lock waits before release. The winning avatar survives, superseded files disappear, and lock/delete
+that wins prevents the write. Native identity, CSRF and logged_in_at remain synchronized.
+
+Frontend tests exercise loading/retry, Unicode/file validation, object URL disposal, errors preserving drafts,
+confirmed rollback retry, cleanup warnings, canonical session/header refresh, stale bootstrap/session/route
+responses and lost-response read-back without replay. Browser checks run real Login → My Profile → name/avatar
+save → header update → reload → logout/login, validation/focus/pending, actual DB failure, 1440px/390px/mobile
+save, 200% zoom, network loss/reconciliation, initial-load retry and empty Web Storage. The existing five-account
+Home/browser regression also runs. Screenshots are local review artifacts in `.local/hr-profile-review/`.
+
+Local verification recorded 2026-12-30 (Linux PHP 8.2.36 / Node 22.24.0 / MySQL 8.0.46, plus Windows PHP 8.2.12
+for the new suite and Chrome 142 browser checks):
+
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Profile HTTP, final Windows and Linux runs | 42 each | 0 | 0 |
+| All 20 backend HTTP suites, including profile (TAP counts include parents) | 520 | 0 | 0 |
+| Loopback SMTP suite | 3 | 0 | 0 |
+| UI token/contrast suite | 3 | 0 | 0 |
+| Frontend automated suite | 221 | 0 | 0 |
+| Profile browser checks | 27 | 0 | 0 |
+| Existing Home browser checks | 69 | 0 | 0 |
+
+The HTTP total includes Admin list 66/actions 62/reset 43, API 4, company settings 12, departments 9,
+employee attendance 18/delete 6/edit 7/password 58/resend 6/registration 8/search 5,
+HR activation 54/forgot-password 36/profile 42/registration 18, login 29/session 27 and shared upload 10.
+PHP scripts also passed: config precedence (1 script), database (49 assertions), mail (79), work-time (96),
+shared define (7 catalogues plus employee-list regression), registration validation (92), rate limiter (22),
+temporary-password structure (512 samples plus 3 bcrypt checks). PHP syntax passed for 99 app/web/test files
+plus config.example.php. Composer strict validation, locked install and audit passed (no advisories), as did
+actionlint 1.7.7, npm ci (no audit findings), ESLint, Prettier, production build and git diff --check.
+
+Earlier diagnostic runs exposed a fixture FK/last_login baseline error, a browser avatar URL misuse and
+rollback metadata blocking retry; these were corrected and covered by final green reruns. The existing
+unwritable-storage test initially failed as root; it passed unchanged under an unprivileged Linux user.
+A deliberate `>50` → `>=50` mutation failed the 50-code-point case (40 pass, 2 fail including parent),
+then the restored source passed all 42. These expected/diagnostic failures are separate from final results.
+No assertions were weakened and no failing cases were skipped. Remote CI, actual external inbox delivery
+and #62/#63/No17 were not executed or claimed; they are outside #61. There is no outstanding #61 blocker.
+
+Manual review: sign in with an isolated fixture HR account, open My Profile from the header using mouse or
+ArrowDown/Enter, verify read-only email and default/current avatar, submit blank/51-character names, then
+save a valid name and JPG/PNG/GIF. Check immediate header changes, reload and logout/login persistence.
+Repeat at 390px, use Tab/Enter and verify error focus. Simulate a dropped save response only on disposable
+fixtures: saving must stay blocked until “Tải lại hồ sơ” reads current data. Password controls should be absent.
+Pending cleanup or an uncertain transaction requires maintenance reconciliation, not automatic file deletion/retry.
+
 Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` as appropriate for your test environment,
 or use the ignored local PHP configuration. Environment variables take precedence. Set `PHP_BIN` if PHP is
 not on PATH (PowerShell example: `$env:PHP_BIN='C:\xampp\php\php.exe'`). No PHP `.env` loader is used.
