@@ -124,12 +124,12 @@
 
 ### Batch xóa user chưa kích hoạt · NC · T5 tùy chọn
 
-- [ ] **Mục tiêu/quyền:** chỉ CLI, mỗi giờ phút 0; không làm trước khi BB ổn định.
-- [ ] **DB/backend:** users status=0, created < NOW()-1 ngày; SELECT + DELETE trong transaction, điều kiện status=0 trong DELETE; commit rồi dọn avatar. Không xóa employees. Theo đúng phạm vi batch gốc, không tự thêm xóa lịch sử công ty.
-- [ ] **Frontend:** không có màn hình; Windows Task Scheduler hoặc cron.
-- [ ] **Validation/quy tắc:** kiểm tra SAPI cli; lỗi rollback, log, exit 1; thành công log ngày giờ/số user, exit 0; không ghi secret.
-- [ ] **Nghiệm thu/kiểm thử:** user 25 giờ bị xóa, user mới/đã kích hoạt/bị khóa giữ lại; kích hoạt đồng thời không xóa nhầm; gọi HTTP bị chặn.
-- [ ] **Phụ thuộc:** No3/No4 và quy tắc file avatar B; A trao đổi với giảng viên nếu cần xử lý bản ghi companies sau batch vì phần xử lý gốc chỉ nêu xóa users.
+- [x] **Mục tiêu/quyền (#63):** chỉ CLI, chặn HTTP trước config/DB/log; #61/#62 đã merge. Đã hướng dẫn mỗi giờ phút 0, chưa cài hoặc bật scheduler.
+- [x] **DB/backend:** cutoff từ đồng hồ DB một lần; users status=0, created < NOW()-1 ngày; khóa theo ID, kiểm tra lại điều kiện và rowCount trong transaction. Chỉ commit xác nhận mới dọn avatar; timeout 5 giây, không tự retry kết quả chưa rõ. Chỉ xóa users, giữ companies/employees/lịch sử.
+- [x] **Frontend:** không thêm màn hình/API; có lệnh CLI độc lập CWD và hướng dẫn Windows Task Scheduler/cron.
+- [x] **Validation/quy tắc:** log ngoài web root, append có khóa; thành công kể cả 0 user exit 0; lỗi exit 1, phân biệt rollback/unknown/committed + cleanup pending. Log không khả dụng thì stderr và dừng trước DB; lỗi log sau commit không tuyên bố rollback.
+- [x] **Nghiệm thu/kiểm thử:** 33 TAP test trên mỗi Windows/Linux, biên đúng 24 giờ, activation/registration/batch đồng thời, FK/rollback/commit chưa rõ, file/quyền/symlink/log; hồi quy 21 HTTP suite và frontend. [Kết quả và cách chạy](testing.md#inactive-hr-cleanup-batch-issue-63).
+- [x] **Phụ thuộc/phạm vi:** tái dùng No3/No4 và helper avatar B; email cũ được dùng lại với company code mới, code công ty cũ có thể vẫn bị giữ. Xóa companies hoặc gán lại code cần quyết định riêng, chưa triển khai.
 
 ## Checklist chi tiết B
 
@@ -323,7 +323,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 ### T5 — cuối tuần 5, khoảng 25% còn lại
 
 - [ ] **A BB:** No5 hồ sơ HR/đổi password; sửa lỗi, tích hợp, kiểm thử; review C.
-- [ ] **A NC tùy chọn:** batch xóa tài khoản chưa kích hoạt, chỉ sau BB ổn định.
+- [x] **A NC tùy chọn (#63):** batch CLI đã triển khai/kiểm thử cục bộ sau BB; scheduler mới có hướng dẫn, chưa bật.
 - [ ] **B BB:** No17 hồ sơ NV/đổi password; sửa lỗi/tích hợp/kiểm thử; review A.
 - [ ] **B NC tùy chọn:** popup thêm/sửa No7.
 - [ ] **C BB:** No15 đơn cá nhân/hủy/phép còn; sửa lỗi/tích hợp/kiểm thử; review B.

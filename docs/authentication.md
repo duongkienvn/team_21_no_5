@@ -331,6 +331,20 @@ already valid HR sessions or log anyone in. New login verifies the new bcrypt ha
 
 ## PHP helpers and tenant isolation
 
+### Inactive-account batch (#63)
+
+The batch has no authenticated HTTP action: it rejects non-CLI before configuration/DB/log work and is
+outside final-api/web. Only status=0 users older than a strict DB-clock day can be deleted; status=1/2,
+employees and admins are preserved. Current PRIMARY row locks and repeated eligibility predicates protect
+activation/registration races. If activation wins, the now-active row survives; if deletion wins, the old
+activation token is invalid and cannot restore the account. Existing request-time DB revalidation denies
+any stale context referencing a deleted user. No session or password policy is changed by the job.
+
+Company/business rows survive. Email reuse with a fresh company code is supported; the old UNIQUE company
+code may remain reserved after its HR disappears. There is no ownership inference or code reassignment
+from a deleted email. Logging/cleanup never include credentials or tokens. See
+[CLI, transaction, storage and scheduling contract](development.md#inactive-hr-cleanup-batch-issue-63).
+
 No2's read-only `GET admin-company-accounts` calls `require_role('admin')` before query validation/work.
 Its intentional cross-company access is limited to HR account metadata from `users`; it grants no Admin
 access to Employee/attendance/leave APIs. Missing/invalid/revoked sessions retain the standard 403 contract,

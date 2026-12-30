@@ -90,7 +90,7 @@ jobs:
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" "$DB_NAME" < database/schema.sql
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" "$DB_NAME" < database/seed.sql
       - name: PHP syntax
-        run: find final-api/app final-api/web tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l && php -l final-api/config.example.php
+        run: find final-api/app final-api/web final-api/batch tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l && php -l final-api/config.example.php
       - name: Install locked backend dependencies and audit
         run: |
           composer validate --strict --working-dir=final-api
@@ -132,6 +132,8 @@ jobs:
         run: |
           php tests/hr-password-change-validation.php
           node --test tests/hr-password-change-http.test.mjs
+      - name: Inactive HR cleanup CLI integration tests
+        run: node --test tests/inactive-users-batch.test.mjs
       - name: Employee password token integration tests
         run: node --test tests/employee-password-http.test.mjs
       - name: HR activation token integration tests
