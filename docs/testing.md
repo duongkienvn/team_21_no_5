@@ -1327,3 +1327,9 @@ the new balance, audit fields and HR review. Try again and test a request
 starting today. The fixture captures mail after commit, simulates a lost commit
 acknowledgement and exercises concurrent cancellation and review. Chromium
 tests Escape, double confirmation and loss of the HTTP response. No live inbox.
+
+For #73 filter the grid as HR and press Enter on an editable day. Escape
+returns focus to the cell. Save a valid change, verify totals and reopen in
+a second tab to exercise stale versions. The browser suite also checks page
+two, a double click, a lost response after a write, malformed JSON envelopes,
+session expiry, mobile layout and CSS zoom at 200% on desktop.

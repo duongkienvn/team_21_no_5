@@ -1287,7 +1287,9 @@ while recorded minutes remain unchanged.
 
 ### No11 HR corrections
 
-Open `/hr/attendance/:employeeId/:date/edit` with the applied grid query.
+Select an editable day to open the shared form in BaseModal (#73). The link still opens
+`/hr/attendance/:employeeId/:date/edit` with the applied query in a new tab.
+A confirmed save refreshes the current grid page and totals and restores cell focus.
 GET `attendance-detail` takes employee_id and date, returning employee,
 date, nullable record (timestamps, original IPs, saved minutes and audit),
 editor, approved_leave and version. POST `attendance-edit` requires the same

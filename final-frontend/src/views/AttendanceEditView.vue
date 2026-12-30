@@ -11,6 +11,8 @@ import BaseLoading from '../components/common/BaseLoading.vue'
 import BaseTextarea from '../components/common/BaseTextarea.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 
+const props = defineProps({ cell: { type: Object, default: null } })
+const emit = defineEmits(['cancel', 'saved', 'stale', 'saving'])
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -19,6 +21,7 @@ const record = computed(() => detail.value?.record)
 const form = ref({})
 const loading = ref(false)
 const saving = ref(false)
+watch(saving, (value) => emit('saving', value), { flush: 'sync' })
 const reload = ref(false)
 const error = ref('')
 const fields = ref({})
@@ -40,12 +43,23 @@ async function load() {
   loading.value = true
   saving.value = false
   reload.value = false
+  const target = props.cell ?? route.params
   try {
     const { data } = await api.get('attendance-detail', {
       signal,
-      params: { employee_id: route.params.employeeId, date: route.params.date },
+      params: { employee_id: target.employeeId, date: target.date },
     })
     if (signal.aborted) return
+    if (
+      data?.employee?.id !== Number(target.employeeId) ||
+      data.date !== target.date ||
+      !/^[0-9a-f]{64}$/.test(data.version) ||
+      !Array.isArray(data.approved_leave) ||
+      (data.record !== null &&
+        (!data.record || typeof data.record !== 'object' || Array.isArray(data.record)))
+    ) {
+      throw new Error('Chi tiết chấm công không hợp lệ.')
+    }
     detail.value = data
     form.value = {
       check_in: data.record?.check_in?.slice(11) || '',
@@ -62,13 +76,14 @@ async function load() {
   }
 }
 watch(
-  () => [route.params.employeeId, route.params.date],
+  () => [props.cell, route.params.employeeId, route.params.date],
   () => {
-    if (route.name === 'hr-attendance-edit') load()
+    if (props.cell || route.name === 'hr-attendance-edit') load()
   },
   { immediate: true },
 )
 function back() {
+  if (props.cell) return emit('cancel')
   return router.push({ name: 'hr-attendance', query: route.query })
 }
 async function save() {
@@ -89,12 +104,18 @@ async function save() {
         check_out: form.value.check_out || null,
         edited_reason: form.value.edited_reason,
       },
-      { signal },
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) },
     )
-    if (saved?.data?.employee_id !== employee.id || saved?.data?.date !== date) {
+    if (
+      saved?.code !== 200 ||
+      saved?.data?.employee_id !== employee.id ||
+      saved?.data?.date !== date
+    ) {
       throw new Error('Phản hồi lưu không hợp lệ.')
     }
-    if (!signal.aborted) await back()
+    if (signal.aborted) return
+    if (props.cell) emit('saved')
+    else await back()
   } catch (e) {
     if (signal.aborted) return
     if (e.status === 403 || e.status === 401) {
@@ -103,8 +124,9 @@ async function save() {
     }
     fields.value = e.errors || {}
     reload.value = e.status !== 422
+    if (reload.value) emit('stale')
     error.value =
-      !e.status || e.status >= 500 || e.status === 200
+      !e.status || e.status >= 500 || e.status < 400
         ? 'Chưa xác định kết quả lưu. Tải lại và kiểm tra bản ghi trước khi sửa tiếp.'
         : e.message
     await nextTick()
@@ -116,7 +138,7 @@ async function save() {
 </script>
 <template>
   <div class="edit">
-    <PageHeader title="Sửa công" />
+    <PageHeader v-if="!cell" title="Sửa công" />
     <BaseLoading v-if="loading" />
     <BaseCard v-else>
       <div v-if="error" ref="alert" tabindex="-1">
@@ -125,6 +147,10 @@ async function save() {
       </div>
       <template v-if="detail">
         <h2>{{ detail.employee.code }} · {{ detail.employee.name }} · {{ detail.date }}</h2>
+        <p v-if="cell">
+          Trạng thái trên bảng công ·
+          {{ cell.status === 'gray' ? 'Ngày nghỉ' : cell.status || '—' }}
+        </p>
         <template v-if="record">
           <p>
             Vào {{ record.check_in?.slice(11) ?? '—' }} (IP {{ record.check_in_ip ?? '—' }}) · Ra
@@ -135,7 +161,8 @@ async function save() {
             {{ record.work_minutes }} phút
           </p>
           <p v-if="record.edited_reason">
-            Lần sửa gần nhất · {{ detail.editor ?? 'HR' }} · {{ record.edited_reason }}
+            Lần sửa gần nhất · {{ detail.editor ?? 'HR' }} · {{ record.updated }} ·
+            {{ record.edited_reason }}
           </p>
         </template>
         <p v-else>Chưa có bản ghi chấm công.</p>

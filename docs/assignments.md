@@ -215,6 +215,8 @@ Hợp đồng gửi lại #55 và lệnh kiểm thử SMTP loopback nằm trong
 
 ### No11 — HR bảng công tháng · BB T2/T4; NC T5
 
+- [x] #73 · Popup sửa công dùng cùng biểu mẫu với đường dẫn sửa trực tiếp.
+
 - [x] **T2 — bảng công mẫu:** HR xem dữ liệu công theo tháng từ DB qua `/hr/attendance`. Tháng 10 và 11/2026 có dữ liệu mẫu ở cả hai công ty.
 - [x] **Mục tiêu/quyền T4:** HR xem lưới tháng, đủ bộ lọc/tổng/sửa công. Popup sửa và export CSV là NC; BB sửa qua route Vue riêng.
 - [x] **DB/backend:** tenant bắt buộc; NV join_date≤cuối tháng và resign_date NULL hoặc≥đầu tháng; phòng rồi mã, 20 NV/trang; lấy attendance và approved leave theo tập NV, không query từng ô.
