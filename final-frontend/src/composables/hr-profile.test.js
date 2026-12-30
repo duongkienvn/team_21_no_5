@@ -190,6 +190,133 @@ test('confirmed rollback metadata does not block an explicit save retry', async 
   assert.equal(calls, 2)
   assert.equal(state.success.value, 'Đã cập nhật hồ sơ.')
 })
+for (const [label, status, response] of [
+  ['malformed JSON', 200, () => new Response('<html>Interrupted response</html>', { status: 200 })],
+  ['truncated JSON', 200, () => new Response('{"success":true,"data":', { status: 200 })],
+  [
+    'invalid envelope',
+    201,
+    () => Response.json({ message: 'Missing envelope fields' }, { status: 201 }),
+  ],
+  [
+    'invalid envelope at upper 2xx boundary',
+    299,
+    () => Response.json({ success: true }, { status: 299 }),
+  ],
+  [
+    'unsuccessful application acknowledgement',
+    202,
+    () =>
+      Response.json(
+        {
+          success: false,
+          code: 202,
+          message: 'Unconfirmed save',
+          data: null,
+          errors: { reason: 'profile_unavailable', avatar: 'Unconfirmed avatar' },
+        },
+        { status: 202 },
+      ),
+  ],
+]) {
+  test(`HTTP ${status} ${label} requires successful reconciliation before another save`, async (t) => {
+    const originalFetch = globalThis.fetch
+    t.after(() => {
+      globalThis.fetch = originalFetch
+    })
+    let saves = 0,
+      loads = 0,
+      acknowledgementError
+    const envelope = (value) => ({
+      success: true,
+      code: 200,
+      message: 'OK',
+      data: value,
+      errors: {},
+    })
+    globalThis.fetch = async (url, options) => {
+      if (options.method === 'POST') {
+        assert.match(url, /route=hr-profile-update/)
+        saves++
+        return saves === 1
+          ? response()
+          : Response.json(envelope(data('Saved after reconciliation')))
+      }
+      assert.match(url, /route=hr-profile/)
+      loads++
+      if (loads === 2)
+        return Response.json(
+          {
+            success: false,
+            code: 503,
+            message: 'Read-back unavailable',
+            data: null,
+            errors: {},
+          },
+          { status: 503 },
+        )
+      return Response.json(envelope(data(loads === 1 ? 'Before' : 'Committed profile')))
+    }
+    const { state } = setup(t, {
+      ...hrProfileService,
+      save: async (...args) => {
+        try {
+          return await hrProfileService.save(...args)
+        } catch (error) {
+          acknowledgementError = error
+          throw error
+        }
+      },
+    })
+    await settled()
+    state.name.value = 'Draft'
+    await state.save()
+    assert.ok(acknowledgementError instanceof ApiError)
+    assert.equal(acknowledgementError.status, status)
+    assert.equal(saves, 1)
+    assert.equal(loads, 1, 'a failed acknowledgement does not automatically reconcile or retry')
+    assert.equal(state.uncertain.value, true)
+    assert.equal(state.success.value, '')
+    assert.equal(state.profile.value.name, 'Before')
+    assert.equal(state.name.value, 'Draft')
+    await state.save()
+    assert.equal(saves, 1, 'another mutation is blocked before reconciliation')
+    await state.load()
+    assert.equal(state.alert.value, 'Read-back unavailable')
+    assert.equal(state.uncertain.value, true)
+    assert.equal(state.name.value, 'Draft')
+    await state.save()
+    assert.equal(saves, 1, 'failed reconciliation keeps mutations blocked')
+    await state.load()
+    assert.equal(state.uncertain.value, false)
+    assert.equal(state.profile.value.name, 'Committed profile')
+    assert.equal(saves, 1, 'successful reconciliation only reads the profile')
+    await state.save()
+    assert.equal(saves, 2, 'an explicit save is permitted after successful reconciliation')
+    assert.equal(loads, 3)
+    assert.equal(state.success.value, 'Đã cập nhật hồ sơ.')
+  })
+}
+
+test('confirmed avatar storage failure permits an explicit retry without reconciliation', async (t) => {
+  let saves = 0
+  const { state } = setup(t, {
+    load: async () => data(),
+    save: async () => {
+      if (++saves === 1)
+        throw new ApiError('Storage unavailable', 503, { avatar: 'Cannot store avatar' })
+      return data('Retry saved')
+    },
+  })
+  await settled()
+  await state.save()
+  assert.equal(state.errors.value.avatar, 'Cannot store avatar')
+  assert.equal(state.uncertain.value, false)
+  await state.save()
+  assert.equal(saves, 2)
+  assert.equal(state.success.value, 'Đã cập nhật hồ sơ.')
+})
+
 test('responses cannot overwrite a changed session or disposed route', async (t) => {
   let finish,
     saved = 0

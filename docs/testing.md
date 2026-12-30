@@ -50,6 +50,27 @@ save → header update → reload → logout/login, validation/focus/pending, ac
 save, 200% zoom, network loss/reconciliation, initial-load retry and empty Web Storage. The existing five-account
 Home/browser regression also runs. Screenshots are local review artifacts in `.local/hr-profile-review/`.
 
+PR #64 P2 follow-up: an HTTP 2xx response is not an acknowledged save when its JSON cannot be parsed,
+its API envelope is invalid, or its application acknowledgement is unsuccessful. The profile composable
+now marks these errors uncertain, using the existing explicit reload flow. A failed read-back keeps saving
+blocked; only a successful canonical read clears uncertainty. Mutations are never replayed automatically.
+The change is limited to profile error classification; shared API, validation, confirmed rollback/storage
+errors, CSRF, session invalidation and network behavior retain their existing contracts.
+
+The new regression cases use the real profile service/API client with controlled Fetch responses:
+malformed and truncated JSON at HTTP 200, invalid envelopes at 201 and 299, and an unsuccessful
+acknowledgement at 202. Every case verifies blocking a second save, failed reconciliation retaining the
+draft/uncertainty, successful reconciliation reading canonical data without replay, and a subsequent
+explicit save succeeding. An additional case preserves confirmed avatar-storage-failure retry behavior.
+The original name-validation, rollback, CSRF, network, stale-session and route-disposal tests remain enabled.
+
+Follow-up results: profile suite **15 passed, 0 failed, 0 skipped** (included in the complete frontend suite
+of **227 passed, 0 failed, 0 skipped**); UI token/contrast **3 passed, 0 failed, 0 skipped**. ESLint,
+Prettier, production build and `git diff --check` passed. The five new 2xx cases failed on the original code;
+inverting the new 2xx boundary also produced the expected 5 failures, and restoring it returned all 15 to
+green. Backend HTTP/PHP and browser suites were not rerun for this frontend-only classification fix;
+the following full-feature verification is the earlier #61 record, not a claim of a new backend/browser run.
+
 Local verification recorded 2026-12-30 (Linux PHP 8.2.36 / Node 22.24.0 / MySQL 8.0.46, plus Windows PHP 8.2.12
 for the new suite and Chrome 142 browser checks):
 

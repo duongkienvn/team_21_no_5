@@ -105,6 +105,7 @@ export function useHrProfile({ service = hrProfileService, sessionKey, onSession
       alert.value = error.message
       // A failed acknowledgement is never proof that the transaction failed.
       uncertain.value =
+        (error.status >= 200 && error.status < 300) ||
         error.errors?.reason === 'outcome_unknown' ||
         !error.status ||
         (error.status >= 500 &&
