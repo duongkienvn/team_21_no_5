@@ -96,6 +96,14 @@ export const useAuthStore = defineStore('auth', {
       this.error = message
       if (message) this.invalidationVersion++
     },
+    applyProfileSession(data) {
+      // Supersede older bootstrap responses after accepting a canonical profile response.
+      const state = runtime(this)
+      state.version++
+      state.restore = null
+      this.initializing = false
+      this.applySession(data)
+    },
     async initialize({ force = false } = {}) {
       const state = runtime(this)
       if (state.restore) return state.restore

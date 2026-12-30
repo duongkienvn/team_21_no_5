@@ -26,6 +26,28 @@ function store() {
   return auth
 }
 
+test('canonical profile refresh supersedes older bootstrap and preserves session metadata', async () => {
+  const auth = store()
+  auth.applySession(data())
+  let finish
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      finish = resolve
+    })
+  const restoring = auth.initialize({ force: true })
+  auth.applyProfileSession({
+    ...data(),
+    identity: { ...data().identity, name: 'New name' },
+    avatar: 'new.png',
+  })
+  finish(response(data()))
+  await restoring
+  assert.equal(auth.identity.name, 'New name')
+  assert.equal(auth.avatar, 'new.png')
+  assert.equal(auth.csrfToken, data().csrf_token)
+  assert.equal(auth.identity.logged_in_at, data().identity.logged_in_at)
+})
+
 test('initialization deduplicates concurrent requests and restores safe session metadata', async () => {
   const auth = store()
   let finish,

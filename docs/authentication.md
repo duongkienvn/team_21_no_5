@@ -100,6 +100,22 @@ the previous token on resend while leaving the old password unchanged. Build the
 helper, include company code/email, and apply No9/No10 delivery-failure rules. No13 fixture verification does
 not establish real SMTP or No9/No10 end-to-end integration; those must be checked after B implements them.
 
+## HR profile updates (#61)
+
+`GET hr-profile` and `POST hr-profile-update` call `require_role('hr')`: every request revalidates the
+native session against the current account/company, and writes require the existing X-CSRF-Token.
+User and company IDs are taken exclusively from that verified identity. Extra IDs/identity/email/status/
+password fields are rejected, not used as authority. The scoped user-row lock rechecks activity immediately
+before writing; Admin lock/delete that wins the lock prevents the write. Session refresh after commit
+revalidates again, so subsequent revocation never restores stale identity.
+
+Name/avatar updates preserve the session ID, login timestamp, CSRF, password and login behavior.
+The response uses the same safe payload below, with cleanup metadata on POST. Pinia replaces canonical
+metadata only after a successful response; older bootstrap results cannot overwrite that profile refresh.
+Draft and preview clear when session ownership changes. There is no Web Storage persistence. A lost or
+unconfirmed save response requires explicit profile retrieval before another manual save, without automatic
+mutation retries. See [API and transaction details](development.md#hr-profile-no5-issue-61).
+
 ## Session payload
 
 Successful login and session responses contain these keys in `data`:
@@ -136,8 +152,8 @@ Health checks and CORS preflight do not open/read a session.
 Public `/register` (`hr-register`) is guest-only. The unified Login shows its explicitly HR-labelled link
 when company code is blank and username is blank or email-like; Employee/company-code and Admin/login-ID
 contexts do not show it. Direct API access independently checks the live session: every authenticated role
-receives 403 with its own Home redirect, preserving identity. HR Profile No5 is unavailable, so `/hr/home`
-is the temporary HR fallback. The route guard's forbidden-query exception applies only to Login.
+receives 403 with its own Home redirect, preserving identity. `/hr/home` remains the authenticated registration
+fallback; HR My Profile is available separately at `/hr/profile`. The route guard's forbidden-query exception applies only to Login.
 
 `GET hr-register` bootstraps public CSRF. Both POST actions require that nonce and reject authenticated
 clients. Confirmation validates without writes or mail; final submission repeats validation and database
