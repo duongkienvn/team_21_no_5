@@ -29,6 +29,19 @@ const routerFor = (role, features) => {
   return router
 }
 
+test('HR profile is protected and enables only the HR navigation target', async () => {
+  for (const role of [null, 'admin', 'hr', 'employee']) {
+    const router = routerFor(role)
+    await router.push('/hr/profile')
+    assert.equal(router.currentRoute.value.name, role === 'hr' ? 'hr-profile' : 'login')
+    assert.equal(router.hasRoute('employee-profile'), false)
+    if (role === 'hr') {
+      const profile = workspaceNavigation(role, router).find(({ id }) => id === 'profile')
+      assert.deepEqual(profile.to, { name: 'hr-profile' })
+    }
+  }
+})
+
 test('registration is guest-only and every authenticated role returns Home, including forged forbidden queries', async () => {
   const registration = createAppRoutes({ statusView: statusStub }).find(
     ({ name }) => name === 'hr-register',

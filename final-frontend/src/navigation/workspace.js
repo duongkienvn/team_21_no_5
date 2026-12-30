@@ -60,7 +60,7 @@ const features = {
       label: 'Hồ sơ',
       title: 'Hồ sơ HR',
       icon: 'user',
-      description: 'Cập nhật thông tin tài khoản và mật khẩu.',
+      description: 'Cập nhật tên hiển thị và ảnh đại diện tài khoản.',
       routeName: 'hr-profile',
     },
   ],
