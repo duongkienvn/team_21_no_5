@@ -1,6 +1,7 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
+import { effectScope, watch } from 'vue'
 import { useAuthStore } from './auth.js'
 
 const originalFetch = globalThis.fetch
@@ -25,6 +26,29 @@ function store() {
   auth.connect()
   return auth
 }
+
+test('invalidation clears identity before CSRF so synchronous profile watchers cannot start an obsolete read', () => {
+  const auth = store()
+  auth.applySession(data())
+  const scope = effectScope()
+  let obsoleteReads = 0
+  scope.run(() =>
+    watch(
+      () => (auth.role === 'hr' ? `${auth.identity.id}:${auth.csrfToken}` : null),
+      (owner) => {
+        if (owner) obsoleteReads++
+      },
+      { flush: 'sync' },
+    ),
+  )
+  try {
+    auth.invalidate('Mật khẩu đã đổi. Vui lòng đăng nhập lại.')
+    assert.equal(obsoleteReads, 0)
+    assert.equal(auth.error, 'Mật khẩu đã đổi. Vui lòng đăng nhập lại.')
+  } finally {
+    scope.stop()
+  }
+})
 
 test('canonical profile refresh supersedes older bootstrap and preserves session metadata', async () => {
   const auth = store()

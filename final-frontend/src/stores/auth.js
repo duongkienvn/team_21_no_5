@@ -89,7 +89,9 @@ export const useAuthStore = defineStore('auth', {
       const state = runtime(this)
       state.version++
       state.restore = null
-      this.identity = this.company = this.avatar = this.csrfToken = null
+      // Remove authority first: synchronous profile watchers must not start a GET with a cleared nonce.
+      this.identity = null
+      this.company = this.avatar = this.csrfToken = null
       this.initialized = true
       this.initializing = false
       this.fieldErrors = {}
