@@ -14,9 +14,11 @@ final class AttendanceGridModel
         return $statement->fetchAll();
     }
 
-    public function read(int $cid, DateTimeImmutable $first, DateTimeImmutable $now, ?int $department, string $q, array $page): array
+    public function read(int $cid, DateTimeImmutable $first, DateTimeImmutable $now, ?int $department, string $q, array $page,
+        ?callable $exportRow = null): array
     {
         // One consistent snapshot for count, page, schedule and both batches.
+        $this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         $this->db->beginTransaction();
         try {
             $company = $this->rows(
@@ -42,27 +44,18 @@ final class AttendanceGridModel
                 array_push($params, $q, $q);
             }
             $total = (int) $this->rows('SELECT COUNT(*) AS n' . $scope, $params)[0]['n'];
-            $employees = $this->rows(
-                'SELECT e.id, e.name, e.code, e.join_date, e.resign_date, d.name AS department_name' . $scope .
-                ' ORDER BY d.name,d.id,e.code,e.id LIMIT 20 OFFSET ' . (int) $page['offset'], $params
-            );
-            $attendance = $leave = [];
-            if ($employees) {
-                $ids = array_column($employees, 'id');
-                $marks = implode(',', array_fill(0, count($ids), '?'));
-                foreach ($this->rows(
-                    "SELECT employee_id, work_date, check_in, check_out, late_minutes, early_minutes, work_minutes
-                     FROM attendances WHERE company_id=? AND work_date BETWEEN ? AND ? AND employee_id IN ($marks)",
-                    [$cid, $start, min($last, $now->format('Y-m-d')), ...$ids]
-                ) as $row) {
-                    $attendance[$row['employee_id']][$row['work_date']] = $row;
-                }
-                foreach ($this->rows(
-                    "SELECT employee_id, leave_type, half_day, start_date, end_date FROM leave_requests
-                     WHERE company_id=? AND status=2 AND start_date<=? AND end_date>=? AND employee_id IN ($marks)",
-                    [$cid, $last, $start, ...$ids]
-                ) as $row) {
-                    $leave[$row['employee_id']][] = $row;
+            $items = [];
+            if ($exportRow === null) {
+                $items = $this->batch($scope, $params, (int) $page['offset'], $cid, $first, $last, $now, $schedule);
+            } else {
+                for ($offset = 0; $offset < $total; $offset += 20) {
+                    $batch = $this->batch($scope, $params, $offset, $cid, $first, $last, $now, $schedule);
+                    if (count($batch) !== min(20, $total - $offset)) {
+                        throw new RuntimeException('Incomplete attendance snapshot.');
+                    }
+                    foreach ($batch as $item) {
+                        $exportRow($item);
+                    }
                 }
             }
             $this->db->commit();
@@ -73,16 +66,6 @@ final class AttendanceGridModel
             throw $error;
         }
 
-        $items = [];
-        foreach ($employees as $employee) {
-            $id = $employee['id'];
-            $calendar = attendance_calendar($first, $last, $now, $schedule, $employee,
-                $attendance[$id] ?? [], $leave[$id] ?? [], true);
-            $summary = $calendar['summary'];
-            $calendar['summary']['paid_leave_days'] = $summary['leave_days'] - $summary['unpaid_leave_days'];
-            $calendar['summary']['absent_days'] = array_count_values(array_column($calendar['days'], 'status'))['V'] ?? 0;
-            $items[] = $employee + $calendar;
-        }
         $headers = [];
         for ($day = $first; $day->format('Y-m-d') <= $last; $day = $day->modify('+1 day')) {
             $date = $day->format('Y-m-d');
@@ -93,5 +76,45 @@ final class AttendanceGridModel
             'calendar' => $headers, 'departments' => $departments, 'items' => $items,
             'pagination' => ['page' => $page['page'], 'per_page' => 20, 'total' => $total, 'total_pages' => max(1, (int) ceil($total / 20))],
         ];
+    }
+
+    private function batch(string $scope, array $params, int $offset, int $cid, DateTimeImmutable $first,
+        string $last, DateTimeImmutable $now, array $schedule): array
+    {
+        $start = $first->format('Y-m-d');
+        $employees = $this->rows(
+            'SELECT e.id, e.name, e.code, e.join_date, e.resign_date, d.name AS department_name' . $scope .
+            ' ORDER BY d.name,d.id,e.code,e.id LIMIT 20 OFFSET ' . $offset, $params
+        );
+        $attendance = $leave = [];
+        if ($employees) {
+            $ids = array_column($employees, 'id');
+            $marks = implode(',', array_fill(0, count($ids), '?'));
+            foreach ($this->rows(
+                "SELECT employee_id, work_date, check_in, check_out, late_minutes, early_minutes, work_minutes
+                 FROM attendances WHERE company_id=? AND work_date BETWEEN ? AND ? AND employee_id IN ($marks)",
+                [$cid, $start, min($last, $now->format('Y-m-d')), ...$ids]
+            ) as $row) {
+                $attendance[$row['employee_id']][$row['work_date']] = $row;
+            }
+            foreach ($this->rows(
+                "SELECT employee_id, leave_type, half_day, start_date, end_date FROM leave_requests
+                 WHERE company_id=? AND status=2 AND start_date<=? AND end_date>=? AND employee_id IN ($marks)",
+                [$cid, $last, $start, ...$ids]
+            ) as $row) {
+                $leave[$row['employee_id']][] = $row;
+            }
+        }
+        $items = [];
+        foreach ($employees as $employee) {
+            $id = $employee['id'];
+            $calendar = attendance_calendar($first, $last, $now, $schedule, $employee,
+                $attendance[$id] ?? [], $leave[$id] ?? [], true);
+            $summary = $calendar['summary'];
+            $calendar['summary']['paid_leave_days'] = $summary['leave_days'] - $summary['unpaid_leave_days'];
+            $calendar['summary']['absent_days'] = array_count_values(array_column($calendar['days'], 'status'))['V'] ?? 0;
+            $items[] = $employee + $calendar;
+        }
+        return $items;
     }
 }

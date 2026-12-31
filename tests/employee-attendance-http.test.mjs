@@ -18,13 +18,14 @@ test('employee attendance history and Home use real PHP sessions and scoped data
   const client = (worker = 0) => {
     let cookie = ''
     let token = ''
-    return async (route, method = 'GET', body, headers = {}) => {
+    return async (route, method = 'GET', body, headers = {}, timeout = 6000) => {
       const response = await fetch(workers[worker].base + route, {
         method,
         headers: { Cookie: cookie, 'X-CSRF-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeout),
       })
+      if (response.headers.get('content-type')?.startsWith('text/csv')) return response
       const json = await response.json()
       cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
       token = json.data?.csrf_token ?? token
@@ -115,12 +116,32 @@ test('employee attendance history and Home use real PHP sessions and scoped data
     await t.test('role, method and active employee/HR are enforced through the existing auth contract', async () => {
       const admin = await login('admin')
       const hr = await login('hr@technova.test')
-      for (const route of [history, overview]) {
+      for (const route of [history, overview, 'employee-leave']) {
         assert.equal((await client()(route)).errors.auth, 'unauthenticated')
         assert.equal((await admin(route)).errors.auth, 'forbidden')
         assert.equal((await hr(route)).errors.auth, 'forbidden')
         assert.equal((await employee(route, 'POST')).code, 405)
       }
+    })
+
+    await t.test('No15 history isolates tenants, preserves reservations and sorts all states', async () => {
+      const route = 'employee-leave'
+      const data = await get(employee, route)
+      assert.equal(data.year, data.years[0])
+      assert.equal(data.years.at(-1), 2024)
+      const prior = await get(employee,route+"&year="+(data.year-1))
+      assert.ok(prior.items.some(i=>i.end_date===data.year+"-01-01"))
+      assert.equal(prior.balance.reserved,1)
+      assert.deepEqual(data.balance, { year:data.year, entitlement:12.5, used:1.5, reserved:12.5, annual_remaining:-1.5, pending_count:3 })
+      assert.deepEqual(data.items.map(i=>i.status).sort(), [1,1,2,2,2,3,4])
+      assert.ok(data.items.every((r,i,a)=>!i || a[i-1].created>r.created || a[i-1].id>r.id))
+      for (const user of [otherTenant,coworker]) assert.deepEqual((await get(user,route)).items,[])
+      for (const query of ['year=2023','year=9999','year[]=2024','year=','year=2e03','employee_id=1','cid=2'])
+        assert.equal((await employee(route+'&'+query)).code,422)
+      const old = await get(employee,route+'&year=2024')
+      assert.equal(old.balance.used,3)
+      assert.ok(old.items.some(i=>i.start_date==='2024-02-29' && !i.can_cancel))
+      assert.ok(old.items.some(i=>i.days===0.5 && i.approver===null))
     })
 
     await t.test('server default month, leap year, month length and validation', async () => {
@@ -232,6 +253,105 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       fixture('unlock-hr')
     })
 
+    async function csv(month, filter, user) {
+      const response = await user('attendance-export&month=' + month + filter)
+      assert.equal(response.status, 200, response.message)
+      assert.equal(response.headers.get('content-type'), 'text/csv; charset=UTF-8')
+      assert.equal(
+        response.headers.get('content-disposition'),
+        'attachment; filename="attendance_' + month + '.csv"',
+      )
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      const bytes = Buffer.from(await response.arrayBuffer())
+      assert.equal(bytes.length, Number(response.headers.get('content-length')))
+      assert.equal(bytes.subarray(0, 3).toString('hex'), 'efbbbf')
+      assert.doesNotMatch(bytes.toString(), /192\.0\.2\.5|password|check_in_ip/)
+      return JSON.parse(
+        execFileSync(
+          php,
+          ['-r', `while (($r=fgetcsv(STDIN,0,',','"',''))!==false) $rows[]=$r; echo json_encode($rows);`],
+          { input: bytes.subarray(3) },
+        ),
+      )
+    }
+    await t.test('No11 CSV matches all grid pages and validates filters', async () => {
+      const hr = await login('hr@technova.test')
+      const other = await login('hr@codewave.test')
+      const route = 'attendance-export'
+      for (const user of [employee, await login('admin'), client()]) assert.equal((await user(route)).code, 403)
+      assert.equal((await hr(route, 'POST')).code, 405)
+      for (const param of [
+        'month=9999-01',
+        'month=2024-2',
+        'q[]=a',
+        'q=' + 'x'.repeat(101),
+        'department_id=0',
+        'page=1',
+        'company_id=2',
+      ])
+        assert.equal((await hr(route + '&' + param)).code, 422)
+      assert.equal((await other(route + '&department_id=1')).code, 404)
+      const monthNow = (await get(hr, 'attendance-grid')).month
+      for (const [month, filter = '', user = hr] of [
+        ['2023-02'],
+        ['2024-02'],
+        ['2024-03'],
+        ['2024-04'],
+        [monthNow],
+        ['2024-02', '&q=NV0001&department_id=1'],
+        ['2024-02', '&q=xxxmissing'],
+        ['2024-02', '', other],
+      ]) {
+        const [header, ...rows] = await csv(month, filter, user)
+        const grid = 'attendance-grid&month=' + month + filter
+        const first = await get(user, grid)
+        const all = [...first.items]
+        for (let page = 2; page <= first.pagination.total_pages; page++)
+          all.push(...(await get(user, grid + '&page=' + page)).items)
+        assert.deepEqual(header, [
+          'Mã',
+          'Họ và tên',
+          'Phòng ban',
+          ...first.calendar.map((_, i) => String(i + 1)),
+          'Công',
+          'Muộn',
+          'Sớm',
+          'Phép',
+          'KL',
+          'Vắng',
+        ])
+        assert.deepEqual(
+          rows,
+          all.map((r) => [
+            r.code,
+            r.name,
+            r.department_name,
+            ...r.days.map((d) => (d.status === 'gray' ? '' : d.status)),
+            ...[
+              'work_days',
+              'late_count',
+              'early_count',
+              'paid_leave_days',
+              'unpaid_leave_days',
+              'absent_days',
+            ].map((k) => String(r.summary[k])),
+          ]),
+        )
+        if (month === '2024-02' && !filter && user === hr) {
+          assert.ok(all.length > 20)
+          assert.deepEqual(
+            JSON.parse(fixture('csv-snapshot')),
+            all.map((r) => r.name),
+          )
+        }
+      }
+      fixture('lock-hr')
+      try {
+        assert.equal((await hr(route)).errors.auth, 'invalid_session')
+      } finally {
+        fixture('unlock-hr')
+      }
+    })
     await t.test('No15 quota follows server year, excludes other types and can be negative', async () => {
       const past = await get(employee, february)
       const home = await get(employee, overview + '&company_id=2&employee_id=21')
@@ -704,6 +824,58 @@ test('employee attendance history and Home use real PHP sessions and scoped data
         half_day,
         reason: 'Nghỉ',
       })
+    await t.test('No15 cancellation guards, rollback, quota, notifications and concurrent decisions', async () => {
+      fixture('cancel-setup')
+      const route = 'employee-leave-cancel'
+      const cancel = (id, user=employee) => user(route,'POST',{leave_request_id:id})
+      const hr = await login('hr@technova.test','',1)
+      const second = await login('employee01@example.test','technova',1)
+      const [cross,future,today,past,rejected,unpaid,pending] = leaveState()
+      const before = mailAttempts()
+      const records = fixture('review-attendance')
+      assert.equal((await employee(route)).code,405)
+      for (const user of [hr,client(),await login('admin')]) assert.equal((await cancel(cross.id,user)).code,403)
+      for (const user of [coworker,otherTenant]) assert.equal((await cancel(cross.id,user)).code,404)
+      for (const id of [null,0,-1,1.5,'1',true,{}]) assert.equal((await cancel(id)).code,422)
+      const body={leave_request_id:cross.id}
+      assert.equal((await employee(route,'POST',{...body,cid:1})).code,422)
+      assert.equal((await employee(route,'POST',body,{'X-CSRF-Token':'bad'})).errors.auth,'csrf')
+      for (const row of [today,past,rejected]) assert.equal((await cancel(row.id)).code,409)
+      fixture('review-block')
+      try { assert.equal((await cancel(future.id)).code,500) } finally { fixture('review-unblock') }
+      assert.deepEqual(leaveState()[1],future)
+      assert.equal((await cancel(cross.id)).data.balance.reserved,0.5)
+      assert.equal((await cancel(cross.id)).code,409)
+      const double=await race([()=>cancel(unpaid.id),()=>cancel(unpaid.id,second)])
+      assert.deepEqual(double.map(r=>r.code).sort(),[200,409])
+      assert.equal(double.find(r=>r.success).data.balance.annual_remaining,3.5)
+      assert.equal(mailAttempts(),before)
+      const response=await cancel(future.id)
+      assert.match(response.data.email_warning,/email/)
+      assert.equal(response.data.balance.annual_remaining,5)
+      assert.equal(mailAttempts(),before+1)
+      for (const key of ['approved_by','approved_at','reason']) assert.equal(leaveState()[1][key],future[key])
+      assert.deepEqual(fixture('review-attendance'),records)
+      for (const action of ['approve','reject']) {
+        fixture('cancel-setup')
+        const id=leaveState().at(-1).id
+        const outcomes=await race([()=>cancel(id),()=>hr(decision,'POST',{id,action,...(action==='reject'?{reject_reason:'Bận'}:{})})])
+        assert.deepEqual(outcomes.map(r=>r.code).sort(),[200,409])
+        assert.equal(leaveState().at(-1).status,outcomes[0].success?4:action==='approve'?2:3)
+      }
+      fixture('cancel-setup')
+      const [result,messages]=JSON.parse(fixture('cancel-mail'))
+      assert.equal(result.email_warning,null)
+      assert.deepEqual(messages,[['hr@technova.test',false,4]])
+      fixture('cancel-setup')
+      assert.deepEqual(JSON.parse(fixture('cancel-unknown')),['Lost commit acknowledgement',[]])
+      assert.equal(leaveState()[1].status,4)
+      const locked=await login('employee01@example.test','technova')
+      fixture('lock-hr')
+      try { assert.equal((await cancel(pending.id,locked)).errors.auth,'invalid_session') } finally { fixture('unlock-hr') }
+      fixture('review-clear')
+    })
+
     await t.test('No12 authorization, validation, rollback and canonical transitions', async () => {
       fixture('review')
       const hr = await login('hr@technova.test')
@@ -841,7 +1013,8 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       try {
         const [message] = await once(owner.stdout, 'data', { signal: AbortSignal.timeout(3000) })
         assert.equal(message.toString().trim(), 'ready')
-        assert.equal((await hr(decision, 'POST', { id, action: 'approve' })).code, 409)
+        // MariaDB checks lock expiry periodically. Observe the 409 before the 10s lock holder exits.
+        assert.equal((await hr(decision, 'POST', { id, action: 'approve' }, {}, 9000)).code, 409)
         assert.equal(leaveState()[0].status, 1)
         assert.equal(mailAttempts(), before)
       } finally {
@@ -890,6 +1063,23 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       fixture('review-clear')
     })
 
+    await t.test('CSV employment boundaries and hostile text', async () => {
+      const hr = await login('hr@technova.test')
+      assert.deepEqual(
+        JSON.parse(fixture('csv-special')),
+        ['=x', '+x', '-x', '@x', ' \x01=x', '\ttext', '\ntext'].map((v) => "'" + v).concat('Tên'),
+      )
+      for (const [month, count] of [
+        ['2024-01', 1],
+        ['2024-02', 2],
+        ['2024-03', 2],
+        ['2024-04', 1],
+      ]) {
+        const rows = await csv(month, '&q=%2Bcsv', hr)
+        assert.equal(rows.length, count)
+        if (count === 2) assert.deepEqual(rows[1].slice(0, 3), ["'+csv", '\' \t=1,"Hà"\nAn', "'\r@Phòng"])
+      }
+    })
     await t.test('tenant and coworker isolation, employment bounds and session revocation', async () => {
       assert.equal(row(await get(employee, february + '&company_id=2&employee_id=21'), '02').work_minutes, 439)
       assert.equal(row(await get(coworker, february + '&company_id=1&employee_id=1'), '02').work_minutes, 777)
@@ -898,9 +1088,12 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       assert.equal(march.days.find(({ date }) => date === '2024-03-14').status, 'V')
       assert.equal(march.days.find(({ date }) => date === '2024-03-15').status, 'gray')
       const revoked = await login('employee01@example.test','technova')
+      const lockedHistory = await login('employee01@example.test','technova')
+      const resignedHistory = await login('employee01@example.test','codewave')
       const resigned = await login('employee01@example.test','codewave')
       const today = (await get(otherTenant, overview)).today
       fixture('lock-hr')
+      assert.equal((await lockedHistory('employee-leave')).errors.auth,'invalid_session')
       assert.equal((await revoked('employee-leave-create','POST',{})).errors.auth,'invalid_session')
       assert.equal((await anotherSession(checkIn, 'POST', observed(today))).errors.auth, 'invalid_session')
       assert.equal((await employee(history)).errors.auth, 'invalid_session')
@@ -909,6 +1102,7 @@ test('employee attendance history and Home use real PHP sessions and scoped data
       fixture('unlock-hr')
       const previouslyActive = await login('employee01@example.test', 'codewave', 1)
       fixture('resign')
+      assert.equal((await resignedHistory('employee-leave')).errors.auth,'invalid_session')
       assert.equal((await resigned('employee-leave-create','POST',{})).errors.auth,'invalid_session')
       assert.equal((await previouslyActive(checkOut, 'POST', observed(today))).errors.auth, 'invalid_session')
       assert.equal((await otherTenant(history)).errors.auth, 'invalid_session')

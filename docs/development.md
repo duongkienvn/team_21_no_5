@@ -1287,7 +1287,9 @@ while recorded minutes remain unchanged.
 
 ### No11 HR corrections
 
-Open `/hr/attendance/:employeeId/:date/edit` with the applied grid query.
+Select an editable day to open the shared form in BaseModal (#73). The link still opens
+`/hr/attendance/:employeeId/:date/edit` with the applied query in a new tab.
+A confirmed save refreshes the current grid page and totals and restores cell focus.
 GET `attendance-detail` takes employee_id and date, returning employee,
 date, nullable record (timestamps, original IPs, saved minutes and audit),
 editor, approved_leave and version. POST `attendance-edit` requires the same
@@ -1384,7 +1386,38 @@ read under lock. Failure or uncertain SMTP acknowledgement keeps HTTP 200
 and sets email_warning. SMTP acceptance cannot guarantee inbox receipt.
 On conflict or an unconfirmed POST, refresh the list without retrying the
 mutation. No11 and No14 read approved periods directly. Attendance stays
-unchanged. Future No15 cancellation must scope to the employee session,
-follow the same parent-first ordering, check eligible status and dates
-again under lock, conditionally transition to 4 and refresh quota and
-calendar from the database. No15 is outside this change.
+unchanged. See No15 for cancellation.
+
+### Employee leave history (No15, #71)
+
+GET `employee-leave` takes only optional `year` (join year through the current
+Asia/Ho_Chi_Minh year). The employee session supplies both IDs. One repeatable
+read returns year, years, items with can_cancel and balance. Historical requests
+belong entirely to their start year. The schema stores only today's entitlement,
+so prior years use it too. Annual approved and pending days reduce the balance,
+which can be negative. pending_count covers every year and type.
+
+### Employee cancellation (#72)
+
+POST `employee-leave-cancel` accepts only a positive JSON integer
+`leave_request_id` and requires the employee CSRF token. Under the employee,
+company/HR and request locks, pending requests and approved requests starting
+strictly after today can transition to 4. Returns id, status, balance for the
+start year and nullable email_warning. Only a confirmed approved cancellation
+triggers HR mail. On 409 or a lost response, read the history before another action.
+
+### No11 CSV export (#74)
+
+HR can select **Xuất CSV** at `/hr/attendance`. GET `attendance-export`
+accepts the same optional month, department_id and q as the grid. Extra
+parameters, including pagination and company IDs, are rejected. The UI
+sends only the applied filters. The server reuses the grid in batches of
+20 within one repeatable read and writes the complete UTF-8 BOM file to a
+temporary stream before sending download headers. Allow temporary space
+for one file per concurrent export. Empty results include the header.
+
+The file contains three identity columns, daily grid symbols and the six
+display totals. Gray cells are empty. Spreadsheet formula prefixes and
+leading tabs or line breaks in identity fields are protected with an
+apostrophe. The client checks the media type, byte length when supplied,
+BOM, header prefix and final line ending before starting a download.

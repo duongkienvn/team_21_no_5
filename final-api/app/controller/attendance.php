@@ -22,8 +22,12 @@ final class AttendanceController
         }
 
         $start = new DateTimeImmutable($month . '-01');
+        $export = $query['route'] === 'attendance-export';
+        if ($export && array_diff(array_keys($query), ['route', 'month', 'department_id', 'q'])) {
+            throw new ApiException(422, 'Tham số xuất bảng công không hợp lệ.');
+        }
         $pagination = pagination_params($query + ['per_page' => 20]);
-        if ($query['route'] === 'attendance-grid') {
+        if ($export || $query['route'] === 'attendance-grid') {
             require_once __DIR__ . '/../model/attendance_grid.php';
             foreach (['page', 'department_id', 'per_page'] as $key) {
                 if (isset($query[$key]) && (!is_string($query[$key]) || !preg_match('/^[1-9][0-9]*$/D', $query[$key]))) {
@@ -34,7 +38,13 @@ final class AttendanceController
                 throw new ApiException(422, 'Mỗi trang gồm 20 nhân viên.');
             }
             $department = isset($query['department_id']) ? positive_integer($query['department_id'], 'department_id') : null;
-            $grid = (new AttendanceGridModel(db()))->read($companyId, $start, $now, $department, search_keyword($query), $pagination);
+            $model = new AttendanceGridModel(db());
+            $keyword = search_keyword($query);
+            if ($export) {
+                require_once __DIR__ . '/attendance_csv.php';
+                attendance_csv($model, $companyId, $start, $now, $department, $keyword, $pagination);
+            }
+            $grid = $model->read($companyId, $start, $now, $department, $keyword, $pagination);
             json_response(true, 'Đã tải bảng công.', $grid);
         }
         $model = new AttendanceModel(db());

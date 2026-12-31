@@ -15,10 +15,13 @@ export function isSessionError(error) {
 }
 
 export function createApi(baseUrl, { getCsrfToken, getAuthVersion, onUnauthorized } = {}) {
-  async function request(route, { method = 'GET', body, params = {}, headers, signal } = {}) {
+  async function request(
+    route,
+    { method = 'GET', body, params = {}, headers, signal, csv = false } = {},
+  ) {
     method = method.toUpperCase()
     const requestHeaders = new Headers(headers)
-    requestHeaders.set('Accept', 'application/json')
+    requestHeaders.set('Accept', csv ? 'text/csv, application/json' : 'application/json')
     const isFormData = body instanceof FormData
     if (body !== undefined && !isFormData) requestHeaders.set('Content-Type', 'application/json')
     const token = !['GET', 'HEAD', 'OPTIONS'].includes(method) ? getCsrfToken?.() : null
@@ -44,6 +47,28 @@ export function createApi(baseUrl, { getCsrfToken, getAuthVersion, onUnauthorize
       )
     }
     if (response.status === 401) onUnauthorized?.({ status: 401, errors: {} }, context)
+    if (csv && response.ok) {
+      if (
+        response.status !== 200 ||
+        !/^text\/csv(?:;|$)/i.test(response.headers.get('Content-Type') || '')
+      ) {
+        throw new ApiError('Máy chủ không trả về tệp CSV hợp lệ.', response.status)
+      }
+      const blob = await response.blob()
+      const length = response.headers.get('Content-Length')
+      const prefix = new Uint8Array(await blob.slice(0, 3).arrayBuffer())
+      if (
+        (length !== null && blob.size !== Number(length)) ||
+        prefix[0] !== 239 ||
+        prefix[1] !== 187 ||
+        prefix[2] !== 191 ||
+        !(await blob.slice(3, 64).text()).startsWith('Mã,"Họ và tên","Phòng ban",1,') ||
+        (await blob.slice(-2).text()) !== '\r\n'
+      ) {
+        throw new ApiError('Tệp CSV không đầy đủ.', response.status)
+      }
+      return blob
+    }
     if (response.status === 204 && response.ok) return null
     let payload
     try {

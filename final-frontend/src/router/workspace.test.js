@@ -420,6 +420,7 @@ test('attendance editing and leave creation keep the correct sidebar and role', 
   for (const [role, path, nav] of [
     ['hr', '/hr/leave', 'leave'],
     ['hr', '/hr/attendance/1/2024-02-01/edit', 'attendance'],
+    ['employee', '/employee/leave', 'leave'],
     ['employee', '/employee/leave/new', 'leave-create'],
   ]) {
     const router = routerFor(role)

@@ -1,7 +1,10 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { api } from '../services/api.js'
+import { onScopeDispose, computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
+import AttendanceEditView from './AttendanceEditView.vue'
+import BaseModal from '../components/common/BaseModal.vue'
 import BaseAlert from '../components/common/BaseAlert.vue'
 import BaseButton from '../components/common/BaseButton.vue'
 import BaseCard from '../components/common/BaseCard.vue'
@@ -13,6 +16,39 @@ import BaseTable from '../components/common/BaseTable.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import { useAttendance } from '../composables/attendance.js'
 
+const router = useRouter()
+const grid = ref(null)
+const cell = ref(null)
+const saving = ref(false)
+const stale = ref(false)
+function edit(event, row, day) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  event.preventDefault()
+  event.currentTarget.focus({ preventScroll: true })
+  stale.value = false
+  cell.value = { employeeId: row.id, date: day.date, status: day.status }
+}
+async function closeEditor(refresh = false) {
+  if (!cell.value) return
+  const { employeeId, date } = cell.value
+  const table = grid.value.querySelector('.table-scroll')
+  const { scrollLeft, scrollTop } = table
+  cell.value = null
+  saving.value = false
+  if (!refresh && !stale.value) return
+  await nextTick()
+  await load()
+  if (pagination.value && pagination.value.page > pagination.value.total_pages) {
+    await changePage({ page: pagination.value.total_pages })
+  }
+  await nextTick()
+  if (!grid.value) return
+  const current = grid.value.querySelector('.table-scroll')
+  current?.scrollTo(scrollLeft, scrollTop)
+  const target = grid.value.querySelector('[data-cell="' + employeeId + '-' + date + '"]')
+  if (target) target.focus({ preventScroll: true })
+  else grid.value.querySelector('#attendance-month')?.focus()
+}
 const route = useRoute()
 const auth = useAuthStore()
 const {
@@ -32,6 +68,41 @@ const {
   changePage,
   clear,
 } = useAttendance(undefined, route.query.month || '', route.query)
+const exporting = ref(false)
+const exportError = ref('')
+let download
+onScopeDispose(() => download?.abort())
+async function exportCsv() {
+  if (exporting.value || loading.value || !result.value) return
+  const { month, department_id, q } = selection.value
+  exporting.value = true
+  exportError.value = ''
+  download = new AbortController()
+  const { signal } = download
+  try {
+    const blob = await api.get('attendance-export', {
+      params: { month, ...(department_id && { department_id }), ...(q && { q }) },
+      csv: true,
+      signal,
+    })
+    if (signal.aborted) return
+    const link = document.createElement('a')
+    link.download = 'attendance_' + month + '.csv'
+    link.href = URL.createObjectURL(blob)
+    try {
+      document.body.append(link)
+      link.click()
+    } finally {
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    }
+  } catch (e) {
+    if (!signal.aborted)
+      exportError.value = e.status ? e.message : 'Không tải được tệp CSV. Vui lòng thử lại.'
+  } finally {
+    exporting.value = false
+  }
+}
 const totals = {
   work_days: 'Công',
   late_count: 'Muộn',
@@ -60,13 +131,37 @@ function describe(row, day) {
     (day.check_out ?? '—')
   )
 }
-watch(() => auth.csrfToken, clear, { flush: 'sync' })
+watch(
+  () => auth.csrfToken,
+  () => {
+    download?.abort()
+    cell.value = null
+    clear()
+  },
+  { flush: 'sync' },
+)
 watch(loading, () => (tip.value = ''))
 onMounted(() => load())
 </script>
 
 <template>
-  <div class="attendance">
+  <div ref="grid" class="attendance">
+    <BaseModal
+      v-if="cell"
+      :model-value="true"
+      title="Sửa công"
+      :loading="saving"
+      @cancel="closeEditor()"
+    >
+      <AttendanceEditView
+        :cell="cell"
+        @saving="saving = $event"
+        @saved="closeEditor(true)"
+        @cancel="closeEditor()"
+        @stale="stale = true"
+      />
+      <template #actions></template>
+    </BaseModal>
     <PageHeader title="Bảng công tháng" />
     <BaseCard>
       <form class="attendance-filter" @submit.prevent="submit">
@@ -92,7 +187,15 @@ onMounted(() => load())
         />
         <BaseInput id="keyword" v-model="keyword" label="Mã hoặc tên nhân viên" :error="error?.q" />
         <BaseButton type="submit" :loading="loading">Xem</BaseButton>
+        <BaseButton
+          variant="secondary"
+          :loading="exporting"
+          :disabled="loading || !result"
+          @click="exportCsv"
+          >Xuất CSV</BaseButton
+        >
       </form>
+      <BaseAlert v-if="exportError" variant="danger">{{ exportError }}</BaseAlert>
     </BaseCard>
     <BaseCard v-if="error">
       <BaseAlert variant="error" title="Không tải được bảng công">{{ error.message }}</BaseAlert>
@@ -118,21 +221,25 @@ onMounted(() => load())
             :key="day.date"
             :class="{ off: !day.is_work_day || day.status === 'gray' }"
           >
-            <RouterLink
+            <a
               v-if="day.editable"
-              :to="{
-                name: 'hr-attendance-edit',
-                params: { employeeId: row.id, date: day.date },
-                query: selection,
-              }"
+              :data-cell="row.id + '-' + day.date"
+              aria-haspopup="dialog"
+              :href="
+                router.resolve({
+                  name: 'hr-attendance-edit',
+                  params: { employeeId: row.id, date: day.date },
+                  query: selection,
+                }).href
+              "
               :title="describe(row, day)"
               :aria-label="describe(row, day) + ' ' + day.status"
               @focus="tip = describe(row, day)"
               @mouseenter="tip = describe(row, day)"
-              @click="tip = describe(row, day)"
+              @click="edit($event, row, day)"
             >
               {{ day.status === 'gray' ? '' : day.status }}
-            </RouterLink>
+            </a>
           </td>
           <td v-for="(_, key) in totals" :key="key">{{ row.summary[key] }}</td>
         </template>

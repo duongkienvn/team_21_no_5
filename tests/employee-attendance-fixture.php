@@ -76,7 +76,7 @@ if (in_array($operation, ['create', 'drop'], true)) {
         [4, "$year-04-05", "$year-04-06", 0, 2, 2],
         [1, "$year-02-04", "$year-02-05", 0, 2, 3],
         [1, "$year-02-06", "$year-02-07", 0, 2, 4],
-        [1, "$previous-12-31", "$previous-12-31", 0, 1, 1],
+        [1, "$previous-12-31", "$year-01-01", 0, 1, 1],
     ] as $request) {
         $leave->execute($request);
     }
@@ -172,6 +172,51 @@ switch ($operation) {
     case 'review-clear':
         db()->exec('DELETE FROM leave_requests');
         break;
+    case 'cancel-setup':
+        db()->exec("DELETE FROM leave_requests WHERE employee_id=1");
+        db()->exec("UPDATE employees SET leave_days_per_year=5 WHERE id=1");
+        db()->exec("INSERT INTO leave_requests(company_id,employee_id,leave_type,start_date,end_date,half_day,days,reason,status,approved_by,approved_at)
+            VALUES (1,1,1,'2024-12-31','2025-01-01',0,2,'Giao năm',1,NULL,NULL),
+                   (1,1,1,'2096-01-02','2096-01-02',1,0.5,'Nửa ngày',2,1,NOW()),
+                   (1,1,2,CURDATE(),CURDATE(),0,1,'Hôm nay',2,1,NOW()),
+                   (1,1,1,'2024-02-02','2024-02-02',0,1,'Cũ',2,1,NOW()),
+                   (1,1,1,CURDATE(),CURDATE(),0,1,'Từ chối',3,1,NOW()),
+                   (1,1,3,'2024-02-05','2024-02-05',0,1,'KL',1,NULL,NULL),
+                   (1,1,1,'2024-02-06','2024-02-06',1,0.5,'Đua',1,NULL,NULL)");
+        break;
+    case 'cancel-mail':
+    case 'cancel-unknown':
+        require_once __DIR__ . '/../final-api/app/common/api.php';
+        require_once __DIR__ . '/../final-api/app/controller/employee_leave.php';
+        foreach (['SMTP_HOST=localhost','SMTP_USERNAME=test','SMTP_PASSWORD=fixture','MAIL_FROM_ADDRESS=test@example.test'] as $setting) {
+            putenv($setting);
+        }
+        $pdo = db();
+        if ($operation === 'cancel-unknown') {
+            $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', config('DB_HOST'), config('DB_PORT',3306), $name);
+            $pdo = new class($dsn, config('DB_USER','root'), config('DB_PASSWORD',''),
+                [PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES=>false]) extends PDO {
+                public function commit(): bool
+                {
+                    parent::commit();
+                    throw new RuntimeException('Lost commit acknowledgement');
+                }
+            };
+        }
+        $id = db()->query("SELECT id FROM leave_requests WHERE employee_id=1 AND start_date='2096-01-02'")->fetchColumn();
+        $messages = [];
+        try {
+            $result = (new EmployeeLeaveController())->cancel(new EmployeeLeaveModel($pdo, 1, 1), $id,
+                static function ($mail) use (&$messages, $pdo, $id): bool {
+                    $messages[] = [$mail->getToAddresses()[0][0], $pdo->inTransaction(),
+                        db()->query("SELECT status FROM leave_requests WHERE id=$id")->fetchColumn()];
+                    return true;
+                });
+        } catch (RuntimeException $error) {
+            $result = $error->getMessage();
+        }
+        echo json_encode([$result,$messages]);
+        break;
     case 'leave-setup':
         db()->exec('DELETE FROM leave_requests WHERE employee_id IN (1,21)');
         db()->exec("UPDATE companies SET work_days=IF(id=1,'1,2,3,4,5','6,7')");
@@ -238,6 +283,36 @@ switch ($operation) {
         } catch (ApiException $e) {
             echo json_encode([$before,$created,$messages,$e->errors]);
         }
+        break;
+    case 'csv-snapshot':
+        require_once __DIR__ . '/../final-api/app/model/attendance_grid.php';
+        $other = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
+            config('DB_HOST','127.0.0.1'), config('DB_PORT',3306), $name), config('DB_USER','root'), config('DB_PASSWORD',''));
+        $names = [];
+        $saved = $other->query('SELECT id,name FROM employees WHERE company_id=1')->fetchAll(PDO::FETCH_KEY_PAIR);
+        try {
+            (new AttendanceGridModel(db()))->read(1, work_time_date('2024-02-01'), work_time_date('2024-02-12'),
+                null, '', ['offset'=>0, 'page'=>1], static function ($row) use ($other, &$names): void {
+                    $names[] = $row['name'];
+                    if (count($names) === 20) {
+                        $other->exec("UPDATE employees SET name='Changed between batches' WHERE company_id=1");
+                    }
+                });
+            echo json_encode($names);
+        } finally {
+            $restore = $other->prepare('UPDATE employees SET name=? WHERE company_id=1 AND id=?');
+            foreach ($saved as $id => $original) {
+                $restore->execute([$original, $id]);
+            }
+        }
+        break;
+    case 'csv-special':
+        db()->prepare("UPDATE employees SET code=?,name=?,join_date='2024-02-29',resign_date='2024-03-01'
+            WHERE company_id=1 AND code='ZNV0020'")->execute(['+csv', " \t=1,\"Hà\"\nAn"]);
+        db()->prepare("UPDATE departments SET name=? WHERE company_id=1 AND id=(SELECT department_id FROM employees
+            WHERE company_id=1 AND code='+csv')")->execute(["\r@Phòng"]);
+        require_once __DIR__ . '/../final-api/app/controller/attendance_csv.php';
+        echo json_encode(array_map('attendance_csv_text', ['=x', '+x', '-x', '@x', " \x01=x", "\ttext", "\ntext", 'Tên']));
         break;
     case 'grid':
         require_once __DIR__ . '/../final-api/app/model/attendance_grid.php';
