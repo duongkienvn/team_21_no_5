@@ -7,6 +7,167 @@ Use the [configured runtime](development.md#runtime-and-configuration) and a MyS
 isolated test databases. Some suites retain their test databases for inspection; others document their own
 cleanup below. Tests do not overwrite the demo database. Never point test setup at production credentials.
 
+## Member B personnel regression (issue #70)
+
+Working-tree evidence from `test/t5-b-hrm-personnel-regression` at `1a094ec` (#69), with
+`ad767ec` (#67), `e6df832` (#68), and the No8 employee-name link change below. The local
+`origin/main` snapshot was `c82ff60`. Official #70 acceptance on main and remote CI are pending
+integration of #67, #68 and #69. The scope is Member B's mandatory (BB) work and the optional
+(NC) No7 popup. The No13 browser step verifies the interface used by B's invitation only.
+
+### Evidence matrix
+
+The HTTP and browser filenames below are under `tests/`. Commands and test environment follow the table.
+
+| Requirement | Scope and delivery | Local result and evidence |
+| --- | --- | --- |
+| No6 company settings | BB · #34 / PR #41 | **Pass.** `company-settings-http.test.mjs` opens the session's company, checks read-only confirmation and immutable code, validates name, hours, optional paired break, late grace, ISO work days and half-day annual leave, then saves canonical values. It checks no-op timestamps, competing writes, rollback, unchanged attendance history and existing employee quotas, plus changed calculations for new punches. The personnel browser checks code, keyboard confirm/back/save, reload and inheritance of the new quota by No9. |
+| No7 department list, create, edit and delete | BB · #9 / PR #16, #10 / PR #17, #35 / PR #40 | **Pass.** `department-management-http.test.mjs` verifies code/name search, ID order, matched totals, 10/20 pagination, active counts, optional same-company active manager, code/name/description boundaries, tenant-local uniqueness and referential guards even for resigned employees. It exercises competing employee moves, manager resignation and duplicate updates. `session-http.test.mjs` checks the earlier list/create routes. The popup runner revisits both direct URLs and checks the edit values. The standalone create runner saves on the direct route for both tenants at both widths. |
+| No7 department popup | NC · #69 local | **Pass.** `department-popup-browser.mjs` opens create/edit on a filtered list, checks initial focus, Tab wrap, Escape/close and focus restoration, required/duplicate/manager errors, single submission and list refresh with filter/page preservation or page correction. It also checks edit load/retry, lost acknowledgement, expired session, delete, 390px and 200% CSS zoom. The normal direct create/edit URLs still open the shared form. |
+| No8 employee list, search and details | BB · #11 / PR #15, #44 / PR #53 | **Pass with fix.** `employee-search-http.test.mjs` covers code/name/email/phone, department/title, OR within skills and AND between groups, default active and explicitly empty status, lookup options, descending ID, 10/20 pagination, result fields and malformed input. Frontend coverage checks loading, empty, errors/retry, paging and stale responses. The personnel browser proved the name was missing its specified edit link before the fix and now opens the correct employee with Enter at both widths. |
+| No8 conditional deletion | BB · #45 / PR #52 | **Pass.** `employee-delete-http.test.mjs` checks attendance and all leave statuses, manager NULL, dependent skills, avatar cleanup, rollback, competing writes, cross-tenant IDs and session invalidation. The personnel browser rejects deletion of a seeded employee with history, cancels with Escape and checks focus, then deletes the new employee, keeps the email filter, shows the empty state and verifies the removed employee's session is rejected. Frontend tests cover lost acknowledgement and last-page correction. |
+| No9 registration and invitation | BB · #46 / PR #51 · No13 via PR #23 | **Pass with loopback SMTP.** `employee-registration-http.test.mjs` checks confirm without write, form allowlists and boundaries for personal/work fields, dates, catalogue/tenant options, default leave and avatar type/size, transactional employee and skills, auto/manual code and duplicate-email races, rejection and rollback. It verifies the 72-hour token, inactive credentials until setup, SMTP after commit and employee persistence on delivery failure. The personnel browser keeps fields on back, takes the link from accepted TLS SMTP, sets the password, rejects replay and signs in. |
+| No10 edit and employment status | BB · #54 / PR #60 | **Pass.** `employee-edit-http.test.mjs` checks own-vs-duplicate code/email, shared field rules, resignation date and manager constraints, protected columns, skill replacement, avatar lifecycle, stale snapshots, rollback and competing updates/deletes/punches/leave. Resignation preserves history and revokes login/session/link. `employee-edit-browser.mjs` checks scoped edit, duplicate email, back and save, retained draft, saved photo and status after reload, retired list filtering and lost result recovery at both widths. |
+| No10 invitation resend and password reset | BB · #55 / PR #59 · No13 via PR #23 | **Pass with loopback SMTP.** `employee-password-resend-http.test.mjs` verifies active-only invite/reset selection, saved recipient, new token and 72-hour expiry, previous token rejection, old password valid until reset, SMTP after commit, rejection/acknowledgement loss, rollback and serialized concurrent mutations. The browser checks confirmation, keyboard cancel, dirty/stale guards and login around reset. External inbox delivery was not run. |
+| No17 self-profile | BB · #67 local | **Pass.** `employee-profile-http.test.mjs` checks own-row read-only work data, ID/field spoofing, role/CSRF, validation, phone clearing, no-file and shared-avatar retention, replacement and rollback. It revalidates employee and company HR status, including lock waits. The profile browser follows Home and the header menu, edits phone/photo, checks immediate header refresh and persistence across reload/login, and checks invalid input, lost response, CSRF and expiry. The personnel browser also opens the newly registered employee's profile. |
+| No17 self-password change | BB · #68 local | **Pass.** `employee-password-change-http.test.mjs` checks the current password, new and confirmation rules, malformed values, throttling, secret-free responses, concurrent writes, rollback and session failures. It verifies password hash replacement, ID rotation and rejection of the old session. The browser checks keyboard validation, separate drafts, committed and uncertain results, logout and old/new login at 1440px and 390px, plus a 200% zoom check. |
+| Shared Member B access and data rules | BB and NC as above · #33 / PR #42 and auth foundations | **Pass.** Feature HTTP, login, session and shared-upload suites exercise HR/NV/Admin/anonymous, locked HR, resigned/inactive identities, differently scoped tenants, CSRF, invalid IDs/fields, malformed requests and avatar path constraints. Existing HTTP and PHP mail checks verify response redaction and loopback transport. |
+
+### Local results
+
+| Check | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Focused Member B and shared regressions (14 HTTP suites, SMTP and UI tokens, TAP parents included) | 235 | 0 | 0 |
+| Broader run (22 HTTP suites, inactive-HR batch, SMTP and UI tokens, TAP parents included) | 622 | 7 | 0 |
+| Foundation API smoke on separate healthy and unavailable listeners | 4 | 0 | 0 |
+| Frontend suite | 258 | 0 | 0 |
+| PHP syntax / PHP check scripts | 118 / 9 | 0 | 0 |
+| Member B Playwright runners below | 6 | 0 | 0 |
+| Supplemental standalone No7 create browser checks | 98 (49 at each width) | 0 | 0 |
+
+The broader run failed outside Member B. In `tests/hr-profile-http.test.mjs:141` and
+`tests/inactive-users-batch.test.mjs:146,295`, Windows returned `EPERM` during file-symlink setup.
+The batch also reported two count mismatches, one at line 163 during unlink failure and one at
+line 353 during log rotation. Both expected one deleted fixture user and observed two after
+earlier setup failures. The seven TAP failures include those five leaf cases and their two parents.
+
+ESLint, frontend and browser-script formatting, production build, Composer strict validation,
+locked install verification, actionlint 1.7.7 and `git diff --check` passed. Network access blocked
+a fresh Composer dependency download and npm install. The checks used a locally installed PHPMailer
+v7.5.2 matching the locked source reference and frontend dependencies copied from a checkout with
+an identical `package-lock.json`. Composer audit initially exited 100 because the Packagist advisory endpoint
+was unreachable. A coordinator rerun of composer audit --locked found no advisories. A fresh dependency install, remote CI, acceptance on
+merged `main`, and external inbox delivery are pending. The browser evidence is from Chromium.
+
+The first personnel browser run with a name-link assertion failed on `1a094ec` because the name
+rendered as plain text. With the link restored, the browser verified the edit target and the rest
+of the journey on 1440px and 390px. Raw logs for this Orca worktree are under `.local/issue70/`.
+
+### Reproduce
+
+The run used Windows, MySQL 8.0.46 on `127.0.0.1:33670`, PHP 8.2.37 with GD/PDO MySQL,
+Node 22.24.0, and headless Edge 159.0.4402.78. Use a fresh, disposable MySQL instance
+with schema create/drop and access to its own Performance Schema lock-wait rows. With
+the portable MySQL `bin` on PATH, start the service from the repository root in a dedicated terminal.
+
+```powershell
+# Run once against a new, empty directory.
+New-Item -ItemType Directory -Force .local/issue70/db | Out-Null
+mysqld --no-defaults --initialize-insecure --datadir="$PWD/.local/issue70/db" --console
+mysqld --no-defaults --datadir="$PWD/.local/issue70/db" --bind-address=127.0.0.1 --port=33670 --mysqlx=OFF --local-infile=OFF --console
+```
+
+With PHP 8.2, Node 22, Composer and OpenSSL on PATH, run these commands from the repository root.
+Set `PHP_BIN` and `OPENSSL_BIN` if the executables are outside PATH. The fixture account below is
+specific to the new instance. Use an installed Chromium binary or set `BROWSER_PATH` and
+`PLAYWRIGHT_CHANNEL` as shown for Edge. Keep ports 5267–5269 free.
+
+```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '33670'
+$env:DB_USER = 'root'
+$env:DB_PASSWORD = ''
+$env:BROWSER_PATH = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+$env:PLAYWRIGHT_CHANNEL = 'msedge'
+$env:PLAYWRIGHT_MODULE = "$PWD/final-frontend/node_modules/playwright"
+
+composer validate --strict --working-dir=final-api
+composer install --working-dir=final-api --no-interaction --prefer-dist --no-progress
+composer audit --locked --working-dir=final-api
+npm.cmd --prefix final-frontend ci
+npm.cmd --prefix final-frontend install --no-save --package-lock=false @playwright/test
+
+$member = @(
+  'company-settings', 'department-management', 'employee-search', 'employee-delete',
+  'employee-registration', 'employee-edit', 'employee-password-resend',
+  'employee-profile', 'employee-password-change', 'employee-password', 'login', 'session',
+  'shared-upload', 'employee-attendance'
+) | ForEach-Object { "tests/$_-http.test.mjs" }
+node --test --test-concurrency=2 $member tests/mail-smtp.test.mjs tests/ui-tokens.test.mjs
+
+$http = (Get-ChildItem tests/*http.test.mjs | Where-Object Name -ne 'api-http.test.mjs').FullName
+node --test --test-concurrency=2 $http tests/inactive-users-batch.test.mjs tests/mail-smtp.test.mjs tests/ui-tokens.test.mjs
+
+npm.cmd --prefix final-frontend test
+npm.cmd --prefix final-frontend run lint
+npm.cmd --prefix final-frontend run format:check
+npm.cmd --prefix final-frontend run build
+node final-frontend/node_modules/prettier/bin/prettier.cjs --config final-frontend/.prettierrc.json --check tests/personnel-regression-browser.mjs
+
+node tests/personnel-regression-browser.mjs
+node tests/department-popup-browser.mjs
+node tests/employee-edit-browser.mjs
+node tests/employee-password-resend-browser.mjs
+node tests/employee-profile-browser.mjs
+node tests/employee-password-change-browser.mjs
+
+foreach ($file in (git ls-files '*.php')) {
+  php -l $file
+  if ($LASTEXITCODE -ne 0) { throw "PHP syntax failed for $file" }
+}
+foreach ($check in 'config','database','mail','work-time','shared-define','hr-registration-validation',
+                   'hr-forgot-password-rate','hr-temporary-password','hr-password-change-validation') {
+  php "tests/$check.php"
+  if ($LASTEXITCODE -ne 0) { throw "PHP check failed for $check" }
+}
+actionlint .github/workflows/ci.yml
+git diff --check
+```
+
+The supplemental standalone check in this worktree runs with
+`node .local/issue70-department-standalone.mjs`. This private runner reuses the #69 handoff script
+and the tracked `tests/department-create-browser.js`, with a fresh schema and Vite on port 5269.
+
+For the separate foundation HTTP smoke, start two PHP listeners on the same disposable test service.
+Use the existing fixture to create the healthy schema, and configure the second server with an unused
+schema name. Start both from the root in separate shells with the DB environment above. Then run the test
+from a third shell. Stop both PHP listeners and drop the fixture afterward.
+
+```powershell
+# Healthy listener
+$env:DB_NAME = 'hrm_company_settings_test_770077007700'
+$env:CORS_ORIGINS = 'http://127.0.0.1:5173,http://localhost:5173'
+php tests/company-settings-fixture.php create
+php -S 127.0.0.1:33671 -t final-api/web
+# Unavailable database listener, in a separate shell
+$env:DB_NAME = 'hrm_issue70_missing'
+php -S 127.0.0.1:33672 -t final-api/web
+# Test, in a third shell
+$env:API_TEST_URL = 'http://127.0.0.1:33671'
+$env:API_DOWN_TEST_URL = 'http://127.0.0.1:33672'
+node --test tests/api-http.test.mjs
+# Cleanup after stopping both listeners, in the healthy listener shell
+php tests/company-settings-fixture.php drop
+mysqladmin --no-defaults -h 127.0.0.1 -P 33670 -u root shutdown
+```
+
+For a manual pass, change the annual leave default, create an employee and open their profile after
+using the mock inbox link. Verify the read-only work details, save a phone and photo, reload, then
+change the password and try signing in with both passwords. Repeat at 1440px and 390px.
+In the HR directory, search for the employee and use the name to open edit. Confirm delete
+cancellation and focus restoration before deleting the fixture employee, and compare with one
+who has attendance or leave. Repeat No7's popup from a filtered later page, and open its direct URLs.
+
 ## Backend checks
 
 ### Employee self-profile (No17, issue #67)

@@ -478,6 +478,7 @@ UI offers a fresh list read to verify the result.
 `/hr/employees` uses the authenticated API client. The endpoints require an active HR session
 revalidated against the database. The server scopes employee and department data to that session's
 company. Supplying `company_id` in a query has no effect.
+The employee name and the **Sửa** action both open `/hr/employees/:id/edit`.
 
 | GET `employees` query | Accepted values |
 | --- | --- |

@@ -133,14 +133,20 @@
 
 ## Checklist chi tiết B
 
+Kết quả [hồi quy #70](testing.md#member-b-personnel-regression-issue-70) áp dụng cho working tree
+`test/t5-b-hrm-personnel-regression` tại `1a094ec` và bản sửa liên kết No8. Nghiệm thu chính thức
+trên `main` và CI từ xa chờ tích hợp #67/#68/#69. Các mục **Hồi quy cục bộ** ghi nhận kết quả
+đã chạy. Các mục nghiệp vụ bên dưới là checklist dùng khi nghiệm thu chính thức.
+
 ### No17 — Hồ sơ của tôi · BB · T5
 
 - [x] **#68 / B10 — đổi mật khẩu:** form riêng trong `/employee/profile` giữ bản nháp điện thoại và ảnh. API xác thực phiên NV và CSRF, kiểm tra lại NV/HR dưới lock, lưu Argon2id và xoay ID phiên sau commit. Link đặt lại đang chờ tiếp tục theo No13. [Hợp đồng API](development.md#employee-password-change-no17-issue-68)
-- [ ] **Nghiệm thu #68:** chờ điều phối viên nghiệm thu. [Lệnh kiểm thử và kết quả cục bộ](testing.md#employee-password-change-no17-issue-68)
+- [x] **Hồi quy cục bộ #68:** HTTP và Playwright desktop/mobile/bàn phím xác nhận đổi mật khẩu, đổi ID phiên, giữ bản nháp và đăng nhập bằng mật khẩu mới. [Bằng chứng #70](testing.md#evidence-matrix)
 
 ### No6 — Cấu hình công ty · BB · T4
 
-- **Issue #34 / PR #41 (đã merge):** Màn `/hr/company` và [API No6](development.md#hr-company-settings-no6) đã có trên main. Kiểm thử tự động kiểm tra hai công ty, phiên HR/CSRF, dữ liệu lưu, no-op không đổi timestamp, lịch sử chấm công và hạn mức phép hiện có. Nghiệm thu trình duyệt desktop/mobile theo dõi riêng.
+- **Issue #34 / PR #41 (đã merge):** Màn `/hr/company` và [API No6](development.md#hr-company-settings-no6) đã có trên main.
+- [x] **Hồi quy cục bộ #70:** HTTP xác nhận quyền, validation, lịch sử công và hạn mức cũ. Playwright desktop/mobile/bàn phím xác nhận luồng sửa, lưu, tải lại và phép mặc định cho nhân viên mới. [Bằng chứng #70](testing.md#evidence-matrix)
 - [ ] **Mục tiêu/quyền:** HR chỉ công ty từ session, không nhận id form/URL; mã công ty chỉ đọc. Nhập → xác nhận → hoàn tất.
 - [ ] **DB/backend:** đọc/update companies, chỉ các cột cấu hình; không tính lại số phút công đã lưu trước thay đổi.
 - [ ] **Frontend:** tên, giờ làm, hai đầu nghỉ trưa, số phút grace, checkbox ngày ISO 1–7, phép năm; giữ giá trị khi quay lại.
@@ -152,7 +158,8 @@
 
 - [x] **Issue #9 — Danh sách T2:** HR mở `/hr/departments` từ Home/sidebar, GET `departments` qua session thật, scope tenant cho SELECT/COUNT/JOIN; ID giảm dần, 10/20 dòng, manager NULL và số NV status=1. Đã kiểm thử phân trang với 25/11 phòng trong DB riêng, quyền/HR khóa, input sai, loading/empty/error/retry, response cũ/đổi phiên; regression Vue → PHP → MySQL hai công ty, desktop/mobile và các checks local tương ứng CI pass. Giữ history state cho thông báo tạo theo Issue #10 bên dưới.
 - [x] **Issue #10 — Thêm T2:** `/hr/departments/new` dùng form riêng BB, manager đang làm cùng tenant hoặc NULL; POST qua HR/session/CSRF, validation kiểu dữ liệu/Unicode và thông báo No7, UNIQUE cùng công ty kể cả hai PHP workers đồng thời. Lưu thành công quay danh sách thật; lỗi giữ form, response cũ không tác động phiên mới, kết quả ghi chưa xác định yêu cầu kiểm tra danh sách. Backend/frontend tests và browser hai công ty desktop/mobile pass; không triển khai sửa/xóa, bộ lọc T4 hoặc popup NC.
-- **Issue #35 — Hoàn thiện BB T4.** Tìm kiếm mã/tên, sửa qua route riêng và xóa có điều kiện đã nối vào API HR. Test HTTP dùng dữ liệu hai công ty và kiểm tra ghi đồng thời. Kết quả Playwright desktop/mobile chờ nghiệm thu. [Hợp đồng No7](development.md#department-management-no7) · [Kiểm thử](testing.md#department-management-tests-no7)
+- **Issue #35 / PR #40 — Hoàn thiện BB T4.** Tìm kiếm mã/tên, sửa qua route riêng và xóa có điều kiện đã nối vào API HR. [Hợp đồng No7](development.md#department-management-no7)
+- [x] **Hồi quy cục bộ #70 (BB và NC #69):** HTTP và Playwright xác nhận CRUD, URL trực tiếp, bộ lọc/phân trang, popup và focus trên desktop/mobile. [Bằng chứng #70](testing.md#evidence-matrix)
 - [ ] **Mục tiêu/quyền:** HR quản lý phòng ban cùng tenant. T2 danh sách/thêm; T4 sửa và hoàn chỉnh tìm/xóa/validation; popup thêm/sửa là NC.
 - [ ] **DB/backend:** departments + employees cùng công ty; keyword code/name LIKE, ID giảm dần, 10/20 dòng; số NV chỉ status=1; manager cho phép NULL, chọn NV đang làm của công ty (không bắt buộc thuộc chính phòng đó).
 - [ ] **Frontend:** bảng mã/tên/trưởng phòng/số NV; form thêm/sửa route riêng cho BB; NC chuyển thành popup trên danh sách, lỗi giữ popup mở; xác nhận xóa.
@@ -163,7 +170,8 @@
 ### No8 — Nhân viên tìm kiếm · BB · T2/T4
 
 - [x] **Issue #11 — Danh sách T2 (PR #15):** `/hr/employees`, GET `employees` lấy NV đang làm từ DB; JOIN phòng/kỹ năng cùng tenant, ID giảm dần, phân trang 10/20; HR/session/tenant enforced. Tests backend/frontend kiểm tra quyền, tenant, phân trang và trạng thái tải/lỗi. Bộ lọc đầy đủ, sửa/xóa vẫn thuộc T4.
-- **Issue #45 — Xóa có điều kiện T4.** HR xác nhận xóa trên danh sách và giữ nguyên bộ lọc đang áp dụng. API giữ lịch sử chấm công và nghỉ phép, gỡ tham chiếu trưởng phòng trong giao dịch và dọn ảnh nhân viên sau commit. [Hợp đồng No8](development.md#conditional-employee-deletion) · [Kiểm thử](testing.md#employee-directory-tests-no8)
+- **Issue #44/#45 / PR #53/#52 — Tìm kiếm và xóa có điều kiện T4.** HR xác nhận xóa trên danh sách và giữ nguyên bộ lọc đang áp dụng. API giữ lịch sử chấm công và nghỉ phép, gỡ tham chiếu trưởng phòng trong giao dịch và dọn ảnh nhân viên sau commit. [Hợp đồng No8](development.md#conditional-employee-deletion)
+- [x] **Hồi quy cục bộ #70:** HTTP xác nhận lọc/phân trang và chặn xóa khi còn lịch sử. Playwright xác nhận mở hồ sơ bằng tên NV, hủy/xóa bằng bàn phím, giữ từ khóa và hiển thị danh sách trống. [Bằng chứng #70](testing.md#evidence-matrix)
 - [ ] **Mục tiêu/quyền:** HR xem/sửa/xóa nhân viên của công ty. T2 danh sách cơ bản từ DB; T4 đầy đủ bộ lọc, thao tác, phân trang.
 - [ ] **DB/backend:** employees JOIN departments, employee_skills/skills; lọc tenant bắt buộc; keyword code/name/email/phone, department, job_title; kỹ năng EXISTS IN (ít nhất một kỹ năng chọn), status IN; mặc định đang làm; ID giảm dần, 10/20 dòng.
 - [ ] **Frontend:** tổng kết quả, bảng mã/tên/link sửa/phòng/chức danh/level/kỹ năng/hợp đồng/ngày vào/trạng thái, bộ lọc từ DB/define.php; không viết cứng dữ liệu nhân sự.
@@ -173,6 +181,8 @@
 
 ### No9 — Đăng ký nhân viên · BB · T4
 
+- [x] **Hồi quy cục bộ #70 (#46 / PR #51):** HTTP và Playwright xác nhận tạo nhân viên, hạn mức mặc định, lời mời qua SMTP loopback, dùng link No13 một lần và đăng nhập NV. [Bằng chứng #70](testing.md#evidence-matrix)
+- [ ] **Hộp thư thật:** chờ chạy trên hộp thư được phép.
 - [ ] **Mục tiêu/quyền:** HR tạo NV trong tenant, gửi email mời đặt password; nhập → xác nhận → hoàn tất.
 - [ ] **DB/backend:** employees + employee_skills trong transaction; password=NULL, status=1, token random 64 ký tự/hạn72h. Code trống tự sinh NV+4 số theo max của công ty, trong transaction và xử lý UNIQUE khi đồng thời.
 - [ ] **Frontend:** đủ thông tin cá nhân/công việc/kỹ năng; phòng tenant từ DB, skills theo sort_order; phép mặc định của companies; bước xác nhận giữ dữ liệu khi sửa lại.
@@ -183,6 +193,8 @@
 
 ### No10 — Sửa nhân viên · BB · T4
 
+- [x] **Hồi quy cục bộ #70 (#54/#55 / PR #60/#59):** HTTP và Playwright xác nhận sửa/nghỉ việc, giữ lịch sử, thay ảnh, gửi lại lời mời hoặc đặt lại mật khẩu qua SMTP loopback và xử lý khi mất phản hồi. [Bằng chứng #70](testing.md#evidence-matrix)
+- [ ] **Hộp thư thật:** chờ chạy trên hộp thư được phép.
 - [ ] **Mục tiêu/quyền:** HR sửa đúng nhân viên tenant; ID không tồn tại/công ty khác xử lý không tồn tại. Nhập → xác nhận → hoàn tất.
 - [ ] **DB/backend:** cập nhật cột cho phép của employees, thay employee_skills trong transaction; không đổi company_id theo form; giữ password khi sửa thông tin.
 - [ ] **Frontend #54:** tái sử dụng form No9, bổ sung trạng thái/ngày nghỉ, giữ ảnh cũ nếu không upload.
@@ -201,6 +213,7 @@ Hợp đồng gửi lại #55 và lệnh kiểm thử SMTP loopback nằm trong
 
 ### No17 — Hồ sơ NV · BB · T5
 
+- [x] **Hồi quy cục bộ #70 (#67/#68):** HTTP và Playwright xác nhận thông tin công việc chỉ đọc, lưu số điện thoại/ảnh, đồng bộ header, đổi mật khẩu độc lập và mất quyền khi phiên hết hiệu lực. [Bằng chứng #70](testing.md#evidence-matrix)
 - [ ] **Mục tiêu/quyền:** NV đang làm, HR hoạt động; chỉ bản thân, tenant/eid từ session.
 - [ ] **DB/backend:** JOIN công ty/phòng/kỹ năng cho thông tin đọc; chỉ UPDATE phone/avatar; form password riêng, verify hiện tại/hash mới/regenerate session ID.
 - [ ] **Frontend:** công việc chỉ đọc; hai form phone/avatar và đổi mật khẩu, thông báo/lỗi riêng; không cho sửa email/mã/phòng/trạng thái.
@@ -325,7 +338,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 
 - [ ] **Issue #18 — Mail dùng chung:** đã có SMTP/TLS PHPMailer, cấu hình, API/result contract, link SPA và test tự động; [hướng dẫn A/B/C](development.md#shared-email-service), [test mailbox thủ công](testing.md#mail-tests-and-real-smtp-verification). Mailbox No3 đã được cho phép; lần gửi thật trả502, chẩn đoán không gửi mail phát hiện DNS hostname SMTP lỗi. Chưa nghiệm thu inbox; không đánh dấu hoàn tất T4.
 - [ ] **A:** No1 quên mật khẩu, No13, No2 danh sách/khóa/mở/xóa/reset, No4 kích hoạt và No3 đăng ký đã triển khai/kiểm thử local; No3→No4→Login controlled đã nối upload B/mail chung. Còn review/phát hành No3, inbox thật (SMTP DNS) và No5/T5; session/CSRF/quyền đã tích hợp.
-- [ ] **B:** No6 cấu hình; No7 sửa và đầy đủ BB (popup vẫn NC); No8 đầy đủ bộ lọc/thao tác; No9/No10 đăng ký/sửa NV và mail mời/gửi lại; phối hợp token72h.
+- [x] **B — hồi quy cục bộ:** No6 cấu hình, No7 BB, No8 tìm kiếm/xóa, No9/No10 đăng ký/sửa NV và email với token 72 giờ qua SMTP loopback. [Kết quả #70](testing.md#member-b-personnel-regression-issue-70)
 - [ ] **C:** No11 lưới tháng/tổng/sửa công BB; No14 công/lịch sử và Home nhanh; No16 tạo đơn/tính phép; No12 duyệt/từ chối/mail, chống trùng/vượt phép và sai tenant.
 - [ ] **Hồ sơ chung:** PHP + Vue đã ghép, SQL cập nhật, checklist theo A/B/C, danh sách lỗi còn lại.
 
@@ -333,11 +346,10 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 
 - [ ] **A BB:** No5 hồ sơ HR/đổi password; sửa lỗi, tích hợp, kiểm thử; review C.
 - [x] **A NC tùy chọn (#63):** batch CLI đã triển khai/kiểm thử cục bộ sau BB; scheduler mới có hướng dẫn, chưa bật.
-- [ ] **B BB:** No17 hồ sơ NV/đổi password; sửa lỗi/tích hợp/kiểm thử; review A.
-  - #67 phần hồ sơ NV có [hướng dẫn kiểm thử](testing.md#employee-self-profile-no17-issue-67) để nghiệm thu riêng.
-- [ ] **B NC tùy chọn:** popup thêm/sửa No7 (#69), có form chung với URL trực tiếp và kiểm thử
-  trên API cục bộ. Chờ nghiệm thu. [Hợp đồng No7](development.md#department-management-no7) ·
-  [Kiểm thử](testing.md#department-management-tests-no7)
+- [x] **B BB — hồi quy cục bộ:** No17 hồ sơ NV và đổi mật khẩu (#67/#68). [Kết quả #70](testing.md#member-b-personnel-regression-issue-70)
+- [x] **B NC tùy chọn — hồi quy cục bộ:** popup thêm/sửa No7 (#69) dùng chung form với URL trực tiếp.
+  [Hợp đồng No7](development.md#department-management-no7) · [Kết quả #70](testing.md#evidence-matrix)
+- [ ] **B #70 — nghiệm thu trên `main`:** chờ tích hợp #67/#68/#69, review A và xác minh CI từ xa.
 - [ ] **C BB:** No15 đơn cá nhân/hủy/phép còn; sửa lỗi/tích hợp/kiểm thử; review B.
 - [x] **C NC tùy chọn:** popup sửa công No11 và export CSV.
 - [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.
