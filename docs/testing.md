@@ -43,6 +43,40 @@ password `Demo@123`. Open **Hồ sơ của tôi** in the account menu, verify th
 save a leading-zero phone and a JPG or PNG, then refresh and sign in again. Try an invalid
 phone, a GIF, and a save after the fixture account is deactivated.
 
+### Employee password change (No17, issue #68)
+
+Use the same localhost MySQL 8 setup as the self-profile checks above, with PHP Argon2id support
+and Composer dependencies installed. The tests own their database schemas, PHP sessions and
+temporary API copies. Failure injection for commit, rollback and native session handling runs
+only inside those copies.
+
+```powershell
+php tests/hr-password-change-validation.php
+node --test --test-concurrency=2 tests/employee-password-change-http.test.mjs tests/employee-profile-http.test.mjs tests/login-http.test.mjs tests/session-http.test.mjs tests/employee-password-http.test.mjs tests/employee-password-resend-http.test.mjs tests/hr-password-change-http.test.mjs
+npm --prefix final-frontend test
+npm --prefix final-frontend run lint
+npm --prefix final-frontend run format:check
+npm --prefix final-frontend run build
+node tests/employee-password-change-browser.mjs
+```
+
+The browser script uses Playwright and Vite on loopback port 5268. At 1440px and 390px, open
+**Hồ sơ của tôi** as the disposable employee and prepare a phone and avatar draft. Use the
+keyboard to submit mismatched confirmation, then try an incorrect current password. Submit a
+valid change and verify both drafts, the success message and continued profile access. Sign
+out and verify the old password fails and the new password works. The browser fixture also
+simulates lost and malformed acknowledgements after a real commit.
+
+Local verification on Windows used PHP 8.2.37, MySQL 8.0.46, Node 22 for HTTP/Playwright,
+and Edge Chromium. The seven HTTP suites above reported 187 passes, including 23 for #68.
+The employee edit and registration regression suites reported 15 more passes. The shared PHP
+policy suite reported 39 passes and the frontend suite reported 256 passes. The #68 browser script
+reported 19 checks, including a 200% zoom check. The employee profile and HR password-change
+browser regressions reported 16 and 29 checks respectively. PHP syntax, strict Composer
+validation, ESLint, Prettier, production build, actionlint and `git diff --check` passed.
+Composer audit could not reach Packagist from the sandbox. Coordinator acceptance and remote CI
+are pending.
+
 ### Inactive HR cleanup batch (Issue #63)
 
 #61 (PR #64) and #62 (PR #65) were verified merged into `main` before this branch was created.

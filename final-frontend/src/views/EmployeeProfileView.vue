@@ -8,6 +8,7 @@ import BaseField from '../components/common/BaseField.vue'
 import BaseInput from '../components/common/BaseInput.vue'
 import BaseLoading from '../components/common/BaseLoading.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
+import PasswordChangeForm from '../components/profile/PasswordChangeForm.vue'
 import { useEmployeeProfile } from '../composables/employee-profile.js'
 import { workspaceAvatar } from '../navigation/workspace.js'
 import { API_BASE_URL } from '../services/api.js'
@@ -16,7 +17,7 @@ import { useAuthStore } from '../stores/auth.js'
 const auth = useAuthStore()
 const sessionKey = () => {
   const owner = auth.identity
-  return owner?.role === 'employee' && !auth.loading
+  return owner?.role === 'employee'
     ? [owner.id, owner.company_id, owner.logged_in_at, auth.invalidationVersion].join(':')
     : null
 }
@@ -60,6 +61,7 @@ const details = computed(() => {
 const form = ref(null)
 const feedback = ref(null)
 const picker = ref(null)
+const changingPassword = ref(false)
 function clearPicker() {
   if (picker.value) picker.value.value = ''
 }
@@ -70,13 +72,14 @@ function cancel() {
   form.value?.querySelector('#employee-profile-phone')?.focus()
 }
 async function submit() {
-  if (pending.value) return
+  if (auth.loading || pending.value || changingPassword.value) return
   await save()
   await nextTick()
   const target = form.value?.querySelector('[aria-invalid="true"]') || feedback.value
   target?.focus()
 }
 async function reload() {
+  if (auth.loading || changingPassword.value) return
   await load()
   await nextTick()
   feedback.value?.focus()
@@ -152,16 +155,24 @@ async function reload() {
               v-if="needsReload"
               variant="secondary"
               :loading="pending === 'load'"
+              :disabled="auth.loading || changingPassword"
               @click="reload"
               >Tải lại hồ sơ</BaseButton
             >
             <template v-else>
               <BaseButton variant="secondary" :disabled="!!pending" @click="cancel">Hủy</BaseButton>
-              <BaseButton type="submit" :loading="pending === 'save'">Cập nhật</BaseButton>
+              <BaseButton
+                type="submit"
+                :loading="pending === 'save'"
+                :disabled="auth.loading || changingPassword"
+              >
+                Cập nhật
+              </BaseButton>
             </template>
           </div>
         </form>
       </BaseCard>
+      <PasswordChangeForm role="employee" :disabled="!!pending" @busy="changingPassword = $event" />
     </template>
   </div>
 </template>

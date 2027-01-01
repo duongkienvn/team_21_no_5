@@ -153,6 +153,31 @@ upload. An unconfirmed commit preserves possible file references and returns `ou
 The profile page asks for a canonical reload before another write and applies the returned
 session metadata to the header. The contact form owns its own draft and feedback.
 
+## Employee password change (No17, issue #68)
+
+| Route | Input | Successful `data` |
+| --- | --- | --- |
+| `POST employee-password-change` | Employee session, `X-CSRF-Token`, JSON with exactly `current_password`, `new_password`, `confirm_password` | Canonical auth payload after session rotation |
+
+The new password must contain 8–32 Unicode code points, a Unicode letter and an ASCII digit.
+The confirmation must match and the new password must differ from the stored credential. Each
+field must be valid UTF-8, at most 4096 bytes and contain no NUL. Passwords are compared as entered.
+The endpoint permits five attempts per 600 seconds per native session using a dedicated bucket
+that survives rotation. A throttled request returns 429 with `Retry-After`.
+
+The employee transaction locks the row, checks active employee and HR status, verifies the latest
+hash and updates exactly one row. Only the password and its update timestamp are written. This
+serializes self-service changes and reset-link consumption through the employee row lock. Pending
+token and expiry columns keep the existing issuance and consumption lifecycle.
+
+Field errors return 422. A confirmed rollback returns 503 with `password_change_unavailable`
+and permits a deliberate retry. Unconfirmed commit or rollback returns 503 with `outcome_unknown`.
+An acknowledged password change whose session cannot be renewed returns 403 with
+`invalid_session` and `password_session_failed`, advising login with the new password.
+On an uncertain or malformed response, the UI clears the password fields and requires
+reauthentication before submitting again. Success displays **Đã đổi mật khẩu.**, updates
+the Pinia auth state and preserves the contact form's phone and avatar draft.
+
 ## HR profile (No5, Issue #61)
 
 `/hr/profile` is an HR-only child of WorkspaceLayout. Registering `hr-profile` enables the existing

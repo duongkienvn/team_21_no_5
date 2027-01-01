@@ -61,7 +61,7 @@ try {
   await page.waitForURL('**/employee/profile')
   await phone.waitFor()
   check(await page.locator('dd').filter({ hasText: 'employee01@example.test' }).count() === 1, 'Canonical work data is read-only')
-  check(await page.locator('main form input').count() === 2, 'Only phone and avatar are editable')
+  check(await page.locator('main form').filter({ has: phone }).locator('input').count() === 2, 'Contact form only edits phone and avatar')
 
   await phone.fill('abc')
   await phone.press('Enter')

@@ -110,7 +110,7 @@
 - [x] **#61 / A9 — frontend:** `/hr/profile`, My Profile trong header; email chỉ đọc, tên, chọn/preview ảnh, loading/lỗi/success, đọc lại khi mất phản hồi, responsive/keyboard. Dùng shared auth/upload/header, không có dependency/schema mới.
 - [x] **#61 / A9 — validation:** tên bắt buộc, tối đa 50 code point Unicode, chặn malformed/control; jpg/jpeg/png/gif tối đa 2 MiB kiểm MIME/decode/extension qua helper HR. Không chọn ảnh giữ ảnh cũ.
 - [x] **#61 / A9 — kiểm thử:** HTTP với hai tenant/ba role, session/CSRF, forged fields, biên Unicode/file, rollback/commit không chắc chắn, shared/symlink avatar, hai worker và Admin lock/delete; frontend và browser desktop/mobile. [Lệnh và kết quả](testing.md#hr-profile-no5-issue-61).
-- [x] **#62 / A10 — đổi mật khẩu:** form current/new/confirm riêng trong `HrPasswordChangeForm.vue`, POST `hr-password-change`; verify credential mới nhất dưới lock, Argon2id, giữ profile/reset flags. Commit xác nhận rồi regenerate ID/persist phiên, giữ giờ đăng nhập/CSRF; lỗi sau commit hướng dẫn đăng nhập lại. Không tự retry kết quả chưa rõ, kể cả HTTP 2xx hỏng; secrets chỉ ở RAM của form và được xóa đúng lifecycle.
+- [x] **#62 / A10 — đổi mật khẩu:** form current/new/confirm riêng trong `PasswordChangeForm.vue`, POST `hr-password-change`; verify credential mới nhất dưới lock, Argon2id, giữ profile/reset flags. Commit xác nhận rồi regenerate ID/persist phiên, giữ giờ đăng nhập/CSRF; lỗi sau commit hướng dẫn đăng nhập lại. Không tự retry kết quả chưa rõ, kể cả HTTP 2xx hỏng; secrets chỉ ở RAM của form và được xóa đúng lifecycle.
 - [x] **No5 hoàn tất nghiệm thu local:** #61 đã merge PR #64; cả thông tin tài khoản và đổi mật khẩu đã kiểm chứng HTTP/transaction/session, frontend và browser desktop/mobile/keyboard. Giữ draft tên/avatar khi đổi mật khẩu. [Kết quả và giới hạn](testing.md#hr-password-change-no5-issue-62); chưa tuyên bố remote CI/phát hành hay toàn bộ T5 hoàn tất.
 
 ### No13 — NV đặt mật khẩu · BB · T4
@@ -132,6 +132,11 @@
 - [x] **Phụ thuộc/phạm vi:** tái dùng No3/No4 và helper avatar B; email cũ được dùng lại với company code mới, code công ty cũ có thể vẫn bị giữ. Xóa companies hoặc gán lại code cần quyết định riêng, chưa triển khai.
 
 ## Checklist chi tiết B
+
+### No17 — Hồ sơ của tôi · BB · T5
+
+- [x] **#68 / B10 — đổi mật khẩu:** form riêng trong `/employee/profile` giữ bản nháp điện thoại và ảnh. API xác thực phiên NV và CSRF, kiểm tra lại NV/HR dưới lock, lưu Argon2id và xoay ID phiên sau commit. Link đặt lại đang chờ tiếp tục theo No13. [Hợp đồng API](development.md#employee-password-change-no17-issue-68)
+- [ ] **Nghiệm thu #68:** chờ điều phối viên nghiệm thu. [Lệnh kiểm thử và kết quả cục bộ](testing.md#employee-password-change-no17-issue-68)
 
 ### No6 — Cấu hình công ty · BB · T4
 
