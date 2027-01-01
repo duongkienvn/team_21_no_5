@@ -75,6 +75,11 @@ export const featureRoutes = {
   ],
   employee: [
     {
+      path: 'profile',
+      name: 'employee-profile',
+      component: () => import('../views/EmployeeProfileView.vue'),
+    },
+    {
       path: 'leave',
       name: 'employee-leave',
       component: () => import('../views/EmployeeLeaveHistoryView.vue'),

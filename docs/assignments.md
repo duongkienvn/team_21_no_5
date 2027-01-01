@@ -329,6 +329,7 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - [ ] **A BB:** No5 hồ sơ HR/đổi password; sửa lỗi, tích hợp, kiểm thử; review C.
 - [x] **A NC tùy chọn (#63):** batch CLI đã triển khai/kiểm thử cục bộ sau BB; scheduler mới có hướng dẫn, chưa bật.
 - [ ] **B BB:** No17 hồ sơ NV/đổi password; sửa lỗi/tích hợp/kiểm thử; review A.
+  - #67 phần hồ sơ NV có [hướng dẫn kiểm thử](testing.md#employee-self-profile-no17-issue-67) để nghiệm thu riêng.
 - [ ] **B NC tùy chọn:** popup thêm/sửa No7.
 - [ ] **C BB:** No15 đơn cá nhân/hủy/phép còn; sửa lỗi/tích hợp/kiểm thử; review B.
 - [x] **C NC tùy chọn:** popup sửa công No11 và export CSV.

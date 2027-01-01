@@ -132,6 +132,27 @@ and scope every resource query using the [tenant helpers and SQL examples](authe
 Client-side navigation metadata is never backend authorization. Use PDO prepared statements and add
 cross-tenant/role tests with the feature; do not put mock success handlers in the public API.
 
+## Employee self-profile (No17, issue #67)
+
+The employee workspace links to `/employee/profile` through the existing profile menu.
+Both endpoints return the standard envelope and the usual auth payload in `data`. The
+`data.profile` object contains company, employee code, name, email, department, job title,
+level, skill names, contract type, join date, phone and avatar. The enum values are display
+labels from the shared employee catalogue. An unassigned department is returned as null.
+
+| Route | Input |
+| --- | --- |
+| `GET employee-profile` | Employee session cookie |
+| `POST employee-profile-update` | Employee session cookie, CSRF header and multipart form with `phone` and optional `avatar` |
+
+Send an empty `phone` to clear it. Nonempty phone values are trimmed and stored as strings
+of 10–11 digits starting with 0. Omitting the avatar retains the locked row's current image.
+Uploads use the shared employee JPG/JPEG/PNG policy (2 MiB). The response includes
+`avatar_cleanup` and a nullable `warning` on writes. A confirmed rollback compensates the new
+upload. An unconfirmed commit preserves possible file references and returns `outcome_unknown`.
+The profile page asks for a canonical reload before another write and applies the returned
+session metadata to the header. The contact form owns its own draft and feedback.
+
 ## HR profile (No5, Issue #61)
 
 `/hr/profile` is an HR-only child of WorkspaceLayout. Registering `hr-profile` enables the existing

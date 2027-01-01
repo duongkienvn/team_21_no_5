@@ -100,6 +100,16 @@ the previous token on resend while leaving the old password unchanged. Build the
 helper, include company code/email, and apply No9/No10 delivery-failure rules. No13 fixture verification does
 not establish real SMTP or No9/No10 end-to-end integration; those must be checked after B implements them.
 
+## Employee self-profile (#67)
+
+`GET employee-profile` and `POST employee-profile-update` require a verified employee session.
+Both derive the employee and company from that session. The POST uses the existing CSRF header
+and locks the employee row and checks the company's active HR under the same transaction.
+Successful reads and saves return refreshed session metadata for the header, including the
+current avatar. Login time, role and the native employee session identity fields follow the
+existing contract. An invalidated employee session is destroyed. See the
+[profile API and transaction details](development.md#employee-self-profile-no17-issue-67).
+
 ## HR profile updates (#61)
 
 `GET hr-profile` and `POST hr-profile-update` call `require_role('hr')`: every request revalidates the

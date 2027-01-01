@@ -9,6 +9,40 @@ cleanup below. Tests do not overwrite the demo database. Never point test setup 
 
 ## Backend checks
 
+### Employee self-profile (No17, issue #67)
+
+Run from the repository root with Node 22+, PHP with PDO MySQL, mbstring, fileinfo and GD,
+and an isolated MySQL 8 localhost instance. The endpoint tests create and drop a randomly
+named schema and use a private API copy, session files and upload directory. The database
+user needs access to its own lock waits in `performance_schema` for the revalidation check.
+
+```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '33667'  # Port of your disposable MySQL 8 instance
+$env:DB_USER = 'root'
+$env:DB_PASSWORD = ''  # Set to the disposable service's password
+# Set PHP_BIN to your test PHP executable if it is absent from PATH.
+node --test tests/employee-profile-http.test.mjs
+npm --prefix final-frontend test
+```
+
+Install the frontend dependencies and make Playwright with Chromium available. If installed
+outside the default Node lookup path, set `PLAYWRIGHT_MODULE` to its package directory.
+If using a locally installed Chromium-based browser, set `BROWSER_PATH` to its executable.
+The script starts Vite on 127.0.0.1:5267 and a private API on a free localhost port.
+
+```powershell
+node tests/employee-profile-browser.mjs
+```
+
+The browser script exercises protected navigation, keyboard access and validation focus,
+preview and cancel, duplicate submit, immediate header avatar refresh, reload and login,
+the 390px layout, lost response recovery, and session invalidation. For manual acceptance,
+sign in to the disposable seed as `employee01@example.test` with company code `technova` and
+password `Demo@123`. Open **Hồ sơ của tôi** in the account menu, verify the work details,
+save a leading-zero phone and a JPG or PNG, then refresh and sign in again. Try an invalid
+phone, a GIF, and a save after the fixture account is deactivated.
+
 ### Inactive HR cleanup batch (Issue #63)
 
 #61 (PR #64) and #62 (PR #65) were verified merged into `main` before this branch was created.
