@@ -220,9 +220,16 @@ onMounted(() => {
         <BaseAlert :variant="deleteNotice.variant" :title="deleteNotice.title" />
       </div>
       <BaseTable :columns="columns" :rows="rows" caption="Danh sách nhân viên" :loading="loading">
-        <template #cell-name="{ row }"
-          ><strong>{{ row.name }}</strong></template
-        >
+        <template #cell-name="{ row }">
+          <RouterLink
+            v-if="router.hasRoute('hr-employee-edit')"
+            class="employee-name-link"
+            :to="{ name: 'hr-employee-edit', params: { id: row.id } }"
+          >
+            {{ row.name }}
+          </RouterLink>
+          <strong v-else>{{ row.name }}</strong>
+        </template>
         <template #cell-join_date="{ row }">
           <time :datetime="row.join_date">{{ row.join_date }}</time>
         </template>
@@ -298,6 +305,11 @@ onMounted(() => {
 .employees :deep(td.cell-wrap) {
   min-width: 8rem;
   overflow-wrap: anywhere;
+}
+.employee-name-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
 }
 .employee-filters {
   display: grid;

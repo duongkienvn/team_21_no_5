@@ -132,6 +132,52 @@ and scope every resource query using the [tenant helpers and SQL examples](authe
 Client-side navigation metadata is never backend authorization. Use PDO prepared statements and add
 cross-tenant/role tests with the feature; do not put mock success handlers in the public API.
 
+## Employee self-profile (No17, issue #67)
+
+The employee workspace links to `/employee/profile` through the existing profile menu.
+Both endpoints return the standard envelope and the usual auth payload in `data`. The
+`data.profile` object contains company, employee code, name, email, department, job title,
+level, skill names, contract type, join date, phone and avatar. The enum values are display
+labels from the shared employee catalogue. An unassigned department is returned as null.
+
+| Route | Input |
+| --- | --- |
+| `GET employee-profile` | Employee session cookie |
+| `POST employee-profile-update` | Employee session cookie, CSRF header and multipart form with `phone` and optional `avatar` |
+
+Send an empty `phone` to clear it. Nonempty phone values are trimmed and stored as strings
+of 10–11 digits starting with 0. Omitting the avatar retains the locked row's current image.
+Uploads use the shared employee JPG/JPEG/PNG policy (2 MiB). The response includes
+`avatar_cleanup` and a nullable `warning` on writes. A confirmed rollback compensates the new
+upload. An unconfirmed commit preserves possible file references and returns `outcome_unknown`.
+The profile page asks for a canonical reload before another write and applies the returned
+session metadata to the header. The contact form owns its own draft and feedback.
+
+## Employee password change (No17, issue #68)
+
+| Route | Input | Successful `data` |
+| --- | --- | --- |
+| `POST employee-password-change` | Employee session, `X-CSRF-Token`, JSON with exactly `current_password`, `new_password`, `confirm_password` | Canonical auth payload after session rotation |
+
+The new password must contain 8–32 Unicode code points, a Unicode letter and an ASCII digit.
+The confirmation must match and the new password must differ from the stored credential. Each
+field must be valid UTF-8, at most 4096 bytes and contain no NUL. Passwords are compared as entered.
+The endpoint permits five attempts per 600 seconds per native session using a dedicated bucket
+that survives rotation. A throttled request returns 429 with `Retry-After`.
+
+The employee transaction locks the row, checks active employee and HR status, verifies the latest
+hash and updates exactly one row. Only the password and its update timestamp are written. This
+serializes self-service changes and reset-link consumption through the employee row lock. Pending
+token and expiry columns keep the existing issuance and consumption lifecycle.
+
+Field errors return 422. A confirmed rollback returns 503 with `password_change_unavailable`
+and permits a deliberate retry. Unconfirmed commit or rollback returns 503 with `outcome_unknown`.
+An acknowledged password change whose session cannot be renewed returns 403 with
+`invalid_session` and `password_session_failed`, advising login with the new password.
+On an uncertain or malformed response, the UI clears the password fields and requires
+reauthentication before submitting again. Success displays **Đã đổi mật khẩu.**, updates
+the Pinia auth state and preserves the contact form's phone and avatar draft.
+
 ## HR profile (No5, Issue #61)
 
 `/hr/profile` is an HR-only child of WorkspaceLayout. Registering `hr-profile` enables the existing
@@ -384,10 +430,18 @@ preserved. The separate `company-settings-preview.html` entry uses fixtures for 
 
 ### Department management (No7)
 
-The existing `/hr/departments` and `/hr/departments/new` screens and the separate
-`/hr/departments/:id/edit` route use the authenticated API client. Only verified active HR can access
-these endpoints. The server takes the company ID from the verified session, and PUT, POST and DELETE
-require the session's `X-CSRF-Token` header.
+Create and edit open a dialog on `/hr/departments`. The standalone URLs `/hr/departments/new` and
+`/hr/departments/:id/edit` remain available for direct navigation and opening in a new tab. They render
+the same department form and return to the supplied list query. The form uses the authenticated API
+client. Only verified active HR can access these endpoints. The server takes the company ID from the
+verified session, and PUT, POST and DELETE require the session's `X-CSRF-Token` header.
+
+The edit dialog loads detail by ID before enabling a save. On a confirmed save the list refreshes with
+the current keyword, page and page size, and moves to the last available page if the current page is
+empty. For an unconfirmed write, the form keeps the draft and blocks resubmission. The dialog can check
+the current data using GET by ID for edits or a search for the submitted code followed by GET by ID
+for creates. It reports whether the current fields match the submitted data. Closing the dialog after
+an unconfirmed write refreshes the directory so HR can inspect the current records.
 
 | Method and route | Request | Success data |
 | --- | --- | --- |
@@ -424,6 +478,7 @@ UI offers a fresh list read to verify the result.
 `/hr/employees` uses the authenticated API client. The endpoints require an active HR session
 revalidated against the database. The server scopes employee and department data to that session's
 company. Supplying `company_id` in a query has no effect.
+The employee name and the **Sửa** action both open `/hr/employees/:id/edit`.
 
 | GET `employees` query | Accepted values |
 | --- | --- |

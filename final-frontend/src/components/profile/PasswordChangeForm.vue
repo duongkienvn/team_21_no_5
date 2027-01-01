@@ -11,20 +11,45 @@ import {
   hrPasswordChangeService,
   useHrPasswordChange,
 } from '../../composables/hr-password-change.js'
+import {
+  employeePasswordChangeService,
+  employeePasswordChangeServiceKey,
+  useEmployeePasswordChange,
+} from '../../composables/employee-password-change.js'
 import { useAuthStore } from '../../stores/auth.js'
 
+const props = defineProps({
+  role: { type: String, default: 'hr' },
+  disabled: Boolean,
+})
+const emit = defineEmits(['busy'])
 const auth = useAuthStore(),
   router = useRouter()
-const session = computed(() =>
-  auth.role === 'hr' && !auth.loading
-    ? `${auth.identity.id}:${auth.identity.company_id}:${auth.csrfToken}:${auth.invalidationVersion}`
-    : null,
-)
-const { form, errors, alert, success, saving, blocked, submit } = useHrPasswordChange({
-  service: inject(hrPasswordChangeServiceKey, hrPasswordChangeService),
+const session = computed(() => {
+  if (auth.role !== props.role) return null
+  const { id, company_id, logged_in_at } = auth.identity
+  if (props.role === 'employee') {
+    // A failed logout or CSRF refresh must not unlock an unconfirmed change.
+    return JSON.stringify([id, company_id, logged_in_at, auth.invalidationVersion])
+  }
+  return auth.loading ? null : `${id}:${company_id}:${auth.csrfToken}:${auth.invalidationVersion}`
+})
+const sessionOptions = {
   sessionKey: () => session.value,
   onSession: (data) => auth.applyProfileSession(data),
-})
+}
+const { form, errors, alert, success, saving, blocked, submit } =
+  props.role === 'employee'
+    ? useEmployeePasswordChange({
+        ...sessionOptions,
+        service: inject(employeePasswordChangeServiceKey, employeePasswordChangeService),
+        getSession: () => auth,
+      })
+    : useHrPasswordChange({
+        ...sessionOptions,
+        service: inject(hrPasswordChangeServiceKey, hrPasswordChangeService),
+      })
+watch(saving, (busy) => emit('busy', busy), { flush: 'sync' })
 const visible = ref(false),
   formElement = ref(null),
   feedback = ref(null)
@@ -42,6 +67,7 @@ watch([session, success, blocked], () => {
   visible.value = false
 })
 async function save() {
+  if (props.disabled || auth.loading || saving.value || blocked.value) return
   await submit()
   await nextTick()
   ;(formElement.value?.querySelector('[aria-invalid="true"]') || feedback.value)?.focus()
@@ -56,7 +82,10 @@ async function reauthenticate() {
 </script>
 
 <template>
-  <BaseCard title="Đổi mật khẩu" description="Đổi mật khẩu độc lập với thông tin tài khoản ở trên.">
+  <BaseCard
+    title="Đổi mật khẩu"
+    :description="role === 'hr' ? 'Đổi mật khẩu độc lập với thông tin tài khoản ở trên.' : ''"
+  >
     <form ref="formElement" class="stack" novalidate :aria-busy="saving" @submit.prevent="save">
       <div ref="feedback" class="stack" tabindex="-1">
         <BaseAlert v-if="alert" variant="danger">{{ alert }}</BaseAlert>
@@ -68,7 +97,7 @@ async function reauthenticate() {
       </div>
       <BaseInput
         v-for="field in fields"
-        :id="`hr-${field.key}`"
+        :id="`${role}-${field.key}`"
         :key="field.key"
         v-model="form[field.key]"
         :label="field.label"
@@ -86,7 +115,7 @@ async function reauthenticate() {
           variant="ghost"
           :disabled="saving || blocked"
           :aria-pressed="visible"
-          aria-controls="hr-current_password hr-new_password hr-confirm_password"
+          :aria-controls="fields.map(({ key }) => `${role}-${key}`).join(' ')"
           @click="visible = !visible"
         >
           <template #icon><BaseIcon :name="visible ? 'eye-off' : 'eye'" /></template>
@@ -96,10 +125,11 @@ async function reauthenticate() {
           v-if="blocked"
           variant="secondary"
           :loading="auth.loading"
+          :disabled="disabled"
           @click="reauthenticate"
           >Đăng nhập lại</BaseButton
         >
-        <BaseButton v-else type="submit" :loading="saving">{{
+        <BaseButton v-else type="submit" :loading="saving" :disabled="disabled">{{
           saving ? 'Đang đổi mật khẩu…' : 'Đổi mật khẩu'
         }}</BaseButton>
       </div>

@@ -25,7 +25,7 @@ async function departmentCreateBrowserTest() {
   const list = () => document.querySelector('.departments .pagination')
   const rows = () => [...document.querySelectorAll('.departments tbody tr')]
   const open = async () => {
-    document.querySelector('a[href="/hr/departments/new"]').click()
+    await router.push('/hr/departments/new')
     await wait(() => document.getElementById('department-manager') && !document.getElementById('department-manager').disabled)
     await tick()
   }

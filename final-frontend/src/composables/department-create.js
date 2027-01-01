@@ -64,6 +64,8 @@ export function useDepartmentCreate({ request = api, sessionKey, id, onCreated =
   const saveError = ref('')
   const saving = ref(false)
   const uncertain = ref(false)
+  const checkingSave = ref(false)
+  const saveCheck = ref('')
   const created = ref(null)
   const managers = ref([])
   const loadingManagers = ref(false)
@@ -93,6 +95,8 @@ export function useDepartmentCreate({ request = api, sessionKey, id, onCreated =
   ])
   let reading
   let detailReading
+  let saveReading
+  let unconfirmedDepartment
   let epoch = 0
   let disposed = false
   const active = () => !disposed && (!sessionKey || !!sessionKey())
@@ -220,12 +224,66 @@ export function useDepartmentCreate({ request = api, sessionKey, id, onCreated =
       }
       uncertain.value =
         !error.status || error.status >= 500 || (error.status >= 200 && error.status < 300)
+      if (uncertain.value) unconfirmedDepartment = validated.department
       saveError.value = uncertain.value
         ? 'Chưa thể xác nhận kết quả lưu. Hãy kiểm tra danh sách phòng ban trước khi lưu lại.'
         : publicError(error, 'Không thể lưu phòng ban. Vui lòng kiểm tra thông tin và thử lại.')
       return false
     } finally {
       if (current()) saving.value = false
+    }
+  }
+
+  async function checkSave() {
+    if (!active() || !uncertain.value || checkingSave.value) return
+    const submitted = unconfirmedDepartment
+    const controller = new AbortController()
+    const { signal } = controller
+    saveReading = controller
+    checkingSave.value = true
+    saveCheck.value = ''
+    let id = detailId.value
+    try {
+      if (id === undefined) {
+        for (let page = 1; ; page++) {
+          const { data } = await request.get('departments', {
+            params: { q: submitted.code, page, per_page: 20 },
+            signal,
+          })
+          if (signal.aborted) return
+          if (!Array.isArray(data?.items) || !Number.isInteger(data.pagination?.total_pages))
+            throw new Error('Invalid department list')
+          id = data.items.find(({ code }) => code === submitted.code)?.id
+          if (id !== undefined || page >= data.pagination.total_pages) break
+        }
+      }
+      if (id === undefined) {
+        saveCheck.value = 'Chưa tìm thấy mã phòng ban đã gửi. Kết quả lưu vẫn chưa được xác nhận.'
+        return
+      }
+      const { data } = await request.get('department', { params: { id }, signal })
+      if (signal.aborted) return
+      if (data?.id !== id || typeof data.code !== 'string' || typeof data.name !== 'string')
+        throw new Error('Invalid department detail')
+      const matches =
+        data.code === submitted.code &&
+        data.name === submitted.name &&
+        data.manager_id === submitted.manager_id &&
+        (data.description ?? '') === (submitted.description ?? '')
+      saveCheck.value = matches
+        ? 'Dữ liệu hiện tại khớp với thông tin đã gửi. Bạn có thể đóng hộp thoại để xem danh sách mới nhất.'
+        : 'Dữ liệu hiện tại khác với thông tin đã gửi. Kết quả lưu vẫn chưa được xác nhận.'
+    } catch (error) {
+      if (!signal.aborted)
+        saveCheck.value = publicError(
+          error,
+          'Không thể kiểm tra dữ liệu đã lưu. Vui lòng thử kiểm tra lại.',
+        )
+    } finally {
+      if (saveReading === controller) {
+        saveReading = undefined
+        checkingSave.value = false
+      }
     }
   }
 
@@ -245,6 +303,11 @@ export function useDepartmentCreate({ request = api, sessionKey, id, onCreated =
     reading = undefined
     detailReading?.abort()
     detailReading = undefined
+    saveReading?.abort()
+    saveReading = undefined
+    unconfirmedDepartment = undefined
+    checkingSave.value = false
+    saveCheck.value = ''
     previousManager.value = null
     loadingDetail.value = editing.value
     detailError.value = ''
@@ -279,6 +342,9 @@ export function useDepartmentCreate({ request = api, sessionKey, id, onCreated =
     saveError,
     saving,
     uncertain,
+    checkingSave,
+    saveCheck,
+    checkSave,
     created,
     managers,
     managerOptions,

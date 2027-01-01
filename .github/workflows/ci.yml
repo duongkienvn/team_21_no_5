@@ -120,6 +120,10 @@ jobs:
         run: node --test tests/employee-registration-http.test.mjs
       - name: Employee edit integration tests
         run: node --test tests/employee-edit-http.test.mjs
+      - name: Employee self-profile integration tests
+        run: node --test tests/employee-profile-http.test.mjs
+      - name: Employee password change integration tests
+        run: node --test tests/employee-password-change-http.test.mjs
       - name: Employee password resend integration tests (localhost TLS SMTP)
         run: node --test tests/employee-password-resend-http.test.mjs
       - name: Employee attendance history integration tests

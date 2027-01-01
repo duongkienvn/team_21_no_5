@@ -64,7 +64,7 @@ async function departmentsBrowserTest() {
     check(loaded().textContent.includes(total + ' phòng ban'), tenant + ': total and item label')
     check(rows()[0].cells[3].textContent.trim() === '—', tenant + ': nullable manager')
     check(rows()[0].cells[4].textContent.trim() === '0', tenant + ': zero active employees')
-    check(document.querySelector('a[href="/hr/departments/new"]'), tenant + ': create route is linked')
+    check(document.querySelector('a[href^="/hr/departments/new?"]'), tenant + ': create fallback is linked')
     check([...document.querySelectorAll('a')].some((a) => a.textContent.includes('Thêm phòng ban')), tenant + ': create action available')
 
     document.querySelector('.departments [aria-label="Trang sau"]').click()

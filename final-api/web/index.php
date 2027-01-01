@@ -21,9 +21,17 @@ if (($_GET['route'] ?? '') === 'hr-password-change') {
     require_once __DIR__ . '/../app/controller/hr_password_change.php';
     (new HrPasswordChangeController())->handle();
 }
+if (($_GET['route'] ?? '') === 'employee-password-change') {
+    require_once __DIR__ . '/../app/controller/employee_password_change.php';
+    (new EmployeePasswordChangeController())->handle();
+}
 if (in_array($_GET['route'] ?? '', ['hr-profile', 'hr-profile-update'], true)) {
     require_once __DIR__ . '/../app/controller/hr_profile.php';
     (new HrProfileController())->handle($_GET['route'] === 'hr-profile-update');
+}
+if (in_array($_GET['route'] ?? '', ['employee-profile', 'employee-profile-update'], true)) {
+    require_once __DIR__ . '/../app/controller/employee_profile.php';
+    (new EmployeeProfileController())->handle($_GET['route'] === 'employee-profile-update');
 }
 
 if (in_array($_GET['route'] ?? '', ['hr-leave', 'hr-leave-options', 'hr-leave-decision'], true)) {
