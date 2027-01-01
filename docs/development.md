@@ -430,10 +430,18 @@ preserved. The separate `company-settings-preview.html` entry uses fixtures for 
 
 ### Department management (No7)
 
-The existing `/hr/departments` and `/hr/departments/new` screens and the separate
-`/hr/departments/:id/edit` route use the authenticated API client. Only verified active HR can access
-these endpoints. The server takes the company ID from the verified session, and PUT, POST and DELETE
-require the session's `X-CSRF-Token` header.
+Create and edit open a dialog on `/hr/departments`. The standalone URLs `/hr/departments/new` and
+`/hr/departments/:id/edit` remain available for direct navigation and opening in a new tab. They render
+the same department form and return to the supplied list query. The form uses the authenticated API
+client. Only verified active HR can access these endpoints. The server takes the company ID from the
+verified session, and PUT, POST and DELETE require the session's `X-CSRF-Token` header.
+
+The edit dialog loads detail by ID before enabling a save. On a confirmed save the list refreshes with
+the current keyword, page and page size, and moves to the last available page if the current page is
+empty. For an unconfirmed write, the form keeps the draft and blocks resubmission. The dialog can check
+the current data using GET by ID for edits or a search for the submitted code followed by GET by ID
+for creates. It reports whether the current fields match the submitted data. Closing the dialog after
+an unconfirmed write refreshes the directory so HR can inspect the current records.
 
 | Method and route | Request | Success data |
 | --- | --- | --- |

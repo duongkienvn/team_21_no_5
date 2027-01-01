@@ -9,6 +9,7 @@ import BaseInput from '../components/common/BaseInput.vue'
 import BaseModal from '../components/common/BaseModal.vue'
 import BasePagination from '../components/common/BasePagination.vue'
 import BaseTable from '../components/common/BaseTable.vue'
+import DepartmentForm from '../components/departments/DepartmentForm.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import { departmentRequestKey, useDepartments } from '../composables/departments.js'
 import { api } from '../services/api.js'
@@ -52,6 +53,10 @@ const columns = [
 ]
 
 const table = ref(null)
+const editor = ref(null)
+const editorOpen = ref(false)
+const editorRefreshing = ref(false)
+const editingId = ref(null)
 const createdDepartmentName = ref('')
 const updatedDepartmentName = ref('')
 const deletedDepartmentName = ref('')
@@ -68,6 +73,9 @@ watch(
     deleteEpoch++
     createdDepartmentName.value = updatedDepartmentName.value = deletedDepartmentName.value = ''
     deleting.value = deleteOpen.value = false
+    editorOpen.value = false
+    editorRefreshing.value = false
+    editingId.value = null
     selected.value = null
   },
   { flush: 'sync' },
@@ -80,6 +88,44 @@ onScopeDispose(() => {
 async function focusTable() {
   await nextTick()
   table.value?.$el.focus()
+}
+
+function openEditor(event, id = null) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  event.currentTarget.focus()
+  createdDepartmentName.value = updatedDepartmentName.value = deletedDepartmentName.value = ''
+  editingId.value = id
+  editorOpen.value = true
+}
+
+async function closeEditor() {
+  if (!editorOpen.value || editor.value?.saving || editorRefreshing.value) return
+  if (editor.value?.uncertain) await refreshAfterSave()
+  else editorOpen.value = false
+}
+
+async function refreshAfterSave() {
+  const owner = sessionKey()
+  const id = editingId.value
+  editorRefreshing.value = true
+  await load()
+  if (!owner || owner !== sessionKey() || !editorOpen.value) return
+  editorRefreshing.value = false
+  editorOpen.value = false
+  await nextTick()
+  if (id !== null && owner === sessionKey()) {
+    const trigger = table.value?.$el.querySelector(`[data-department-edit="${id}"]`)
+    if (trigger) trigger.focus()
+    else await focusTable()
+  }
+}
+
+async function savedDepartment({ name }) {
+  deletedDepartmentName.value = ''
+  createdDepartmentName.value = editingId.value === null ? name : ''
+  updatedDepartmentName.value = editingId.value === null ? '' : name
+  await refreshAfterSave()
 }
 
 function retry() {
@@ -176,8 +222,10 @@ onMounted(() => {
       description="Xem trưởng phòng và số nhân viên đang làm theo phòng ban."
     >
       <template v-if="router.hasRoute(createRoute)" #actions>
-        <RouterLink class="button button--primary button--md" :to="{ name: createRoute }">
-          Thêm phòng ban
+        <RouterLink v-slot="{ href }" :to="{ name: createRoute, query: filters }" custom>
+          <a class="button button--primary button--md" :href="href" @click="openEditor($event)">
+            Thêm phòng ban
+          </a>
         </RouterLink>
       </template>
     </PageHeader>
@@ -226,11 +274,19 @@ onMounted(() => {
         <template v-if="management" #cell-actions="{ row }">
           <div class="department-row-actions">
             <RouterLink
-              class="button button--ghost button--sm"
-              :aria-label="`Sửa phòng ban ${row.code}`"
+              v-slot="{ href }"
               :to="{ name: editRoute, params: { id: row.id }, query: filters }"
-              >Sửa</RouterLink
+              custom
             >
+              <a
+                class="button button--ghost button--sm"
+                :href="href"
+                :aria-label="`Sửa phòng ban ${row.code}`"
+                :data-department-edit="row.id"
+                @click="openEditor($event, row.id)"
+                >Sửa</a
+              >
+            </RouterLink>
             <BaseButton
               variant="ghost"
               size="sm"
@@ -267,6 +323,23 @@ onMounted(() => {
       />
     </BaseCard>
     <BaseModal
+      v-if="editorOpen"
+      :model-value="true"
+      class="department-modal"
+      hide-actions
+      :title="editingId === null ? 'Tạo phòng ban' : 'Sửa phòng ban'"
+      :loading="editor?.saving || editorRefreshing"
+      @update:model-value="closeEditor"
+    >
+      <DepartmentForm
+        ref="editor"
+        in-modal
+        :department-id="editingId === null ? undefined : String(editingId)"
+        :on-saved="savedDepartment"
+        @cancel="closeEditor"
+      />
+    </BaseModal>
+    <BaseModal
       v-if="management"
       v-model="deleteOpen"
       title="Xóa phòng ban"
@@ -292,6 +365,9 @@ onMounted(() => {
 <style scoped>
 .departments {
   min-width: 0;
+}
+.department-modal {
+  width: min(780px, calc(100% - 32px));
 }
 .departments-summary:not(:empty) {
   padding: var(--space-3) var(--space-4);

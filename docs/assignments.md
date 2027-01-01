@@ -335,7 +335,9 @@ Ownership áp dụng sau Foundation; A được khởi tạo component dùng chu
 - [x] **A NC tùy chọn (#63):** batch CLI đã triển khai/kiểm thử cục bộ sau BB; scheduler mới có hướng dẫn, chưa bật.
 - [ ] **B BB:** No17 hồ sơ NV/đổi password; sửa lỗi/tích hợp/kiểm thử; review A.
   - #67 phần hồ sơ NV có [hướng dẫn kiểm thử](testing.md#employee-self-profile-no17-issue-67) để nghiệm thu riêng.
-- [ ] **B NC tùy chọn:** popup thêm/sửa No7.
+- [ ] **B NC tùy chọn:** popup thêm/sửa No7 (#69), có form chung với URL trực tiếp và kiểm thử
+  trên API cục bộ. Chờ nghiệm thu. [Hợp đồng No7](development.md#department-management-no7) ·
+  [Kiểm thử](testing.md#department-management-tests-no7)
 - [ ] **C BB:** No15 đơn cá nhân/hủy/phép còn; sửa lỗi/tích hợp/kiểm thử; review B.
 - [x] **C NC tùy chọn:** popup sửa công No11 và export CSV.
 - [ ] **Hồ sơ chung:** mã nguồn cuối, SQL/dữ liệu mẫu, hướng dẫn cài/chạy + tài khoản demo, checklist BB/NC, kết quả kiểm thử, báo cáo cuối kỳ và đóng góp từng thành viên; demo luồng nghiệm thu No5.

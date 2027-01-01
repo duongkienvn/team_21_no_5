@@ -9,6 +9,7 @@ const props = defineProps({
   cancelText: { type: String, default: 'Hủy' },
   danger: Boolean,
   loading: Boolean,
+  hideActions: Boolean,
   variant: { type: String, default: 'dialog' },
 })
 const emit = defineEmits(['confirm', 'cancel'])
@@ -96,7 +97,7 @@ function trapFocus(event) {
         {{ description }}
       </p>
       <slot />
-      <div v-if="variant !== 'drawer'" class="modal-actions">
+      <div v-if="variant !== 'drawer' && !hideActions" class="modal-actions">
         <slot name="actions"
           ><BaseButton v-if="confirmText" variant="secondary" :disabled="loading" @click="close">{{
             cancelText

@@ -503,6 +503,28 @@ transactions open while a second connection reaches the expected SQL statement t
 employee moves, resignations and duplicate codes. The HTTP assertions check persisted state after the
 transaction completes. The existing session suite also covers T2 list and create.
 
+For the #69 popup regression, run the following from the repository root with the frontend
+dependencies installed and a private localhost SQL service. Set `PHP_BIN` when PHP is outside
+`PATH`, `DB_PORT`, `DB_USER` and `DB_PASSWORD` for the private service, and `BROWSER_PATH` when
+using a local Chromium or Edge executable. The harness binds Vite to port 5269 and allocates a private
+PHP port, schema and session directory.
+
+```sh
+npm --prefix final-frontend install --no-save --package-lock=false @playwright/test
+npx --prefix final-frontend playwright install chromium # When BROWSER_PATH is unset
+node tests/department-popup-browser.mjs
+node --test tests/department-management-http.test.mjs tests/login-http.test.mjs tests/session-http.test.mjs tests/ui-tokens.test.mjs
+npm --prefix final-frontend test
+```
+
+The browser regression uses real PHP responses. It checks keyboard focus and dismissal, detail retry,
+required and duplicate fields, a cross-tenant manager rejection, duplicate-submit prevention, list
+refresh and page correction, a lost acknowledgement after a real write, expiry, direct form routes
+and delete. It exercises a 390px viewport and 200% CSS zoom in Chromium. For manual review, repeat
+create and edit from a filtered later page, tab through the popup in both directions, dismiss with
+Escape and confirm focus returns to the trigger. At 200% browser zoom, check that the form scrolls
+within the dialog and that both actions remain reachable by keyboard.
+
 For browser review, use HR's `/hr/departments` on an isolated backend. Exercise code and name search,
 clearing the filter, page size changes, the new and edit routes, permissions with both tenants, and
 cancel, rejection, success and last-page correction on deletion. Check keyboard focus and horizontal

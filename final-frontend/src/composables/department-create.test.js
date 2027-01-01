@@ -271,6 +271,67 @@ test('network failure preserves the form, exposes uncertainty and never retries 
   assert.equal(calls, 1)
 })
 
+test('checking a lost create response looks up the exact submitted code and preserves newer edits', async (t) => {
+  const requests = []
+  let writes = 0
+  const { state } = setup(t, {
+    request: {
+      post: async () => {
+        writes++
+        throw new ApiError('network', 0)
+      },
+      get: async (route, { params }) => {
+        requests.push([route, params])
+        if (route === 'department')
+          return { data: { ...valid(), id: 99, description: null, manager_id: null } }
+        return {
+          data: {
+            items: params.page === 1 ? [{ code: 'CRT010', id: 100 }] : [{ code: 'CRT01', id: 99 }],
+            pagination: { total_pages: 2 },
+          },
+        }
+      },
+    },
+  })
+  await state.submit()
+  state.form.name = 'Bản nháp tiếp theo'
+  await state.checkSave()
+  assert.deepEqual(requests, [
+    ['departments', { q: 'CRT01', page: 1, per_page: 20 }],
+    ['departments', { q: 'CRT01', page: 2, per_page: 20 }],
+    ['department', { id: 99 }],
+  ])
+  assert.match(state.saveCheck.value, /Dữ liệu hiện tại khớp/)
+  assert.equal(state.form.name, 'Bản nháp tiếp theo')
+  assert.equal(state.created.value, null)
+  assert.equal(await state.submit(), false)
+  assert.equal(writes, 1)
+})
+
+test('checking a lost edit response reads by ID and a mismatch keeps the write blocked', async (t) => {
+  const { state } = setup(t, {
+    id: 99,
+    request: {
+      get: async (route, { params }) => {
+        assert.equal(route, 'department')
+        assert.deepEqual(params, { id: 99 })
+        return { data: { ...valid(), id: 99, manager_id: null } }
+      },
+      put: async () => {
+        throw new ApiError('network', 0)
+      },
+    },
+  })
+  await state.refreshDetail()
+  state.form.description = 'Mô tả đã gửi'
+  await state.submit()
+  await state.checkSave()
+  assert.match(state.saveCheck.value, /khác với thông tin đã gửi/)
+  assert.equal(state.form.description, 'Mô tả đã gửi')
+  assert.equal(state.uncertain.value, true)
+  assert.equal(await state.submit(), false)
+})
+
 test('malformed success, interrupted POST and server failures cannot claim success or leak internals', async (t) => {
   for (const outcome of [
     { success: true, code: 201, data: { name: 'Phòng mới' } },
