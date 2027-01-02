@@ -7,12 +7,207 @@ Use the [configured runtime](development.md#runtime-and-configuration) and a MyS
 isolated test databases. Some suites retain their test databases for inspection; others document their own
 cleanup below. Tests do not overwrite the demo database. Never point test setup at production credentials.
 
+## Final acceptance
+
+[Issue #80](https://github.com/duongkienvn/team_21_no_5/issues/80) · [Đặc tả](specifications/No5_quan_ly_nhan_su_hrm.md) · [Phân công](assignments.md) · [API và demo](handover.md)
+
+**Ngày chạy 02/01/2027, UTC+7.** Main sau PR #76 là `cf7d8bbcdd933a610ddec962e2eb99d596994142`.
+Bản nghiệm thu mã nguồn là `c2ee1241528059a6cc8dbf54c1363352a16f6931` trên `test/t5-a-final-integration-acceptance`.
+Các commit sau mốc này chỉ cập nhật hồ sơ. Backend, schema và seed giữ nguyên từ main.
+Đã chạy lại các suite trên main tích hợp, thêm test #80 ở `25ec3a9`, rồi chạy lại frontend và ca trình duyệt bị ảnh hưởng sau khi sửa No2.
+Các phần theo issue ở dưới lưu bằng chứng lịch sử, gồm cả các lần chạy lỗi. Dùng bảng này để đánh giá phiên bản tích hợp.
+
+| Phạm vi | SHA | Kết quả |
+| --- | --- | --- |
+| [main sau PR #64](https://github.com/duongkienvn/team_21_no_5/actions/runs/52662592431) | `cd0336d` | Backend CI và Frontend CI đều success |
+| [main sau PR #65](https://github.com/duongkienvn/team_21_no_5/actions/runs/52669434916) | `bb50637` | Backend CI và Frontend CI đều success |
+| [main sau PR #66](https://github.com/duongkienvn/team_21_no_5/actions/runs/52732970978) | `1b9b356` | Backend CI và Frontend CI đều success |
+| [main sau PR #75](https://github.com/duongkienvn/team_21_no_5/actions/runs/52900743118) | `c82ff60` | Backend CI và Frontend CI đều success |
+| [PR #76, run 53152145616](https://github.com/duongkienvn/team_21_no_5/actions/runs/53152145616) | `ad63adc192bf0dd5ef9e82057f4c8b47465318fa` | Backend CI và Frontend CI đều success |
+| [main, run 53153066172](https://github.com/duongkienvn/team_21_no_5/actions/runs/53153066172) | `cf7d8bb` | Backend CI và Frontend CI đều success |
+| PR cho Issue #80 (chưa tạo) | Nhánh local | **NOT RUN**. Chưa push. Cần kiểm tra cả hai job và Browser acceptance trên SHA của PR khi có. |
+| Gửi thư thật, theo BB chung | No2/3/4/9/10/12/13/15/16 | **NOT RUN**. Chưa được phép dùng thông tin SMTP hoặc hộp thư thật. Lần thử No3 trước đây bị lỗi DNS, xem [lịch sử](#hr-company-registration-tests-no3). |
+| Lịch chạy thực tế | Batch NC | **NOT RUN**. Chỉ kiểm tra CLI trên DB dùng một lần, không cài cron/Task Scheduler. |
+
+### Ma trận nghiệm thu
+
+PASS dưới đây chỉ áp dụng cho nghiệp vụ và transport thử nghiệm. Yêu cầu BB gửi thư ra hộp thư thật vẫn mở.
+Cột bằng chứng dùng tên file trong `tests/` với hậu tố `-http.test.mjs`, trừ khi có ghi khác.
+E2E là [chuỗi API xuyên module](../tests/final-acceptance-http.test.mjs) với [đối soát SQL](../tests/final-acceptance-fixture.php).
+UI là [runner trình duyệt #80](../tests/final-acceptance-browser.mjs). Các business rule chi tiết theo [checklist từng No](assignments.md).
+Tra cứu PR theo số tại [GitHub](https://github.com/duongkienvn/team_21_no_5/pulls?q=is%3Apr+is%3Amerged) hoặc `git log --first-parent --oneline`.
+
+| No · loại | Issue → PR và commit tích hợp | Yêu cầu đã kiểm tra và bằng chứng | Trạng thái | Giới hạn |
+| --- | --- | --- | --- | --- |
+| 1 BB | #2–4 → #5/#7/#8 `5e14739`, #20 → #24 `1e43cd2` | login, session, hr-forgot-password, UI. 5 tài khoản, mã công ty, vai trò, Home, logout, xoay phiên, CSRF, email và giới hạn 5 yêu cầu/600 giây. | PASS | Hạn mức theo phiên. Quên mật khẩu chỉ bật cờ. |
+| 2 BB | #21/#26/#27 → #25/#30/#31 `0677339`, #80 `c2ee124` | admin-company-accounts, company-account-actions, hr-password-reset, UI, E2E. Lọc, phân trang, xem ảnh, khóa/mở, reset một lần, chặn xóa khi có NV, xóa tenant trống. | PASS | Thư reset qua loopback. Xem ảnh lớn không cộng điểm riêng. |
+| 3 BB | #29 → #43 `811e190` | hr-registration, UI, E2E. Nhập, sửa lại, xác nhận, Unicode, trùng mã/email, avatar, thay tài khoản quá hạn, rollback khi mail thất bại. | PASS | SMTP và DB có thể mất xác nhận độc lập. |
+| 4 BB | #28 → #32 `f4c977c` | hr-activation, UI, E2E. Link đúng host, hạn 24h, token trùng/hết hạn/dùng lại, hai worker, giữ phiên, login sau kích hoạt. | PASS | Không tự đăng nhập. |
+| 5 BB | #61/#62 → #64/#65 `bb50637` | hr-profile, hr-password-change và hai browser cùng tên. Email chỉ đọc, tên ≤50, ảnh, giữ draft, mật khẩu hiện tại/mới/xác nhận, header, phiên mới và cũ. | PASS | Thiết bị khác không tự đăng xuất. |
+| 6 BB | #34 → #41 `f6db194` | company-settings, personnel-regression-browser, E2E. Mã chỉ đọc, thứ tự giờ, cặp nghỉ trưa, ngày ISO, grace, bước phép 0,5, xác nhận và lưu. | PASS | Giá trị mặc định cho NV mới. Không tính lại phút đã lưu. |
+| 7 BB + NC | #9/#10/#35/#69 → #16/#17/#40/#76 `cf7d8bb` | session, department-management, department-popup-browser. Tìm, thêm, sửa, xóa có điều kiện, trưởng phòng, trùng mã, 2 tenant, popup giữ lọc/trang, bàn phím và URL trực tiếp. | PASS | Xóa bị chặn khi còn NV. |
+| 8 BB | #11/#44/#45 → #15/#53/#52 `352d0e3` | employee-search, employee-delete, personnel-regression-browser. AND nhóm lọc, OR kỹ năng, 10/20, link họ tên, manager, skills, kiểm tra cả công và đơn trước khi xóa. | PASS | Giữ hồ sơ có lịch sử. |
+| 9 BB | #46 → #51 `58383e1` | employee-registration, E2E. Phòng, skill, danh mục, ngày, số điện thoại, quota, mã tự sinh/nhập tay, tạo đồng thời, giao dịch, thư mời sau commit. | PASS | Gửi lỗi vẫn giữ NV. |
+| 10 BB | #54/#55 → #60/#59 `08185c4` | employee-edit, employee-password-resend và hai browser, E2E. Snapshot cũ, thay ảnh/kỹ năng, quản lý, ngày nghỉ việc, thu hồi phiên, mời lại/reset, giảm quota khi chờ duyệt. | PASS | Thư mới thay token, mật khẩu cũ dùng được đến khi đặt lại. |
+| 11 BB + NC | #12/#47/#48/#73/#74 → #14/#50/#75 `c82ff60` | employee-attendance, attendance-browser, E2E. Lịch, ngày tương lai, biên vào/nghỉ việc, trạng thái, lý do 1–255, giờ vào/ra, sửa cũ, focus/trang/lọc và URL trực tiếp. CSV BOM, tên tháng, 22 dòng qua hai trang, thứ tự, tổng, Unicode và chống công thức. | PASS | Popup và CSV tính chung một NC. |
+| 12 BB | #56/#57 → #58 `4729cf1` | employee-attendance, attendance-browser, E2E. Lọc ngày giao nhau, phòng, loại, trạng thái, quota trước đơn, thiếu phép, lý do từ chối, cạnh tranh duyệt và email NV. | PASS | Mail sau commit, không có hàng đợi gửi lại. |
+| 13 BB | #19 → #23 `6927841` | employee-password, employee-registration, employee-password-resend, E2E. Link 72h, dùng một lần, replay, cạnh tranh, NV nghỉ, password 8–32 có chữ và số, xác nhận và login. | PASS | Link công khai có điều kiện riêng, xem [No13](authentication.md#employee-invitation-and-password-reset-no13). |
+| 14 BB | #36–38 → #39 `7304533` | work-time.php, employee-attendance, attendance-browser, E2E. Home, giờ server, thiếu checkout, cập nhật giờ ra, 2 lịch, grace, trưa, nửa ngày, lịch sử và tổng tháng. | PASS | Một bản ghi/NV/ngày. |
+| 15 BB | #71/#72 → #75 `c82ff60` | employee-attendance, attendance-browser, E2E. Năm, trạng thái, hủy pending/approved tương lai, chặn hủy đơn người khác và đã bắt đầu, hoàn một lần, số dư âm, thông báo HR. | PASS | Chọn năm vào làm đến hiện tại. Không version hạn mức. |
+| 16 BB | #49 → #50 `fdeba0f` | employee-attendance, attendance-browser, E2E. Preview chưa giữ chỗ, biên 7 ngày/năm, nửa ngày, hai buổi, không lương, trùng, vượt phép tính cả pending, race tạo và mail HR. | PASS | Không có lịch lễ hay chuyển phép năm. |
+| 17 BB | #67/#68 → #76 `cf7d8bb` | employee-profile, employee-password-change và hai browser, E2E. Trường công việc chỉ đọc, điện thoại/ảnh, mật khẩu khác cũ, hai form tách biệt, mất phản hồi, xoay phiên. | PASS | Đổi mật khẩu không hủy link No13 còn hiệu lực. |
+| Batch NC | #63 → #66 `1b9b356` | inactive-users-batch.test.mjs. CLI, đúng 24h được giữ, quá hạn status=0 mới xóa, active/locked, cạnh tranh kích hoạt, rollback, log lỗi và dọn avatar. | PASS | Giữ companies và mã, không bật scheduler. |
+
+### Bằng chứng liên module
+
+- DB test riêng, Windows PHP 8.2.12, MySQL 8.0.39 cổng 34480, Node 22.17.0, npm 11.2.0, Composer 2.11.4. Linux Docker PHP 8.2.36, MySQL 8.0.46, Node 22.24.0, mạng cô lập, chạy PHP/Node không có quyền root. Dùng vendor từ Composer lock. Đồng hồ PDO cả hai đọc `2027-01-02 08:59:09`, `@@time_zone=+07:00`. PHP dùng Asia/Ho_Chi_Minh. Chưa kiểm chứng PHP 8.6 và Node 26 của đề.
+- Import sạch đã đếm được 1 Admin, 2 HR, 2 công ty, 8 phòng, 40 NV, 11 kỹ năng, 80 liên kết, 1.608 công và 16 đơn. TechNova làm T2–T6, CodeWave T3–T7 với giờ và nghỉ trưa khác nhau. Fixture đặt lần lượt 14,5 và 8 ngày mặc định, đăng ký tenant thứ ba 9 ngày, dùng lại email NV ở tenant khác.
+- E2E xác nhận HR inactive → active, mật khẩu cũ 401 và mới đăng nhập được cho cả HR/NV, ảnh và điện thoại lưu đúng người. NV ghi công thật hôm nay. HR sửa ngày đã kết thúc để tránh nhập giờ tương lai. 08:15–16:30 trừ 12:00–13:00 còn **435 phút**, muộn 15, sớm 30, ô MS. Kiểm tra người sửa/lý do, giữ bản ghi hôm nay, so lịch sử với grid và CSV. Sửa với version cũ trả 409.
+- Ba đơn nửa ngày. 9 → 8,5 khi chờ, duyệt vẫn 8,5, hủy trở lại 9. Giảm hạn mức bằng No10 xuống 0, số dư −0,5, duyệt trả 422, từ chối có lý do trả số dư về 0. Khôi phục hạn mức, hủy pending và hủy lặp 409. SQL cuối có trạng thái 4/3/4. Khóa làm cả hai phiên mất quyền, xóa công ty có NV trả 409. Admin reset theo yêu cầu rồi login HR mới. So lại dữ liệu trước và sau, xóa thành công công ty trống riêng.
+- 9 thư TLS loopback theo đúng thứ tự và người nhận gồm kích hoạt, mời NV, 3 lần gửi đơn, duyệt, hủy đã duyệt, từ chối và reset HR. Thư link trỏ đúng `http://127.0.0.1:5173`. Resend dùng suite riêng. Kiểm tra SMTP từ chối/mất ACK, fault trước và sau commit, bù trừ file, request đồng thời bằng các fixture chuyên biệt. Không ghi token, cookie, mật khẩu hay nội dung thư vào báo cáo.
+- Các suite xác nhận 403 sai quyền, CSRF và phiên mất hiệu lực, 404 tài nguyên khác tenant, 405/415 sai method/content type, validation và lỗi DB. Thử ID giả, email trùng khác tenant, NV hủy đơn khác, Admin gọi API HR, avatar MIME/size/path, symlink, session fixation, response cũ, offline và nhấn lặp. Các kiểm tra này giới hạn ở hợp đồng và fixture trong repo.
+
+### Kết quả theo suite
+
+Hai hệ điều hành cho cùng số TAP dưới đây. Đếm mỗi file một lần, gồm các test cha do Node báo cáo.
+24 file HTTP có 592 PASS, cộng batch 36, SMTP 3 và UI tokens 3 thành **634/0/0**.
+No11/12/14/15/16 nằm chung trong employee-attendance, không cộng lặp. Cancelled và todo đều 0.
+
+| File trong tests/ (bỏ .test.mjs) | PASS | FAIL | SKIP |
+| --- | ---: | ---: | ---: |
+| admin-company-accounts-http | 66 | 0 | 0 |
+| api-http | 4 | 0 | 0 |
+| company-account-actions-http | 62 | 0 | 0 |
+| company-settings-http | 12 | 0 | 0 |
+| department-management-http | 9 | 0 | 0 |
+| employee-attendance-http | 22 | 0 | 0 |
+| employee-delete-http | 6 | 0 | 0 |
+| employee-edit-http | 7 | 0 | 0 |
+| employee-password-change-http | 23 | 0 | 0 |
+| employee-password-http | 58 | 0 | 0 |
+| employee-password-resend-http | 6 | 0 | 0 |
+| employee-profile-http | 7 | 0 | 0 |
+| employee-registration-http | 8 | 0 | 0 |
+| employee-search-http | 5 | 0 | 0 |
+| final-acceptance-http | 1 | 0 | 0 |
+| hr-activation-http | 54 | 0 | 0 |
+| hr-forgot-password-http | 36 | 0 | 0 |
+| hr-password-change-http | 37 | 0 | 0 |
+| hr-password-reset-http | 43 | 0 | 0 |
+| hr-profile-http | 42 | 0 | 0 |
+| hr-registration-http | 18 | 0 | 0 |
+| inactive-users-batch | 36 | 0 | 0 |
+| login-http | 29 | 0 | 0 |
+| mail-smtp | 3 | 0 | 0 |
+| session-http | 27 | 0 | 0 |
+| shared-upload-http | 10 | 0 | 0 |
+| ui-tokens | 3 | 0 | 0 |
+
+| Kiểm tra khác | PASS | FAIL | SKIP |
+| --- | ---: | ---: | ---: |
+| PHP CLI, đơn vị là script | 9 | 0 | 0 |
+| PHP syntax, file .php trong Git | 119 | 0 | 0 |
+| Frontend npm test | 258 | 0 | 0 |
+| Playwright, đơn vị là runner | 10 | 0 | 0 |
+| axe-core và tràn ngang, đơn vị là route × viewport trong runner #80 | 40 | 0 | 0 |
+
+Các script PHP đều exit 0. `config.php` kiểm tra ưu tiên cấu hình, `database.php` in 50 dòng PASS,
+`shared-define.php` kiểm tra 7 danh mục và danh sách NV. `mail.php` 79, `work-time.php` 96,
+`hr-registration-validation.php` 92, `hr-password-change-validation.php` 39,
+`hr-forgot-password-rate.php` 22 và `hr-temporary-password.php` 512 mẫu + 3 kiểm tra bcrypt.
+Không quy đổi số mẫu thành tổng số test.
+
+**Trình duyệt.** Mỗi runner trong vòng lặp bên dưới đạt 1/0/0 trên Windows, Playwright 1.66.1,
+Chromium headless 161.0.8219.4. Runner #80 kiểm tra bàn phím đăng ký, kích hoạt, yêu cầu reset, Admin khóa/mở,
+reset, đăng nhập mới, xóa, cùng 20 route ở 1440×900 và 390×900. Các hàm layout/workspace/login trả
+20/39/26 và 21/45/26 kiểm tra tương ứng. Home có 69 kiểm tra, Foundation 10 ở mỗi chiều rộng.
+axe-core 4.14.1 không báo violation với tag wcag2a, wcag2aa, wcag21a, wcag21aa ở các trạng thái đã mở.
+Không suy rộng thành chứng nhận WCAG, mọi dialog, screen reader hay mọi trình duyệt. Các helper DevTools
+tương tác trong tài liệu lịch sử không tính thành runner độc lập.
+
+**Production.** Chrome 159.0.8154.113 mở bản Vite preview với API PHP riêng. Đăng nhập HR và tải trực tiếp Home,
+bảng công, phòng ban, danh sách NV và hồ sơ ở zoom trình duyệt 100% và 200%. Chiều rộng CSS đổi 1414 → 707,
+devicePixelRatio 1 → 2, không tràn document hoặc lỗi JS. Các popup còn có ca CSS zoom 200% riêng.
+[Ảnh Home](ui/review/final-hr-home.png) dùng tài khoản mẫu, không có thông tin phiên.
+
+**Chẩn đoán và sửa.** No2 ban đầu render SPAN, ca mở ảnh yêu cầu BUTTON thất bại.
+Bật prop preview có sẵn, kiểm tra tải ảnh gốc 160px, Escape, ×, footer, click nền, trả focus và giữ từ khóa ở cả hai kích thước.
+Runner attendance hỗ trợ BROWSER_PATH khi máy chỉ có Chrome. npm audit ban đầu báo hai dependency phát triển mức vừa.
+Sau cập nhật minimatch và @isaacs/nonrecursive-glob-match trong lockfile và cài lại, npm audit báo 0.
+Composer validate --strict, install từ lock, audit, ESLint, Prettier, build, actionlint 1.7.12 và git diff --check đều đạt.
+PHP Windows cần bật ZIP cho install. Lượt Linux đầu chạy root nên bỏ qua quyền file của OS, làm hỏng hai ca batch
+và một ca upload. Chạy lại toàn bộ bằng UID thường với cấu hình log tương đương CI đã đạt, không đổi assertion.
+Ca E2E ban đầu bị 422 đúng quy tắc do dùng giờ ra tương lai và xem lịch sử năm sau. Fixture dùng ngày đã qua cho sửa công
+và tra số dư qua No16 khi qua năm. Không đổi nghiệp vụ. Không tái hiện lỗi EPERM của #70 ở lần kiểm tra cuối.
+
+### Chạy lại từ clone sạch
+
+Dùng [hướng dẫn cài đặt](../README.md#getting-started) và MySQL 8 **riêng** có quyền tạo/xóa DB fixture,
+đọc Performance Schema và quan sát khóa. Chạy PHP/Node bằng user thường. Không nạp cấu hình SMTP thật.
+Ví dụ Bash dưới đây giả định đã khởi động MySQL test trên loopback cổng 34480 và đã đặt DB_USER,
+DB_PASSWORD cho instance này. Dùng DB_NAME mới mỗi lần. Không chạy cùng lúc một bộ khác dùng cùng cổng.
+
+```bash
+set -euo pipefail
+export DB_HOST=127.0.0.1 DB_PORT=34480 DB_NAME=hrm_acceptance_80 PHP_BIN=php SMTP_HOST=''
+export DB_USER DB_PASSWORD
+: "${DB_USER:?Set the test database user first}" "${DB_PASSWORD?Set the test database password first}"
+export API_TEST_URL=http://127.0.0.1:18480 API_DOWN_TEST_URL=http://127.0.0.1:18481
+mkdir -p .local/run80/sessions final-api/web/avatar/employee
+composer validate --strict --working-dir=final-api
+composer install --working-dir=final-api --no-interaction --prefer-dist --no-progress
+composer audit --working-dir=final-api
+git ls-files -z '*.php' | xargs -0 -n 1 php -l
+php <<'PHP'
+<?php
+$name = getenv('DB_NAME');
+if (!preg_match('/^hrm_acceptance_[a-z0-9_]+$/D', $name)) exit(1);
+$db = new PDO('mysql:host=127.0.0.1;port='.getenv('DB_PORT').';charset=utf8mb4',getenv('DB_USER'),getenv('DB_PASSWORD'));
+$db->exec("CREATE DATABASE `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+$db->exec("USE `$name`");
+foreach (['schema','seed'] as $file) $db->exec(file_get_contents("database/$file.sql"));
+PHP
+for suite in config database mail work-time shared-define hr-registration-validation \
+  hr-password-change-validation hr-forgot-password-rate hr-temporary-password; do
+  php "tests/$suite.php"
+done
+php -d "session.save_path=$PWD/.local/run80/sessions" -S 127.0.0.1:18480 -t final-api/web >.local/run80/api.log 2>&1 &
+up=$!
+DB_PORT=1 php -S 127.0.0.1:18481 -t final-api/web >.local/run80/down.log 2>&1 &
+down=$!
+trap 'kill "$up" "$down" 2>/dev/null || true' EXIT
+for pair in "$API_TEST_URL 200" "$API_DOWN_TEST_URL 503"; do
+  for i in {1..60}; do
+    kill -0 "$up" "$down"
+    code=$(curl -s -o /dev/null -w '%{http_code}' "${pair% *}/index.php?route=health") || code=000
+    if [[ $code == "${pair#* }" ]]; then break; fi
+    sleep 1
+  done
+  [[ $code == "${pair#* }" ]]
+done
+for suite in tests/*.test.mjs; do node --test "$suite"; done
+(cd final-frontend && npm ci && npm audit && npm run lint && npm run format:check && npm test && npm run build)
+export NODE_PATH="$PWD/final-frontend/node_modules"
+node final-frontend/node_modules/playwright/cli.js install --only-shell chromium
+for suite in final-acceptance hr-profile hr-password-change personnel-regression \
+  department-popup employee-edit employee-password-resend employee-profile \
+  employee-password-change attendance; do
+  node "tests/$suite-browser.mjs"
+done
+actionlint .github/workflows/ci.yml
+git diff --check
+```
+
+Trên Linux sạch, dùng cờ `--with-deps` khi cài Chromium như workflow. Giữ trống các cổng cố định của runner
+(5196, 5198, 5199, 5267–5269, 8196). Nếu chạy tương tác, dừng hai PHP listener do mình tạo sau khi test.
+Hủy instance test riêng khi đã lưu kết quả. Không chạy `mail-smoke.php` hoặc batch trên dữ liệu phát triển.
+Xem [kịch bản thủ công](handover.md#demo) và [kiểm tra email có phép](#mail-tests-and-real-smtp-verification).
+
 ## Member B personnel regression (issue #70)
 
 Working-tree evidence from `test/t5-b-hrm-personnel-regression` at `1a094ec` (#69), with
 `ad767ec` (#67), `e6df832` (#68), and the No8 employee-name link change below. The local
-`origin/main` snapshot was `c82ff60`. Official #70 acceptance on main and remote CI are pending
-integration of #67, #68 and #69. The scope is Member B's mandatory (BB) work and the optional
+`origin/main` snapshot was `c82ff60`. PR #76 subsequently integrated #67–#70. See [the final rerun](#final-acceptance). The scope is Member B's mandatory (BB) work and the optional
 (NC) No7 popup. The No13 browser step verifies the interface used by B's invitation only.
 
 ### Evidence matrix
@@ -23,17 +218,17 @@ The HTTP and browser filenames below are under `tests/`. Commands and test envir
 | --- | --- | --- |
 | No6 company settings | BB · #34 / PR #41 | **Pass.** `company-settings-http.test.mjs` opens the session's company, checks read-only confirmation and immutable code, validates name, hours, optional paired break, late grace, ISO work days and half-day annual leave, then saves canonical values. It checks no-op timestamps, competing writes, rollback, unchanged attendance history and existing employee quotas, plus changed calculations for new punches. The personnel browser checks code, keyboard confirm/back/save, reload and inheritance of the new quota by No9. |
 | No7 department list, create, edit and delete | BB · #9 / PR #16, #10 / PR #17, #35 / PR #40 | **Pass.** `department-management-http.test.mjs` verifies code/name search, ID order, matched totals, 10/20 pagination, active counts, optional same-company active manager, code/name/description boundaries, tenant-local uniqueness and referential guards even for resigned employees. It exercises competing employee moves, manager resignation and duplicate updates. `session-http.test.mjs` checks the earlier list/create routes. The popup runner revisits both direct URLs and checks the edit values. The standalone create runner saves on the direct route for both tenants at both widths. |
-| No7 department popup | NC · #69 local | **Pass.** `department-popup-browser.mjs` opens create/edit on a filtered list, checks initial focus, Tab wrap, Escape/close and focus restoration, required/duplicate/manager errors, single submission and list refresh with filter/page preservation or page correction. It also checks edit load/retry, lost acknowledgement, expired session, delete, 390px and 200% CSS zoom. The normal direct create/edit URLs still open the shared form. |
+| No7 department popup | NC · #69 / PR #76 | **Pass.** `department-popup-browser.mjs` opens create/edit on a filtered list, checks initial focus, Tab wrap, Escape/close and focus restoration, required/duplicate/manager errors, single submission and list refresh with filter/page preservation or page correction. It also checks edit load/retry, lost acknowledgement, expired session, delete, 390px and 200% CSS zoom. The normal direct create/edit URLs still open the shared form. |
 | No8 employee list, search and details | BB · #11 / PR #15, #44 / PR #53 | **Pass with fix.** `employee-search-http.test.mjs` covers code/name/email/phone, department/title, OR within skills and AND between groups, default active and explicitly empty status, lookup options, descending ID, 10/20 pagination, result fields and malformed input. Frontend coverage checks loading, empty, errors/retry, paging and stale responses. The personnel browser proved the name was missing its specified edit link before the fix and now opens the correct employee with Enter at both widths. |
 | No8 conditional deletion | BB · #45 / PR #52 | **Pass.** `employee-delete-http.test.mjs` checks attendance and all leave statuses, manager NULL, dependent skills, avatar cleanup, rollback, competing writes, cross-tenant IDs and session invalidation. The personnel browser rejects deletion of a seeded employee with history, cancels with Escape and checks focus, then deletes the new employee, keeps the email filter, shows the empty state and verifies the removed employee's session is rejected. Frontend tests cover lost acknowledgement and last-page correction. |
 | No9 registration and invitation | BB · #46 / PR #51 · No13 via PR #23 | **Pass with loopback SMTP.** `employee-registration-http.test.mjs` checks confirm without write, form allowlists and boundaries for personal/work fields, dates, catalogue/tenant options, default leave and avatar type/size, transactional employee and skills, auto/manual code and duplicate-email races, rejection and rollback. It verifies the 72-hour token, inactive credentials until setup, SMTP after commit and employee persistence on delivery failure. The personnel browser keeps fields on back, takes the link from accepted TLS SMTP, sets the password, rejects replay and signs in. |
 | No10 edit and employment status | BB · #54 / PR #60 | **Pass.** `employee-edit-http.test.mjs` checks own-vs-duplicate code/email, shared field rules, resignation date and manager constraints, protected columns, skill replacement, avatar lifecycle, stale snapshots, rollback and competing updates/deletes/punches/leave. Resignation preserves history and revokes login/session/link. `employee-edit-browser.mjs` checks scoped edit, duplicate email, back and save, retained draft, saved photo and status after reload, retired list filtering and lost result recovery at both widths. |
 | No10 invitation resend and password reset | BB · #55 / PR #59 · No13 via PR #23 | **Pass with loopback SMTP.** `employee-password-resend-http.test.mjs` verifies active-only invite/reset selection, saved recipient, new token and 72-hour expiry, previous token rejection, old password valid until reset, SMTP after commit, rejection/acknowledgement loss, rollback and serialized concurrent mutations. The browser checks confirmation, keyboard cancel, dirty/stale guards and login around reset. External inbox delivery was not run. |
-| No17 self-profile | BB · #67 local | **Pass.** `employee-profile-http.test.mjs` checks own-row read-only work data, ID/field spoofing, role/CSRF, validation, phone clearing, no-file and shared-avatar retention, replacement and rollback. It revalidates employee and company HR status, including lock waits. The profile browser follows Home and the header menu, edits phone/photo, checks immediate header refresh and persistence across reload/login, and checks invalid input, lost response, CSRF and expiry. The personnel browser also opens the newly registered employee's profile. |
-| No17 self-password change | BB · #68 local | **Pass.** `employee-password-change-http.test.mjs` checks the current password, new and confirmation rules, malformed values, throttling, secret-free responses, concurrent writes, rollback and session failures. It verifies password hash replacement, ID rotation and rejection of the old session. The browser checks keyboard validation, separate drafts, committed and uncertain results, logout and old/new login at 1440px and 390px, plus a 200% zoom check. |
+| No17 self-profile | BB · #67 / PR #76 | **Pass.** `employee-profile-http.test.mjs` checks own-row read-only work data, ID/field spoofing, role/CSRF, validation, phone clearing, no-file and shared-avatar retention, replacement and rollback. It revalidates employee and company HR status, including lock waits. The profile browser follows Home and the header menu, edits phone/photo, checks immediate header refresh and persistence across reload/login, and checks invalid input, lost response, CSRF and expiry. The personnel browser also opens the newly registered employee's profile. |
+| No17 self-password change | BB · #68 / PR #76 | **Pass.** `employee-password-change-http.test.mjs` checks the current password, new and confirmation rules, malformed values, throttling, secret-free responses, concurrent writes, rollback and session failures. It verifies password hash replacement, ID rotation and rejection of the old session. The browser checks keyboard validation, separate drafts, committed and uncertain results, logout and old/new login at 1440px and 390px, plus a 200% zoom check. |
 | Shared Member B access and data rules | BB and NC as above · #33 / PR #42 and auth foundations | **Pass.** Feature HTTP, login, session and shared-upload suites exercise HR/NV/Admin/anonymous, locked HR, resigned/inactive identities, differently scoped tenants, CSRF, invalid IDs/fields, malformed requests and avatar path constraints. Existing HTTP and PHP mail checks verify response redaction and loopback transport. |
 
-### Local results
+### Historical results before PR #76
 
 | Check | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -56,8 +251,7 @@ locked install verification, actionlint 1.7.7 and `git diff --check` passed. Net
 a fresh Composer dependency download and npm install. The checks used a locally installed PHPMailer
 v7.5.2 matching the locked source reference and frontend dependencies copied from a checkout with
 an identical `package-lock.json`. Composer audit initially exited 100 because the Packagist advisory endpoint
-was unreachable. A coordinator rerun of composer audit --locked found no advisories. A fresh dependency install, remote CI, acceptance on
-merged `main`, and external inbox delivery are pending. The browser evidence is from Chromium.
+was unreachable. A coordinator rerun of composer audit --locked found no advisories. See [#80](#final-acceptance) for fresh installs and verification on merged main.
 
 The first personnel browser run with a name-link assertion failed on `1a094ec` because the name
 rendered as plain text. With the link restored, the browser verified the edit target and the rest
@@ -95,7 +289,7 @@ composer validate --strict --working-dir=final-api
 composer install --working-dir=final-api --no-interaction --prefer-dist --no-progress
 composer audit --locked --working-dir=final-api
 npm.cmd --prefix final-frontend ci
-npm.cmd --prefix final-frontend install --no-save --package-lock=false @playwright/test
+node final-frontend/node_modules/playwright/cli.js install --only-shell chromium
 
 $member = @(
   'company-settings', 'department-management', 'employee-search', 'employee-delete',
@@ -335,8 +529,7 @@ in a disposable API copy: the PHP-log assertion rejected the mutant, then passed
 The final full batch suites were rerun after the unavailable-file guard was added; no tests were weakened
 or skipped. Frontend build/lint/format/browser and external SMTP/scheduler checks were not rerun for this
 CLI-only fix. All deletion fixtures stayed isolated and the private test services were stopped afterward.
-Remote CI cannot be claimed green until this local fix is pushed and tested there; the workflow's PHP
-error_log configuration remains unchanged.
+The post-merge run for #66 is linked in [final acceptance](#final-acceptance).
 
 Initial implementation verification (before the PR #66 follow-up, 2026-12-30):
 
@@ -481,7 +674,7 @@ in the information form, then change password independently. Verify wrong-curren
 errors, keyboard focus and visibility toggle; successful change clears passwords, retains profile draft and
 allows a CSRF-protected profile save. Logout: old password fails and new succeeds. Repeat at 390px. For a lost
 acknowledgement, expect disabled password fields and the explicit reauthentication action. Use only private
-fixtures to simulate DB/session failures. No5 is locally verified only after both #61 and #62 checks pass.
+fixtures to simulate DB/session failures. No5 passed both #61 and #62 checks on the integrated baseline.
 
 ### HR profile (No5, Issue #61)
 
@@ -671,8 +864,7 @@ using a local Chromium or Edge executable. The harness binds Vite to port 5269 a
 PHP port, schema and session directory.
 
 ```sh
-npm --prefix final-frontend install --no-save --package-lock=false @playwright/test
-npx --prefix final-frontend playwright install chromium # When BROWSER_PATH is unset
+node final-frontend/node_modules/playwright/cli.js install --only-shell chromium
 node tests/department-popup-browser.mjs
 node --test tests/department-management-http.test.mjs tests/login-http.test.mjs tests/session-http.test.mjs tests/ui-tokens.test.mjs
 npm --prefix final-frontend test
@@ -875,7 +1067,7 @@ The above is the historical independent No4 baseline. No3 now issues/persists it
 
 ### HR company registration tests (No3)
 
-Issue #29 is implemented and verified locally, pending human review/publication. Run from the repository
+Issue #29 was merged in PR #43. Run from the repository
 root with PHP8.2 (`pdo_mysql`, `mbstring`, `fileinfo`, `gd`, `openssl`, sessions and Argon2id), Node22,
 installed Composer dependencies and a disposable MySQL8 server. Set `PHP_BIN`, `DB_HOST`, `DB_PORT`,
 `DB_USER`, `DB_PASSWORD` to that disposable service; never production/developer data.
@@ -929,7 +1121,7 @@ remaining frontend checks were run separately, and owned fixture data/services w
 RED runs exposed missing routes, fixture setup/lock-observation mistakes and mail-error text replacement;
 those were corrected and relevant checks rerun without weakening assertions or adding skips.
 
-**Real SMTP acceptance remains blocked.** One authorized registration submission used the existing ignored
+**Historical No3 inbox attempt (blocked).** One authorized registration submission used the existing ignored
 SMTP configuration and approved inbox. It returned 502 (transport failure), so no completion was claimed.
 Gmail searches found no matching received message. A separate connection-only diagnostic sent zero messages
 and identified DNS resolution failure before connection/TLS/authentication. No second email was attempted.
@@ -1103,7 +1295,7 @@ real Admin Login/Home/sidebar, filters/pages/counts, avatar fallback/rendering, 
 HR/Employee login/route/API denial. Manual 1440/1024/768/390/320 checks found no page overflow; long 100-character
 email wrapped inside the scrolling table. Keyboard focus/Enter, hard refresh defaults, Offline/explicit retry,
 Slow 3G loading/cleared rows, one request for duplicate submits and canceled searches preserving focus were verified. These are local results,
-not a new remote GitHub Actions run. Account mutations, uploads and image-preview popup remain unimplemented.
+not a new remote GitHub Actions run. See #26/#27 for mutations, #33 for uploads and #80 for image preview.
 
 ### Company-account action tests (No2)
 
@@ -1171,8 +1363,7 @@ focus; Shift+Tab trapped focus. 1440/768/390/320 layouts had no page/modal overf
 prevented duplicate writes and waited for confirmation; Offline showed uncertain outcome and read-only
 verification without resending. Stale-row conflicts required refresh; size 20/page 2 final-row deletion returned
 to page 1 with applied filter/size preserved. Expected 403/401/409/Offline network errors were observed, not
-application exceptions. These are local results, not a new remote Actions run. B's shared upload
-integration remains pending. Issue #27 password resetting is verified below.
+application exceptions. These are local results, not a new remote Actions run. Shared uploads were integrated in PR #42. Issue #27 password resetting is verified below.
 
 ### Admin HR password-reset tests (No2)
 
@@ -1251,7 +1442,7 @@ use an authorized test mailbox and isolated HR account, submit No1, process thro
 receipt, old login failure and new login success. Never send to seeded real addresses. This task used no
 real credentials/mail and did not modify the owner's mail configuration. Business logic/shared-service
 integration and loopback SMTP are separate evidence from inbox delivery. Required email references
-future No5 profile/change-password; that screen remains outside #27.
+the No5 profile and change-password form integrated through PRs #64 and #65.
 
 ### Mail tests and real SMTP verification
 
@@ -1281,7 +1472,7 @@ Actual mailbox verification is a separate manual step, **not verified by these a
    If PHP is not on PATH, use its full executable path. No SMTP secrets go on the command line.
 4. Confirm actual inbox receipt (also check spam), Vietnamese subject/body, text/HTML alternatives and the
    configured host/subpath with one URL-encoded `token`. The token is synthetic/unpersisted and cannot activate
-   an account; the proposed Vue destination may remain unavailable until its issue is implemented. Do not
+   an account; the implemented Vue destination should reject this synthetic link. Do not
    interpret SMTP acceptance alone as mailbox delivery or workflow completion. Record outcome without tokens,
    message bodies or credentials; diagnose provider login/firewall/CA settings without enabling raw SMTP logs.
 
@@ -1361,12 +1552,14 @@ cancels older runs for the same PR/ref. Jobs run in parallel on Ubuntu 24.04:
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Backend CI**  | PHP 8.2 with pdo_mysql/mbstring/session/fileinfo/openssl, Composer 2 locked install/validation/audit, Node.js 22, disposable MySQL 8.0; schema/seed, PHP syntax/config/database, deterministic mail, login/session, HTTP integration, failure logs and unconditional server cleanup; 15-minute timeout |
 | **Frontend CI** | Node.js 22, npm lockfile cache/install, ESLint, Prettier, frontend tests, UI-token/contrast checks and production build; 10-minute timeout                                                                                                                                              |
+| **Browser acceptance** | PHP 8.2, Node 22, separate MySQL 8 service, locked Composer/npm installs, Chromium, Playwright and axe-core. Ten sequential runners, 15-minute timeout. |
 
 MySQL uses a disposable `hrm_ci` database and service-only credentials; its root account needs CREATE DATABASE
 for random test fixtures. Backend startup waits for actual health 200/503 responses, not a fixed sleep.
 Local checks can use environment-only configuration without `config.local.php` or `.env.local`.
-The workflow defines the two check names but does not configure repository rulesets or deployment.
-Browser checks below remain manual; local success is not evidence that GitHub Actions ran for a new commit.
+The workflow does not change rulesets or deployment. #80 adds the cross-module journey to Backend CI
+and wires all ten noninteractive browser runners. Interactive launchers, DevTools helpers outside the runners,
+native zoom checks and real inbox checks remain separate. See [the run ledger](#final-acceptance).
 
 ## Browser verification
 
@@ -1496,7 +1689,7 @@ the local fix has not been pushed or verified by a new remote Actions run.
 | HR Home       | [Desktop](ui/review/home-hr-desktop.png)       | —                                         | [Mobile](ui/review/home-hr-mobile.png)                                                   |
 | Employee Home | [Desktop](ui/review/home-employee-desktop.png) | —                                         | [Mobile](ui/review/home-employee-mobile.png)                                             |
 
-Review images show actual seeded identities and unavailable navigation, intentionally differing from the
+Older T2 review images show the navigation at that milestone. See the [updated HR Home](ui/review/final-hr-home.png). The reference design uses the
 kit's fictional names/active demo links. Kit screenshots are [references](ui/screen-specs.md), not delivered
 business features; remaining visual decisions and limitations are in [UI guidelines](ui/ui-guidelines.md).
 

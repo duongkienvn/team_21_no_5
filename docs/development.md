@@ -5,6 +5,8 @@
 Use this guide when extending the existing application. Business scope, owners and deadlines remain in
 [assignments](assignments.md); original course documents under `specifications/` are preserved unchanged.
 
+[Integrated acceptance](testing.md#final-acceptance) · [Architecture, data model and demo](handover.md)
+
 ## Runtime and configuration
 
 | Component | Course baseline    | Previously verified locally                                | Current CI              |
@@ -21,7 +23,10 @@ syntax; the exact frontend engine range is `^20.19.0 || ^22.13.0 || >=24` in
 If XAMPP PHP is not on PATH, replace `php` with its executable path. Install Composer 2 and run
 `composer install --working-dir=final-api --no-interaction --prefer-dist` from the repository root.
 SMTP requires `openssl`; Composer verifies PHP extension requirements. Commit `composer.json`/`composer.lock`,
-never `vendor/`. The backend remains plain PHP.
+never `vendor/`. The backend remains plain PHP. Enable GD, OpenSSL and Argon2id for the full app.
+Create writable `final-api/web/avatar` and `final-api/web/avatar/employee` after cloning.
+They are ignored by Git. The upload helper rejects missing or redirected storage.
+Use `pdo_sqlite` and the OpenSSL command line for the isolated suites.
 
 Backend precedence is **process environment > ignored `final-api/config.local.php` > code default**.
 PHP does not load `.env` files automatically. See [config.example.php](../final-api/config.example.php).
@@ -73,7 +78,7 @@ Attendance stops at resignation and excludes approved full-day leave. Demo login
 The seed reflects those calendars and half-day leave. Late minutes count from the shift start once the
 five-minute grace is exceeded; half-day leave can still coexist with late/early minutes under the attendance
 formula, while leave symbols take display precedence. Missing checkout and HR edits are represented.
-This is test data, not an implemented attendance/leave API.
+Use October or November 2026 to compare the seeded rows through No11, No12, No14 and No15.
 
 Composite foreign keys reject cross-tenant references. RESTRICT preserves attendance/leave history;
 only dependent `employee_skills` rows cascade on an otherwise permitted employee deletion.
@@ -113,9 +118,9 @@ Login's HR recovery link opens it; Employee guidance still directs users to HR.
 Admin-only `GET admin-company-accounts` is described [below](#admin-company-account-list-no2).
 Employee attendance reads and writes are described in the [No14 contract](#employee-attendance-history-and-home-no14).
 The HR company settings routes follow the [No6 contract](#hr-company-settings-no6).
-Other routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
+See the [complete route map](handover.md#routes) for the remaining features. Unknown routes return 404. Auth request/payload details are in the [authentication contract](authentication.md).
 
-All JSON responses keep the starter envelope:
+Successful `attendance-export` returns a CSV download. JSON responses use this envelope.
 
 ```json
 { "success": true, "code": 200, "message": "...", "data": {}, "errors": {} }
@@ -282,7 +287,7 @@ controls. Validation/confirmed failures allow explicit correction; success, logo
 disposal clear sensitive fields. Network loss, malformed/truncated 2xx JSON, invalid envelopes/session data
 and other unconfirmed acknowledgements clear secrets and block further changes. GET session cannot prove
 which credential won; use the explicit “Đăng nhập lại” action, then try the new password (or old if unchanged).
-Passwords never enter Pinia, Web Storage, URLs or logs. No #63 batch, No17 employee change or schema is added.
+Passwords never enter Pinia, Web Storage, URLs or logs. The employee flow uses its own endpoint and the same password policy.
 
 ## Inactive HR cleanup batch (Issue #63)
 
@@ -655,7 +660,8 @@ dates are formatted in MySQL as `Y-m-d H:i` in the configured project timezone; 
 through UTC. Avatar is a nullable image basename: ASCII letters/digits/dot/underscore/hyphen, beginning
 with a letter/digit, maximum 250 bytes, extension png/jpg/jpeg/gif. Unsafe stored paths/URLs become null.
 Vue defensively builds an encoded URL below API `/avatar/`; shared BaseAvatar falls back on missing/broken
-images. No upload or preview is added.
+images. A valid avatar is a button. Activating it opens the original in BaseModal on the same page.
+Escape, ×, the footer action and a backdrop click dismiss it and restore focus. Filters remain applied.
 
 Empty results use `items:[]`, `total:0`, `total_pages:1`. Out-of-range pages retain the requested page and
 accurate totals with no items, following existing lists; the UI offers a return to page 1. SQL/service failure
@@ -706,7 +712,7 @@ Delete target `users` → company `departments` → `companies`, check single-us
 commit. Department/Employee manager cycles are safe because no Employee can exist. No Employee, attendance
 or leave record is deleted, FK checks remain enabled, and all failures roll back the graph before file cleanup.
 
-**Lock order for B:** future employee/department creation should lock company first, then the HR account
+**Creation and deletion.** Lock the company first, then the HR account
 and required department, revalidate active HR and insert within that transaction. Existing FK parent checks
 also take shared locks on company rows. An insertion holding that lock first makes deletion wait; after
 its commit, deletion's current Employee read rejects it. If deletion owns the parent first, later insertion
@@ -808,34 +814,18 @@ auth store, API client or layout.
 | B — No8 list             | `employees`             | `hr-employees`          | `employees`   |
 | C — No11 attendance view | `attendance`            | `hr-attendance`         | `attendance`  |
 
-For example, once B has created the actual view, replace the corresponding registry array (the import
-below illustrates a future file; it is not present yet):
-
-```js
-export const featureRoutes = {
-  admin: [],
-  hr: [
-    {
-      path: "departments",
-      name: "hr-departments",
-      component: () => import("../views/DepartmentsView.vue"),
-    },
-  ],
-  employee: [],
-};
-```
-
-A menu/shortcut becomes a link only when the router has its configured route name. Otherwise it displays
-**Chưa khả dụng** (unavailable), without a dead link, empty page or business API call. For a new feature outside
-the existing list, add its navigation entry to `workspace.js`. Related create/edit routes share their parent
-menu's `navId`. The HR workspace registers department list, create and edit, plus employees and attendance.
+The registry also covers company settings, employee creation and editing, leave review,
+HR and employee profiles, employee attendance and leave, and the direct correction route.
+See [the route map](handover.md#routes). Related create/edit routes share their parent's navigation.
+Admin has a separate company-account list. The public routes include registration, activation,
+HR recovery and employee password setup.
 
 ### Home integration and shared UI
 
 HR Home follows the [reference screen](ui/screenshots/03-home.png): welcome card and six shortcuts, without
 analytics/KPIs. Admin has only company-account navigation. Header names/company/code/time come from session
 metadata; Admin always uses a 32px default person icon and only Logout. HR My Profile now opens `/hr/profile`;
-Employee profile remains unavailable. The presenter builds safe avatar URLs below API `/avatar/`; failed images use a fallback.
+Employee My Profile opens `/employee/profile`. The presenter builds safe avatar URLs below API `/avatar/`; failed images use a fallback.
 
 The Employee branch in `HomeView.vue` mounts `EmployeeAttendanceOverview` in the two No14 panels.
 The [No14 contract](#employee-attendance-history-and-home-no14) covers the history route, today's
@@ -916,7 +906,7 @@ replace the SMTP peer. Production callers omit it. Internal `mail_settings` retu
 
 ### Integration examples for A, B and C
 
-These snippets describe future call sites; they do not implement business routes or token persistence.
+The examples below illustrate service calls. The models and controllers own persistence and transaction boundaries.
 
 ```php
 // A, No2: AdminHrPasswordResetModel owns the guarded UPDATE → shared mail_send → COMMIT.
@@ -1027,9 +1017,8 @@ receives the temporary credential. See [test and external inbox boundaries](test
 
 ## HR company registration (No3)
 
-Issue #29 is implemented locally on `feat/t4-a-hr-company-registration`; human review and publication
-remain separate. No schema migration is needed. Existing No4, No2, company settings and attendance contracts
-are preserved. This feature adds neither HR Profile, resend nor T5 scheduled cleanup.
+PR #43 integrated #29. The [loopback acceptance journey](testing.md#final-acceptance)
+exercises registration, activation and login against the same database. No schema migration is needed.
 
 | Route in `index.php?route=...` | Contract |
 | --- | --- |
@@ -1092,7 +1081,7 @@ AuthLayout and Quiet Workspace alerts/loading/focus patterns. There is no schema
 already has nullable `activation_token`/`token_expired` and the token index. No4 performs no registration,
 token issuance, mail/resend, expired-account cleanup or automatic login.
 
-No3 (#29) now implements the following integration locally, awaiting human review/publication:
+No3 (#29, PR #43) issues activation links as follows.
 
 1. Persist companies/users according to No3, with `users.status=0`, a unique lowercase hex64 token from
    `bin2hex(random_bytes(32))`, and `token_expired=registration time +24 hours` using the database clock.
