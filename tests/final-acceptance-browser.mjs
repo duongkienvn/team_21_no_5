@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -38,6 +39,14 @@ async function accountJourney(start, width) {
     password_confirmation: 'Register80',
   }
   for (const [key, value] of Object.entries(fields)) await page.fill('#register-' + key, value)
+  await page.setInputFiles('#register-avatar', {
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: execFileSync(process.env.PHP_BIN || 'php', [
+      '-r',
+      'imagepng(imagecreatetruecolor(160, 120));',
+    ]),
+  })
   const press = (name) => page.getByRole('button', { name, exact: true }).press('Enter')
   await press('Xác nhận')
   await press('Sửa lại')
@@ -61,6 +70,31 @@ async function accountJourney(start, width) {
   await admin.goto(origin + '/admin/accounts')
   await admin.fill('#accounts-keyword', email)
   await admin.press('#accounts-keyword', 'Enter')
+  const avatar = admin.getByRole('row').filter({ hasText: email }).locator('.avatar')
+  await avatar.locator('img').waitFor()
+  assert.equal(await avatar.evaluate((el) => el.tagName), 'BUTTON')
+  const src = await avatar.locator('img').getAttribute('src')
+  const dialog = admin.getByRole('dialog', { name: 'Xem ảnh gốc' })
+  for (const close of ['Escape', 'footer', 'cross', 'backdrop']) {
+    await avatar.press('Enter')
+    const original = dialog.locator('img')
+    await original.waitFor()
+    assert.equal(await original.getAttribute('src'), src)
+    assert.equal(
+      await original.evaluate(async (img) => {
+        await img.decode()
+        return img.naturalWidth
+      }),
+      160,
+    )
+    if (close === 'Escape') await admin.keyboard.press('Escape')
+    if (close === 'footer') await dialog.locator('.modal-actions button').click()
+    if (close === 'cross') await dialog.locator('.card-heading button').click()
+    if (close === 'backdrop') await admin.mouse.click(2, 2)
+    await dialog.waitFor({ state: 'hidden' })
+    assert.ok(await avatar.evaluate((el) => document.activeElement === el))
+    assert.equal(await admin.inputValue('#accounts-keyword'), email)
+  }
   const act = async (label) => {
     await admin
       .getByRole('button', { name: label + ' tài khoản ' + email, exact: true })
