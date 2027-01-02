@@ -37,6 +37,10 @@ function close() {
   emit('cancel')
   open.value = false
 }
+function nativeClosed() {
+  // close() queues its event. An earlier close may arrive after showModal().
+  if (!dialog.value?.open && open.value) close()
+}
 onBeforeUnmount(() => {
   dialog.value?.close()
   if (previousFocus?.isConnected) previousFocus.focus()
@@ -72,7 +76,7 @@ function trapFocus(event) {
     :aria-labelledby="headingId"
     :aria-describedby="description ? `${headingId}-description` : undefined"
     @cancel.prevent="close"
-    @close="close"
+    @close="nativeClosed"
     @keydown.tab="trapFocus"
     @click="
       (event) => {

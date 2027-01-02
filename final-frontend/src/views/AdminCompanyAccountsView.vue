@@ -150,7 +150,7 @@ onMounted(load)
         :loading="loading"
       >
         <template #cell-avatar="{ row }"
-          ><BaseAvatar :src="row.avatarUrl" :alt="`Ảnh đại diện ${row.name}`"
+          ><BaseAvatar :src="row.avatarUrl" :alt="`Ảnh đại diện ${row.name}`" preview
         /></template>
         <template #cell-name="{ row }"
           ><strong>{{ row.name }}</strong></template

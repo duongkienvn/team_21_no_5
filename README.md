@@ -10,39 +10,27 @@ HRM provides separate workspaces for system administrators, company HR managers 
 The current application includes unified login, session-based authorization and role-specific Home pages,
 with a Vietnamese interface based on the Quiet Workspace design system.
 
-T2 also includes tenant-scoped HR department listing/creation, the basic employee list and sample monthly
-attendance data (merged PRs [#14](https://github.com/duongkienvn/team_21_no_5/pull/14)–[#17](https://github.com/duongkienvn/team_21_no_5/pull/17), closed issues #9–#12).
-Admin company-account listing/search, locking, unlocking and guarded deletion are available.
-HR can view and update their own name/avatar at `/hr/profile` ([contract](docs/development.md#hr-profile-no5-issue-61)).
-HR can change their password in an independent form on the same page, retaining their login through session
-regeneration ([contract](docs/development.md#hr-password-change-no5-issue-62)). Employee profiles remain planned.
-The optional [inactive HR cleanup batch](docs/development.md#inactive-hr-cleanup-batch-issue-63) is CLI-only:
-it removes unactivated users older than a strict day while preserving companies/business data. Scheduling
-instructions are provided; no scheduler is enabled. A deleted HR's old company code may remain reserved.
-HR company registration (Issue #29) is implemented locally for review; it has not been published or merged.
-See the [scope and checkpoints](docs/assignments.md) for ownership and progress.
+[Technical handover and three-role demo](docs/handover.md) · [No1–17 acceptance matrix](docs/testing.md#final-acceptance) · [Team assignments](docs/assignments.md)
+
+The integrated application supports company registration, employee onboarding, attendance and leave.
+The acceptance suites use disposable MySQL and private SMTP peers. See the
+[acceptance record](docs/testing.md#final-acceptance) for verification results and remaining checks.
 
 ## Key Features
 
-- Unified login for Admin, HR and Employee accounts.
-- Server-side session revalidation, role guards, tenant helpers and CSRF protection.
-- Shared, responsive layouts with keyboard-accessible menus and a mobile navigation drawer.
-- A development-only component showcase protected by authentication.
-- MySQL schema and reproducible demo data for two independent companies.
-- HR department management (list, search, create, edit and guarded deletion), employee search and conditional deletion, and monthly attendance with in-grid corrections and filtered CSV downloads. [Employee directory and deletion](docs/development.md#employee-directory-no8)
-- HR company settings for work hours, breaks, workdays, grace minutes and default annual leave (merged PR #41). [No6 API and integration](docs/development.md#hr-company-settings-no6)
-- Employees can review requests, cancel eligible leave and check yearly balances at `/employee/leave`.
-- [Employee leave creation](docs/development.md#employee-leave-creation-no16) with confirmation and quota checks.
-- [HR leave review](docs/development.md#hr-leave-review-no12) at `/hr/leave` with filters, annual balances, approval, rejection and employee email notifications.
-- Employee check-in and check-out from Home or the attendance page, with confirmed checkout updates, monthly history, and annual leave balances. [No14 API and integration](docs/development.md#employee-attendance-history-and-home-no14)
-- Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
-- Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; verified independently with isolated fixtures.
-- Public [HR forgot-password requests](docs/authentication.md#hr-forgot-password-requests-no1) with session rate limiting and administrator processing through No2.
-- Public [HR company registration](docs/development.md#hr-company-registration-no3): input, confirmation, editing and completion, validated avatars, transactional expired-account replacement and shared activation mail. See [acceptance evidence](docs/testing.md#hr-company-registration-tests-no3) for review status.
-- Public [HR email activation](docs/authentication.md#hr-account-activation-no4): single-use 24-hour links, distinct invalid/expired states and preserved sessions, connected to registration and Login.
-- Admin [company-account management](docs/development.md#admin-company-account-actions-no2): cross-company search/pagination, lock/unlock, transactional deletion and [HR password reset](docs/development.md#admin-hr-password-reset-no2) through shared mail. External inbox acceptance remains pending.
+- **Authentication & Access Control** — Role-based workspaces with secure sessions, CSRF protection and password recovery.
+- **Multi-tenant Company Management** — Isolated company data, configurable work schedules and administrator account controls.
+- **Organization & Employee Management** — Departments, employee records, search, onboarding and employment status management.
+- **Attendance & Timesheets** — Employee check-in and check-out, monthly timesheets and HR corrections.
+- **Leave Management** — Leave requests, approval decisions, cancellations and annual balance tracking.
+- **Employee Self-service** — Personal attendance, leave history, profile updates and password changes.
+- **Email & Account Activation** — Activation links, employee invitations, password recovery and leave notifications.
+- **Data Export & Maintenance** — Filtered timesheet CSV downloads and CLI cleanup of expired, unactivated HR accounts.
 
-![HR workspace showing role-specific navigation and unavailable business features](docs/ui/review/home-hr-desktop.png)
+See the [development guide](docs/development.md) and [authentication contract](docs/authentication.md)
+for business rules, validation and API details.
+
+![HR Home in the production build with the TechNova demo account](docs/ui/review/final-hr-home.png)
 
 ## Tech Stack
 
@@ -68,7 +56,7 @@ docs/               Integration guides, assignments and UI references
 
 ### Prerequisites
 
-- PHP 8.2+ with `pdo_mysql`, `mbstring`, `session`, `fileinfo` and `openssl`; Composer 2.
+- PHP 8.2+ with `pdo_mysql`, `mbstring`, `session`, `fileinfo`, `gd`, `openssl` and Argon2id support. Use Composer 2 with PHP ZIP or unzip. Tests also need `pdo_sqlite` and the OpenSSL CLI.
 - Node.js 22.13+ within the 22.x line and npm, or another version allowed by [package.json](final-frontend/package.json).
 - MySQL 8.0 and a MySQL client.
 
@@ -78,8 +66,14 @@ for tested versions and the course environment requirements.
 ```sh
 git clone https://github.com/duongkienvn/team_21_no_5.git
 cd team_21_no_5
+mkdir -p final-api/web/avatar/employee
 composer install --working-dir=final-api --no-interaction --prefer-dist
 ```
+
+The shell snippets use Bash. On PowerShell use `New-Item -ItemType Directory -Force final-api/web/avatar/employee`
+and `Copy-Item` for the two local configuration copies. PHP needs write access to both avatar directories.
+Allow a 2 MiB file and a larger POST body (for example 4 MiB). Use a fresh database and a separate
+checkout for tests. Do not expose the demo passwords on a public server.
 
 SMTP is configured only when a feature sends mail; login/health/attendance do not require mail credentials.
 Follow [SMTP setup and manual verification](docs/testing.md#mail-tests-and-real-smtp-verification) before testing delivery.
@@ -99,10 +93,15 @@ SOURCE /absolute/path/to/team_21_no_5/database/seed.sql;
 
 ### Backend
 
-From the repository root, copy the configuration and set your database credentials:
+From the repository root, copy the configuration, edit the ignored copy, then start PHP.
+Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` for the new database.
+Process environment overrides the file. For local test links set `FRONTEND_PUBLIC_URL` to
+`http://127.0.0.1:5173` and include that exact origin in `CORS_ORIGINS`. The example SMTP values
+are placeholders. Use the [loopback suite](docs/testing.md#final-acceptance) for delivery tests.
 
 ```sh
 cp final-api/config.example.php final-api/config.local.php
+# Edit final-api/config.local.php before continuing.
 php -S 127.0.0.1:8000 -t final-api/web
 ```
 
@@ -138,7 +137,15 @@ Leave the company code blank for Admin and HR.
 | Employee · TechNova | `technova`   | `employee01@example.test` |
 | Employee · CodeWave | `codewave`   | `employee01@example.test` |
 
+For seeded attendance use October or November 2026. The same employee email selects a different
+record in each company. Use separate browser contexts for simultaneous roles.
+
 ## Development & Testing
+
+Pull requests run Backend CI and Frontend CI, including the cross-module HTTP acceptance test.
+The ten browser runners are available through the separate, manually dispatched
+[Browser acceptance workflow](.github/workflows/browser.yml).
+See [browser workflow and local instructions](docs/testing.md#pr-81-follow-up).
 
 Run frontend checks from `final-frontend/`:
 
@@ -162,6 +169,7 @@ The authenticated component showcase is available at `/foundation` in Vite devel
 
 | Guide                                                                  | Contents                                                                              |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Technical handover](docs/handover.md) | Architecture, ERD, permissions, limitations and demo |
 | [Development](docs/development.md)                                     | Configuration, API conventions, routes/navigation and B/C integration                 |
 | [Authentication](docs/authentication.md)                               | Login, session, authorization, tenant isolation and CSRF                              |
 | [Testing](docs/testing.md)                                             | Local checks, CI, browser verification and review evidence                            |

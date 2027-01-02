@@ -177,6 +177,41 @@ export async function runLayoutTests() {
     )
     open.value = false
     await nextTick()
+    await nextTick()
+    // close() queues a native event. Reopen before that event is delivered.
+    let cancelled = 0
+    await mount(() =>
+      h(BaseModal, {
+        modelValue: open.value,
+        'onUpdate:modelValue': (value) => (open.value = value),
+        title: 'Đóng và mở lại',
+        onCancel: () => cancelled++,
+      }),
+    )
+    open.value = true
+    await nextTick()
+    await nextTick()
+    const dialog = host.querySelector('dialog')
+    const closed = new Promise((resolve) =>
+      dialog.addEventListener('close', resolve, { once: true }),
+    )
+    open.value = false
+    await nextTick()
+    await nextTick()
+    open.value = true
+    await nextTick()
+    await nextTick()
+    await closed
+    await nextTick()
+    check(open.value && dialog.open, 'a queued close event cannot dismiss a reopened dialog')
+    check(cancelled === 0, 'a stale close event does not emit cancel')
+    const nativeClosed = new Promise((resolve) =>
+      dialog.addEventListener('close', resolve, { once: true }),
+    )
+    dialog.close()
+    await nativeClosed
+    await nextTick()
+    check(!open.value && cancelled === 1, 'a current native close still synchronizes the model')
     return results
   } finally {
     app?.unmount()

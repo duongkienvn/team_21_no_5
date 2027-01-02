@@ -1,0 +1,71 @@
+name: Browser acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  browser:
+    name: Browser acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_USER: root
+      DB_PASSWORD: ci-only-password
+      PHP_BIN: php
+      NODE_PATH: ${{ github.workspace }}/final-frontend/node_modules
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, pdo_sqlite, mbstring, session, fileinfo, gd, openssl
+          tools: composer:v2
+          coverage: none
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: final-frontend/package-lock.json
+      - name: Install locked dependencies and headless Chromium
+        run: |
+          composer install --working-dir=final-api --no-interaction --prefer-dist --no-progress
+          npm ci --prefix final-frontend
+          node final-frontend/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - name: Run isolated browser suites sequentially
+        run: |
+          for suite in final-acceptance hr-profile hr-password-change personnel-regression \
+            department-popup employee-edit employee-password-resend employee-profile \
+            employee-password-change attendance; do
+            node "tests/$suite-browser.mjs"
+          done

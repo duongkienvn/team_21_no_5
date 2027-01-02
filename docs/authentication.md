@@ -6,6 +6,19 @@ This is the implemented contract shared by Admin, HR and Employee features.
 The [course specification](specifications/No5_quan_ly_nhan_su_hrm.md) defines the business requirements;
 this guide describes the current PHP session/API behavior.
 
+## Integrated access checks
+
+The [route map and role matrix](handover.md#routes) pair Vue paths with the actual PHP allowlist.
+The [acceptance journey](testing.md#final-acceptance) reuses one tenant and separate cookie jars.
+It exercises real CSRF bootstraps, password rotation, denial of another HR's resource IDs,
+Admin exclusion from personnel data, loss of both live HR and employee access during a lock,
+and the next login after a reset. A lock is evaluated on protected requests. An idle browser
+that makes no request during the lock has no global logout guarantee after unlock.
+
+Serve only `final-api/web`. Avatar files are static resources. API authorization on the profile
+does not itself protect a known file URL. Keep upload paths non-executable and avoid logging
+query strings on the SPA host. Use private disposable mailboxes for development.
+
 ## Login and session lifecycle
 
 Requests use `/index.php?route=...` relative to the configured API base URL.
@@ -95,10 +108,10 @@ route with history fallback and no-store headers, redact/omit its query from pro
 and avoid logging API request bodies or sending this URL to analytics/error reporting. PHP/Vite cannot
 control upstream access logs; this is a deployment requirement, not a claim of infrastructure-wide redaction.
 
-Member B owns issuance: persist a new random token and `token_expired = issuance + 72 hours`, replacing
-the previous token on resend while leaving the old password unchanged. Build the URL with the shared mail
-helper, include company code/email, and apply No9/No10 delivery-failure rules. No13 fixture verification does
-not establish real SMTP or No9/No10 end-to-end integration; those must be checked after B implements them.
+No9 and No10 issue random 72-hour links through the shared mail helper. Resending replaces
+the earlier token and leaves the current password usable until No13 succeeds. A delivery failure
+after commit does not revert the new employee or token. The invitation and resend HTTP suites
+exercise TLS loopback and the single-use link. External inbox delivery is still unverified.
 
 ## Employee self-profile (#67)
 
@@ -269,8 +282,8 @@ and error reporting. PHP/Vue cannot guarantee redaction in upstream infrastructu
 Network/server errors have explicit retry; no timer or automatic replay is used. If a response is lost
 after commit, a deliberate retry returns invalid/used, never fabricated success. Token changes and unmount
 abort owned requests and ignore late responses. [No3 handover](development.md#hr-activation-and-no3-handover)
-defines the implemented local registration-again destination. [No3 tests](testing.md#hr-company-registration-tests-no3)
-verify registration→No4→Login with controlled mail; real inbox acceptance remains blocked by SMTP DNS.
+defines the registration-again destination integrated in PR #43. [No3 tests](testing.md#hr-company-registration-tests-no3)
+verify registration→No4→Login with controlled mail; the #29 inbox attempt previously encountered DNS failure. No external verification was run for #80.
 
 ## Cookies and CSRF
 

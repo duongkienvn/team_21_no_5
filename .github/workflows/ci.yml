@@ -181,6 +181,8 @@ jobs:
           wait_for_health "$API_DOWN_TEST_URL" 503 .local/ci/php-down.pid
       - name: HTTP integration tests
         run: node --test tests/api-http.test.mjs
+      - name: Cross-module acceptance (isolated MySQL and loopback TLS SMTP)
+        run: node --test tests/final-acceptance-http.test.mjs
       - name: Show PHP logs on failure
         if: ${{ failure() }}
         run: |
