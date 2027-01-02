@@ -9,11 +9,68 @@ cleanup below. Tests do not overwrite the demo database. Never point test setup 
 
 ## Final acceptance
 
+### PR #81 follow-up
+
+[Run 53234784545](https://github.com/duongkienvn/team_21_no_5/actions/runs/53234784545) trên
+PR #81 có Backend CI và Frontend CI success, Browser acceptance failure tại
+`tests/final-acceptance-browser.mjs:81` khi mở lại ảnh ở mobile 390px. Desktop 1440px đã qua.
+
+Đã tái hiện độc lập với Chromium 161.0.8219.4. `HTMLDialogElement.close()` lên lịch sự kiện
+`close` bất đồng bộ. Khi Vue đã đóng rồi mở lại dialog trước lúc sự kiện cũ được phát, handler
+`@close="close"` đặt model thành false và đóng nhầm dialog vừa mở. Đây là lỗi vòng đời UI
+dùng chung, không phải lỗi tải ảnh hay timeout của Playwright.
+
+`BaseModal` chỉ xử lý native close khi dialog thực sự đang đóng và model còn mở. Ba kiểm tra
+hồi quy trong `layouts.browser.test.js` xác nhận mở lại không bị đóng nhầm, không emit cancel
+cho sự kiện cũ và native close hiện tại vẫn đồng bộ model. Test dùng sự kiện native và Vue
+nextTick, không sleep. Trước sửa, probe ghi `reopened=true → model=false → settled=false`.
+Sau sửa, `reopened=true → native close(open=true) → settled=true`.
+
+Workflow tự động `ci.yml` giữ Backend CI, Frontend CI và E2E HTTP #80. Mười runner browser
+được giữ nguyên trong [browser.yml](../.github/workflows/browser.yml), chỉ có `workflow_dispatch`,
+tự cài PHP, Node, Composer/npm lockfile, Chromium cùng MySQL service dùng một lần.
+Không có `continue-on-error`.
+
+Khi file workflow đã có trên default branch, mở **Actions → Browser acceptance → Run workflow**,
+chọn nhánh hoặc commit cần kiểm tra rồi chạy. Có thể dùng CLI tương đương sau khi đã push bản
+cần kiểm tra và được phép dispatch.
+
+```bash
+gh workflow run browser.yml --ref test/t5-a-final-integration-acceptance
+```
+
+Workflow mới chưa được push/dispatch trong lần sửa local này. Nếu default branch chưa có
+`browser.yml`, GitHub chưa cho dispatch workflow mới. Chạy local theo
+[hướng dẫn bên dưới](#chạy-lại-từ-clone-sạch), gồm vòng lặp đủ mười runner với MySQL test riêng.
+Kiểm thử lại ngày 02/01/2027 trên Windows, PHP 8.2.12, MySQL riêng 8.0.39 cổng 34480,
+Node 22.17.0 và Chromium headless 161.0.8219.4. Bộ ba regression thực sự thất bại với
+component trước sửa ở cả 1440px và 390px, rồi đạt với bản sửa. Layout có 23/24 kiểm tra
+tương ứng, tăng ba kiểm tra mỗi viewport. Chuỗi Admin mở/đóng ảnh bốn cách và toàn bộ
+40 lượt quét route × viewport đều đạt. Frontend đạt 258/0/0, ESLint, Prettier và build đạt.
+Actionlint đạt cho cả hai workflow. Các số liệu còn lại bên dưới là mốc nghiệm thu trước PR.
+
+| Kiểm tra lại bản sửa PR #81 | PASS | FAIL | SKIP |
+| --- | ---: | ---: | ---: |
+| Browser runner, đủ mười file giữ nguyên | 10 | 0 | 0 |
+| E2E HTTP xuyên module | 1 | 0 | 0 |
+| Frontend npm test | 258 | 0 | 0 |
+| Route × viewport, axe-core và overflow | 40 | 0 | 0 |
+
+Mười runner gồm final-acceptance, hr-profile, hr-password-change, personnel-regression,
+department-popup, employee-edit, employee-password-resend, employee-profile,
+employee-password-change và attendance. Regression liên quan BaseAvatar/BaseModal đi qua Admin,
+đăng ký, header, hồ sơ HR/NV, drawer mobile, popup phòng ban, sửa công và xác nhận nghiệp vụ.
+ESLint, format:check, production build, actionlint hai workflow, 230 liên kết tài liệu và
+git diff --check đều đạt. Đối chiếu nội dung workflow xác nhận hai job chính và bước E2E
+không đổi, job browser giữ đủ dependency, service và runner khi chuyển file.
+Remote CI/dispatch của bản sửa này là **NOT RUN**. Chưa push hoặc chạy Actions từ xa.
+
 [Issue #80](https://github.com/duongkienvn/team_21_no_5/issues/80) · [Đặc tả](specifications/No5_quan_ly_nhan_su_hrm.md) · [Phân công](assignments.md) · [API và demo](handover.md)
 
 **Ngày chạy 02/01/2027, UTC+7.** Main sau PR #76 là `cf7d8bbcdd933a610ddec962e2eb99d596994142`.
 Bản nghiệm thu mã nguồn là `c2ee1241528059a6cc8dbf54c1363352a16f6931` trên `test/t5-a-final-integration-acceptance`.
-Các commit sau mốc này chỉ cập nhật hồ sơ. Backend, schema và seed giữ nguyên từ main.
+Commit `f23c363` chốt hồ sơ ở mốc nghiệm thu này. Bản sửa PR #81 và CI mới được mô tả riêng ở trên.
+Backend, schema và seed giữ nguyên từ main.
 Đã chạy lại các suite trên main tích hợp, thêm test #80 ở `25ec3a9`, rồi chạy lại frontend và ca trình duyệt bị ảnh hưởng sau khi sửa No2.
 Các phần theo issue ở dưới lưu bằng chứng lịch sử, gồm cả các lần chạy lỗi. Dùng bảng này để đánh giá phiên bản tích hợp.
 
@@ -25,7 +82,7 @@ Các phần theo issue ở dưới lưu bằng chứng lịch sử, gồm cả c
 | [main sau PR #75](https://github.com/duongkienvn/team_21_no_5/actions/runs/52900743118) | `c82ff60` | Backend CI và Frontend CI đều success |
 | [PR #76, run 53152145616](https://github.com/duongkienvn/team_21_no_5/actions/runs/53152145616) | `ad63adc192bf0dd5ef9e82057f4c8b47465318fa` | Backend CI và Frontend CI đều success |
 | [main, run 53153066172](https://github.com/duongkienvn/team_21_no_5/actions/runs/53153066172) | `cf7d8bb` | Backend CI và Frontend CI đều success |
-| PR cho Issue #80 (chưa tạo) | Nhánh local | **NOT RUN**. Chưa push. Cần kiểm tra cả hai job và Browser acceptance trên SHA của PR khi có. |
+| PR #81 cho Issue #80 | Run 53234784545 | Backend CI và Frontend CI success. Browser acceptance failure, xem phân tích và kết quả sửa local ở trên. Bản sửa tiếp theo chưa push. |
 | Gửi thư thật, theo BB chung | No2/3/4/9/10/12/13/15/16 | **NOT RUN**. Chưa được phép dùng thông tin SMTP hoặc hộp thư thật. Lần thử No3 trước đây bị lỗi DNS, xem [lịch sử](#hr-company-registration-tests-no3). |
 | Lịch chạy thực tế | Batch NC | **NOT RUN**. Chỉ kiểm tra CLI trên DB dùng một lần, không cài cron/Task Scheduler. |
 
@@ -194,7 +251,7 @@ for suite in final-acceptance hr-profile hr-password-change personnel-regression
   employee-password-change attendance; do
   node "tests/$suite-browser.mjs"
 done
-actionlint .github/workflows/ci.yml
+actionlint .github/workflows/ci.yml .github/workflows/browser.yml
 git diff --check
 ```
 
@@ -1552,13 +1609,15 @@ cancels older runs for the same PR/ref. Jobs run in parallel on Ubuntu 24.04:
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Backend CI**  | PHP 8.2 with pdo_mysql/mbstring/session/fileinfo/openssl, Composer 2 locked install/validation/audit, Node.js 22, disposable MySQL 8.0; schema/seed, PHP syntax/config/database, deterministic mail, login/session, HTTP integration, failure logs and unconditional server cleanup; 15-minute timeout |
 | **Frontend CI** | Node.js 22, npm lockfile cache/install, ESLint, Prettier, frontend tests, UI-token/contrast checks and production build; 10-minute timeout                                                                                                                                              |
-| **Browser acceptance** | PHP 8.2, Node 22, separate MySQL 8 service, locked Composer/npm installs, Chromium, Playwright and axe-core. Ten sequential runners, 15-minute timeout. |
 
 MySQL uses a disposable `hrm_ci` database and service-only credentials; its root account needs CREATE DATABASE
 for random test fixtures. Backend startup waits for actual health 200/503 responses, not a fixed sleep.
 Local checks can use environment-only configuration without `config.local.php` or `.env.local`.
-The workflow does not change rulesets or deployment. #80 adds the cross-module journey to Backend CI
-and wires all ten noninteractive browser runners. Interactive launchers, DevTools helpers outside the runners,
+The workflow does not change rulesets or deployment. #80 adds the cross-module journey to Backend CI.
+The separate [Browser acceptance workflow](../.github/workflows/browser.yml) runs only by manual dispatch,
+with PHP 8.2, Node 22, MySQL 8, locked dependencies, Chromium and all ten sequential browser runners.
+It has read-only permissions and a 15-minute timeout. See [dispatch instructions](#pr-81-follow-up).
+Interactive launchers, DevTools helpers outside the runners,
 native zoom checks and real inbox checks remain separate. See [the run ledger](#final-acceptance).
 
 ## Browser verification

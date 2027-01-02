@@ -8,7 +8,16 @@ của một công ty, NV tự phục vụ trong phạm vi hồ sơ của mình.
 
 **Trạng thái ngày 02/01/2027.** Đã kiểm tra 17 nghiệp vụ, popup phòng ban, popup sửa công kèm CSV
 và batch CLI trong môi trường cô lập. Kiểm tra ngoài hệ thống còn mở gồm email thật (BB theo
-[quy định chung](specifications/assigne_list.md)) và CI của PR cuối. Chưa bật scheduler hoặc nộp bài.
+[quy định chung](specifications/assigne_list.md)) và CI của bản sửa PR #81. Chưa bật scheduler hoặc nộp bài.
+
+PR #81 có Backend CI và Frontend CI success tại run 53234784545. Browser acceptance phát hiện race
+trong vòng đời native dialog khi mở lại popup ảnh mobile. Bản sửa local bảo vệ model khỏi sự kiện
+close cũ và bổ sung ba kiểm tra hồi quy. Xem [bằng chứng và kết quả](testing.md#pr-81-follow-up).
+CI tự động giữ hai job chính và E2E HTTP. Toàn bộ mười runner browser chuyển sang workflow thủ công
+`browser.yml`, tự thiết lập dependency và MySQL test. Xem [hướng dẫn dispatch và chạy local](testing.md#pr-81-follow-up).
+Sau sửa đã chạy đủ 10 runner browser, 1 E2E HTTP và 258 frontend test, tất cả PASS, FAIL/SKIP bằng 0.
+Kiểm tra lại 40 route × viewport, desktop 1440px, mobile 390px, bàn phím và các ca zoom hiện có đều đạt.
+ESLint, Prettier, build và actionlint hai workflow đạt. Bản sửa chỉ commit local, CI từ xa chưa chạy lại.
 
 ## Kiến trúc
 

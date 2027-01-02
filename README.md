@@ -13,30 +13,22 @@ with a Vietnamese interface based on the Quiet Workspace design system.
 [Technical handover and three-role demo](docs/handover.md) · [No1–17 acceptance matrix](docs/testing.md#final-acceptance) · [Team assignments](docs/assignments.md)
 
 The integrated application supports company registration, employee onboarding, attendance and leave.
-The acceptance suites use disposable MySQL and private SMTP peers. External inbox receipt and the final
-PR checks still need confirmation before handover. The optional cleanup scheduler is off.
+The acceptance suites use disposable MySQL and private SMTP peers. See the
+[acceptance record](docs/testing.md#final-acceptance) for verification results and remaining checks.
 
 ## Key Features
 
-- Unified login for Admin, HR and Employee accounts.
-- Server-side session revalidation, role guards, tenant helpers and CSRF protection.
-- Shared, responsive layouts with keyboard-accessible menus and a mobile navigation drawer.
-- A development-only component showcase protected by authentication.
-- MySQL schema and reproducible demo data for two independent companies.
-- HR department management (list, search, create, edit and guarded deletion), employee search and conditional deletion, and monthly attendance with in-grid corrections and filtered CSV downloads. [Employee directory and deletion](docs/development.md#employee-directory-no8)
-- HR company settings for work hours, breaks, workdays, grace minutes and default annual leave (merged PR #41). [No6 API and integration](docs/development.md#hr-company-settings-no6)
-- Employees can review requests, cancel eligible leave and check yearly balances at `/employee/leave`.
-- [Employee leave creation](docs/development.md#employee-leave-creation-no16) with confirmation and quota checks.
-- [HR leave review](docs/development.md#hr-leave-review-no12) at `/hr/leave` with filters, annual balances, approval, rejection and employee email notifications.
-- Employee check-in and check-out from Home or the attendance page, with confirmed checkout updates, monthly history, and annual leave balances. [No14 API and integration](docs/development.md#employee-attendance-history-and-home-no14)
-- Shared SMTP service and [integration contract](docs/development.md#shared-email-service); real mailbox acceptance remains pending.
-- Public [employee password setup/reset](docs/authentication.md#employee-invitation-and-password-reset-no13) using a single-use email token; connected to invitation and resend.
-- Public [HR forgot-password requests](docs/authentication.md#hr-forgot-password-requests-no1) with session rate limiting and administrator processing through No2.
-- Public [HR company registration](docs/development.md#hr-company-registration-no3): input, confirmation, editing and completion, validated avatars, transactional expired-account replacement and shared activation mail. See [acceptance evidence](docs/testing.md#hr-company-registration-tests-no3) for review status.
-- Public [HR email activation](docs/authentication.md#hr-account-activation-no4): single-use 24-hour links, distinct invalid/expired states and preserved sessions, connected to registration and Login.
-- Admin [company-account management](docs/development.md#admin-company-account-actions-no2): cross-company search/pagination, lock/unlock, transactional deletion and [HR password reset](docs/development.md#admin-hr-password-reset-no2) through shared mail. External inbox acceptance remains pending.
-- HR and employees can maintain their own profiles, replace avatars and change passwords in independent forms.
-- The [inactive HR cleanup CLI](docs/development.md#inactive-hr-cleanup-batch-issue-63) deletes unactivated users older than 24 hours. Companies and their codes remain reserved.
+- **Authentication & Access Control** — Role-based workspaces with secure sessions, CSRF protection and password recovery.
+- **Multi-tenant Company Management** — Isolated company data, configurable work schedules and administrator account controls.
+- **Organization & Employee Management** — Departments, employee records, search, onboarding and employment status management.
+- **Attendance & Timesheets** — Employee check-in and check-out, monthly timesheets and HR corrections.
+- **Leave Management** — Leave requests, approval decisions, cancellations and annual balance tracking.
+- **Employee Self-service** — Personal attendance, leave history, profile updates and password changes.
+- **Email & Account Activation** — Activation links, employee invitations, password recovery and leave notifications.
+- **Data Export & Maintenance** — Filtered timesheet CSV downloads and CLI cleanup of expired, unactivated HR accounts.
+
+See the [development guide](docs/development.md) and [authentication contract](docs/authentication.md)
+for business rules, validation and API details.
 
 ![HR Home in the production build with the TechNova demo account](docs/ui/review/final-hr-home.png)
 
@@ -149,6 +141,11 @@ For seeded attendance use October or November 2026. The same employee email sele
 record in each company. Use separate browser contexts for simultaneous roles.
 
 ## Development & Testing
+
+Pull requests run Backend CI and Frontend CI, including the cross-module HTTP acceptance test.
+The ten browser runners are available through the separate, manually dispatched
+[Browser acceptance workflow](.github/workflows/browser.yml).
+See [browser workflow and local instructions](docs/testing.md#pr-81-follow-up).
 
 Run frontend checks from `final-frontend/`:
 
