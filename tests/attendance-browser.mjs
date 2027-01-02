@@ -53,7 +53,7 @@ try {
     env.CORS_ORIGINS,
     'final-frontend',
   )
-  browser = await chromium.launch()
+  browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH })
   for (const width of [1440, 390]) {
     const login = async (employee = false) => {
       const context = await browser.newContext({ viewport: { width, height: 860 } })
